@@ -1,0 +1,219 @@
+<?php
+
+declare(strict_types=1);
+
+\defined('_JEXEC') or die;
+
+use Joomla\CMS\Factory;
+use Joomla\CMS\Installer\InstallerAdapter;
+use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\Database\DatabaseInterface;
+
+/**
+ * Installer script for the VMT/ET template MCP add-on.
+ *
+ * Auto-enables the plugin, then reports honestly what it found: which of our
+ * templates are installed, whether any of them are VirtueMart-integrated, and
+ * whether VirtueMart is actually present. A site with VirtueMart templates and
+ * no VirtueMart is a real and confusing state, so it gets said out loud at
+ * install time rather than turning up later as a wall of orphaned overrides.
+ */
+class PlgSystemCsmcpforjvmtettemplatesInstallerScript implements InstallerScriptInterface
+{
+	/** Markers that identify one of our templates in its manifest. */
+	private const VENDOR_MARKERS = [
+		'virtuemarttemplates',
+		'energizethemes',
+		'cybersalt',
+	];
+
+	public function install(InstallerAdapter $adapter): bool   { return true; }
+	public function update(InstallerAdapter $adapter): bool    { return true; }
+	public function uninstall(InstallerAdapter $adapter): bool { return true; }
+	public function preflight(string $type, InstallerAdapter $adapter): bool { return true; }
+
+	public function postflight(string $type, InstallerAdapter $adapter): bool
+	{
+		if (!\in_array($type, ['install', 'update', 'discover_install'], true)) {
+			return true;
+		}
+
+		$app = Factory::getApplication();
+
+		try {
+			$db    = Factory::getContainer()->get(DatabaseInterface::class);
+			$query = $db->getQuery(true)
+				->update($db->quoteName('#__extensions'))
+				->set($db->quoteName('enabled') . ' = 1')
+				->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
+				->where($db->quoteName('folder') . ' = ' . $db->quote('system'))
+				->where($db->quoteName('element') . ' = ' . $db->quote('csmcpforjvmtettemplates'));
+			$db->setQuery($query)->execute();
+		} catch (\Throwable $e) {
+			$app->enqueueMessage(
+				'csmcpforjvmtettemplates could not enable itself automatically (' . $e->getMessage()
+				. '). Enable it by hand under System > Plugins.',
+				'warning'
+			);
+		}
+
+		$app->enqueueMessage(
+			'MCP add-on for VMT and ET templates installed and active. 13 tools are now exposed to your '
+			. 'connected MCP clients: template inventory, config schema and validated param writes, '
+			. 'override drift detection against the VirtueMart core files each override shadows, unified '
+			. 'diffs, legacy-path file read and write, and a per-template health audit. The tool worth '
+			. 'starting with is check_vmtet_override_drift. There is no separate admin UI for this plugin '
+			. 'by design — the tools appear in your MCP client automatically.',
+			'message'
+		);
+
+		$templates = $this->detectTemplates();
+
+		if ($templates === []) {
+			$app->enqueueMessage(
+				'No Cybersalt VMT (VirtueMartTemplates.net) or ET (EnergizeThemes.com) template was found '
+				. 'on this site, so every tool in this add-on will refuse until one is installed. The '
+				. 'add-on itself is installed correctly — there is simply nothing here for it to work on '
+				. 'yet. Detection looks for a vendor marker in the manifest <author>, <authorUrl>, '
+				. '<authorEmail> or <copyright> of each folder under templates/.',
+				'notice'
+			);
+
+			return true;
+		}
+
+		$this->reportTemplates($app, $templates);
+		$this->reportVirtueMart($app, $templates);
+		$this->reportCoreGap($app);
+
+		return true;
+	}
+
+	/**
+	 * Templates under templates/ whose manifest names one of our brands.
+	 *
+	 * @return array<string, array{version:string, is_vm:bool}>
+	 */
+	private function detectTemplates(): array
+	{
+		$root = JPATH_SITE . '/templates';
+		$out  = [];
+
+		if (!is_dir($root)) {
+			return $out;
+		}
+
+		foreach ((array) scandir($root) as $entry) {
+			if (!\is_string($entry) || $entry === '.' || $entry === '..') {
+				continue;
+			}
+
+			$manifest = $root . '/' . $entry . '/templateDetails.xml';
+
+			if (!is_dir($root . '/' . $entry) || !is_file($manifest)) {
+				continue;
+			}
+
+			$previous = libxml_use_internal_errors(true);
+			$xml      = @simplexml_load_string((string) @file_get_contents($manifest));
+			libxml_clear_errors();
+			libxml_use_internal_errors($previous);
+
+			if ($xml === false) {
+				continue;
+			}
+
+			$haystack = strtolower(implode(' ', [
+				(string) ($xml->author ?? ''),
+				(string) ($xml->authorUrl ?? ''),
+				(string) ($xml->authorEmail ?? ''),
+				(string) ($xml->copyright ?? ''),
+			]));
+
+			foreach (self::VENDOR_MARKERS as $marker) {
+				if (!str_contains($haystack, $marker)) {
+					continue;
+				}
+
+				$out[$entry] = [
+					'version' => trim((string) ($xml->version ?? '')),
+					'is_vm'   => is_dir($root . '/' . $entry . '/html/com_virtuemart'),
+				];
+
+				break;
+			}
+		}
+
+		ksort($out);
+
+		return $out;
+	}
+
+	/** @param array<string, array{version:string, is_vm:bool}> $templates */
+	private function reportTemplates(object $app, array $templates): void
+	{
+		$labels = [];
+
+		foreach ($templates as $element => $info) {
+			$labels[] = $element . ' ' . ($info['version'] === '' ? '(no version)' : $info['version'])
+				. ($info['is_vm'] ? ' [VirtueMart]' : '');
+		}
+
+		$app->enqueueMessage(
+			\count($templates) . ' VMT/ET template(s) detected: ' . implode(', ', $labels)
+			. '. Use the FOLDER name as the "element" argument to every tool here — not the <name> in '
+			. 'templateDetails.xml, which is unreliable (Avant ships <name>Avant</name> from the folder '
+			. '"avant", and Captiva ships <name>captivashop</name>). The [VirtueMart] marker comes from '
+			. 'probing for html/com_virtuemart/, not from the brand: several ET-branded templates are '
+			. 'VirtueMart shop templates.',
+			'message'
+		);
+	}
+
+	/** @param array<string, array{version:string, is_vm:bool}> $templates */
+	private function reportVirtueMart(object $app, array $templates): void
+	{
+		$vmTemplates = array_keys(array_filter($templates, static fn (array $t): bool => $t['is_vm']));
+
+		if ($vmTemplates === []) {
+			return;
+		}
+
+		if (is_dir(JPATH_SITE . '/components/com_virtuemart')) {
+			$app->enqueueMessage(
+				'VirtueMart is installed, so override drift detection will work against the real core '
+				. 'view files. Run check_vmtet_override_drift on ' . implode(', ', $vmTemplates)
+				. ' to see which of their VirtueMart overrides have fallen behind. An override is a frozen '
+				. 'copy of a core view: when VirtueMart improves the original, the shop silently keeps '
+				. 'rendering the old one with no error anywhere.',
+				'message'
+			);
+
+			return;
+		}
+
+		$app->enqueueMessage(
+			implode(', ', $vmTemplates) . ' ship a html/com_virtuemart/ override tree, but VirtueMart is '
+			. 'NOT installed on this site. Those overrides are inert and check_vmtet_override_drift will '
+			. 'correctly report every one of them as an orphan — the cause is the missing component, not '
+			. 'a fault in the templates.',
+			'notice'
+		);
+	}
+
+	private function reportCoreGap(object $app): void
+	{
+		$app->enqueueMessage(
+			'Note on the file tools: cs-mcp-for-j core\'s list_template_files, read_template_file and '
+			. 'write_template_file cannot see these templates at all. Core resolves paths under '
+			. 'media/templates/<client>/<template>/, and VMT/ET templates install to the legacy '
+			. 'templates/<element>/ path with no <media> element in their manifest, so that directory '
+			. 'never exists. Core also denylists .php for writes, and every VirtueMart override is .php. '
+			. 'This add-on therefore ships its own legacy-path file tools. That path limitation is a gap '
+			. 'in cs-mcp-for-j core which ideally gets fixed there; the lasting value of this add-on is '
+			. 'the drift detection, not the path workaround. Writing .php requires allow_php:true on every '
+			. 'individual call, and any existing .php file is backed up first.',
+			'notice'
+		);
+	}
+}
