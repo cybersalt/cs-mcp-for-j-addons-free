@@ -1,4 +1,12 @@
-# MCP for Joomla: VirtueMart Templates & Energize Themes add-on — Changelog
+# MCP for VMT + ET Templates — Changelog
+
+## 🚀 Version 1.0.2 (October 20, 2026)
+
+- 🏷️ **Renamed to "System - MCP for VMT + ET Templates"** in Extensions → Plugins (was "System - MCP for Joomla: VMT and ET templates add-on"). The new name follows the Joomla Extensions Directory's naming rules. Only the displayed name changes: the plugin's element, folder and update channel are the same, so updates keep working.
+- 📄 **Every PHP file now carries a GPL licence notice** (GNU General Public License version 2 or later).
+- 🧹 **Removed the non-standard `<php_minimum>` element from the manifest.** Joomla never read it from there. The minimum PHP version is still published by the update server, which is where Joomla checks it.
+- 🧹 `write_vmtet_template_file`'s PHP syntax check no longer switches `error_reporting` off and on around the tokeniser. The `@` on the call already silences its warnings, and a parse error is still caught and reported exactly as before.
+- No tool behaves differently.
 
 ## 🚀 Version 1.0.1 (October 9, 2026)
 

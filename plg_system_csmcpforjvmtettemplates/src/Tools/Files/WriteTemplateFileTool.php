@@ -1,4 +1,9 @@
 <?php
+/**
+ * @package     MCP for VMT + ET Templates
+ * @copyright   Copyright (C) 2026 Cybersalt Consulting Ltd.
+ * @license     GNU General Public License version 2 or later; see LICENSE.txt
+ */
 
 declare(strict_types=1);
 
@@ -311,17 +316,12 @@ final class WriteTemplateFileTool extends AbstractTool
 				. 'be output verbatim to the browser.';
 		}
 
-		$previous = error_reporting(0);
-
 		try {
-			// @phpstan-ignore-next-line — the tokeniser is the point.
+			// @phpstan-ignore-next-line — the tokeniser is the point. The @ silences
+			// its warnings; a parse error still throws and is caught below.
 			$result = @\token_get_all($content, \TOKEN_PARSE);
 		} catch (\ParseError $e) {
-			error_reporting($previous);
-
 			return 'Parse error: ' . $e->getMessage() . ' (line ' . $e->getLine() . ').';
-		} finally {
-			error_reporting($previous);
 		}
 
 		return $result === [] ? 'The content produced no PHP tokens at all.' : null;
