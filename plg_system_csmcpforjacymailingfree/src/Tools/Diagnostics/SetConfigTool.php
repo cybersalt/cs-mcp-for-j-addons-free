@@ -146,7 +146,7 @@ final class SetConfigTool extends AbstractTool
 				$refused[$key] = 'credential-shaped key - never written through MCP';
 				continue;
 			}
-			if (!$isSuper && (str_starts_with(strtolower($key), 'acl_') || \in_array(strtolower($key), self::ACYM_CONFIG_SUPER_USER_ONLY, true))) {
+			if (!$isSuper && (str_starts_with(strtolower($key), 'acl_') || \in_array(strtolower($key), self::$acymConfigSuperUserOnly, true))) {
 				$refused[$key] = 'only a Super User may change who can use AcyMailing or where it sends mail with the stored password';
 				continue;
 			}

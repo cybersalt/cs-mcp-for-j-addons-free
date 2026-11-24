@@ -96,7 +96,7 @@ final class ListTablesTool extends AbstractTool
 		}
 
 		$out = [];
-		foreach (self::ACYM_TABLES as $short) {
+		foreach (self::$acymTables as $short) {
 			if (!$this->acyTableExists($short)) {
 				continue;
 			}

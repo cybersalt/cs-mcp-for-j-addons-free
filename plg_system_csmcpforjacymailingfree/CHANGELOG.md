@@ -3,9 +3,11 @@
 `plg_system_csmcpforjacymailingfree`. Versions are independent of every other
 add-on in this repo and of cs-mcp-for-j core.
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.4 (November 24, 2026)
 
 - 🔧 **Joomla's Changelog button now works for this add-on.** On System → Manage → Extensions it shows this add-on's release notes.
+- 🐛 **`query_acym_table` stays available in read-only mode.** It only reads, and is now marked that way.
+- 🐛 **`query_acym_table` reads `mail_archive` rows with emoji** ([#15](https://github.com/cybersalt/cs-mcp-for-j-addons-free/issues/15)). AcyMailing stores the archive already decoded, and decoding it again broke emoji and made the call fail.
 
 ## 🚀 Version 1.0.3 (November 4, 2026)
 

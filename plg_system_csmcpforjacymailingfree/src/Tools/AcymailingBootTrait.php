@@ -82,7 +82,7 @@ use Joomla\CMS\User\User;
 trait AcymailingBootTrait
 {
 	/** Every #__acym_* table in 10.11.1 + 11.1.0 (mail_stat_detail is 11.x only). */
-	protected const ACYM_TABLES = [
+	protected static array $acymTables = [
 		'action', 'automation', 'campaign', 'condition', 'configuration', 'custom_zone',
 		'field', 'followup', 'followup_has_mail', 'form', 'history', 'list', 'mail',
 		'mail_archive', 'mail_has_list', 'mail_override', 'mail_stat', 'mail_stat_detail',
@@ -92,13 +92,13 @@ trait AcymailingBootTrait
 	];
 
 	/** Mail columns MailClass stores through utf8Encode (MailClass::FIELDS_ENCODING). */
-	protected const ACYM_ENCODED_MAIL_FIELDS = ['name', 'subject', 'body', 'autosave', 'preheader'];
+	protected static array $acymEncodedMailFields = ['name', 'subject', 'body', 'autosave', 'preheader'];
 
 	/**
 	 * Config keys that are never written by set_acym_config. Licence/edition
 	 * state first: writing `level` would hand out Essential/Enterprise for free.
 	 */
-	protected const ACYM_CONFIG_WRITE_BLOCKED = [
+	protected static array $acymConfigWriteBlocked = [
 		'level', 'version', 'previous_version', 'Starter', 'Essential', 'Enterprise',
 		'isTrial', 'expirationdate', 'lastlicensecheck', 'latestversion', 'license_key',
 		'installcomplete', 'install_date', 'migration', 'walk_through',
@@ -118,13 +118,13 @@ trait AcymailingBootTrait
 	 * Super Users only: who may use AcyMailing, and where it sends mail with the
 	 * stored password (a changed SMTP host would be handed that password).
 	 */
-	protected const ACYM_CONFIG_SUPER_USER_ONLY = [
+	protected static array $acymConfigSuperUserOnly = [
 		'smtp_host', 'smtp_port', 'smtp_secured', 'smtp_username', 'amazon_host', 'amazon_username',
 		'bounce_server', 'bounce_port', 'bounce_username',
 	];
 
 	/** The ACL page behind each table; anything not named needs Configuration. */
-	protected const ACYM_TABLE_AREAS = [
+	protected static array $acymTableAreas = [
 		'user' => ['users'], 'user_has_field' => ['users'], 'user_has_list' => ['users'], 'history' => ['users'],
 		'list' => ['lists'], 'tag' => ['lists', 'campaigns'],
 		'campaign' => ['campaigns'], 'mail_has_list' => ['campaigns'], 'mail_archive' => ['campaigns'],
@@ -284,10 +284,10 @@ trait AcymailingBootTrait
 	// ------------------------------------------------------------- permissions
 
 	/** Joomla's Super Users group, which AcyMailing always lets in (ACYM_ADMIN_GROUP). */
-	private const ACY_ADMIN_GROUP = 8;
+	private static int $acyAdminGroup = 8;
 
 	/** AcyMailing's ACL pages (acym_getPagesForAcl) => the name its Configuration screen shows. */
-	private const ACY_AREA_LABELS = [
+	private static array $acyAreaLabels = [
 		'automation'    => 'Automation',
 		'bounces'       => 'Mailbox actions',
 		'campaigns'     => 'Emails',
@@ -344,14 +344,14 @@ trait AcymailingBootTrait
 			}
 
 			$allowed   = array_map('intval', explode(',', $allowed));
-			$allowed[] = self::ACY_ADMIN_GROUP;
+			$allowed[] = self::$acyAdminGroup;
 
 			if (array_intersect($groups, $allowed) !== []) {
 				return;
 			}
 		}
 
-		$labels = array_map(static fn (string $a): string => self::ACY_AREA_LABELS[$a] ?? $a, $areas);
+		$labels = array_map(static fn (string $a): string => self::$acyAreaLabels[$a] ?? $a, $areas);
 
 		throw new \RuntimeException('Refused: the Joomla account this AI app acts for has no access to AcyMailing\'s ' . implode(' or ', $labels) . ' page. MCP for J never lets the AI do more than that account could do in AcyMailing itself. A Super User can allow its group in AcyMailing, under Configuration, Security, Access control.');
 	}
@@ -425,7 +425,7 @@ trait AcymailingBootTrait
 	 */
 	protected function acyIsWriteBlocked(string $name): bool
 	{
-		return \in_array(strtolower($name), array_map('strtolower', self::ACYM_CONFIG_WRITE_BLOCKED), true);
+		return \in_array(strtolower($name), array_map('strtolower', self::$acymConfigWriteBlocked), true);
 	}
 
 	/** Should require_confirmation gate the recipient set? */
@@ -631,7 +631,7 @@ trait AcymailingBootTrait
 	/** Reverse MailClass::utf8Encode on a raw #__acym_mail row. */
 	protected function acyDecodeMail(array $row): array
 	{
-		foreach (self::ACYM_ENCODED_MAIL_FIELDS as $f) {
+		foreach (self::$acymEncodedMailFields as $f) {
 			if (isset($row[$f]) && \is_string($row[$f]) && $row[$f] !== '') {
 				$row[$f] = mb_convert_encoding($row[$f], 'ISO-8859-1', 'UTF-8');
 			}

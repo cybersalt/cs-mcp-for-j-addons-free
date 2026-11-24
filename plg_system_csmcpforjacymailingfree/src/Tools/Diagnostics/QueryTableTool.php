@@ -30,8 +30,9 @@ use Joomla\CMS\User\User;
  *     `WHERE key LIKE 'a%'` would be an extraction oracle. In
  *     #__acym_configuration the `value` of any credential-shaped row is
  *     replaced, and `value` cannot be filtered on.
- *  4. #__acym_mail / mail_archive text columns are decoded from AcyMailing's
- *     double encoding unless raw: true, so subjects read as written.
+ *  4. #__acym_mail text columns are decoded from AcyMailing's double encoding
+ *     unless raw: true, so subjects read as written. mail_archive is not stored
+ *     that way.
  */
 final class QueryTableTool extends AbstractTool
 {
@@ -58,7 +59,7 @@ final class QueryTableTool extends AbstractTool
 			'type'       => 'object',
 			'required'   => ['table'],
 			'properties' => [
-				'table'     => ['type' => 'string', 'enum' => self::ACYM_TABLES],
+				'table'     => ['type' => 'string', 'enum' => self::$acymTables],
 				'columns'   => ['type' => 'array', 'items' => ['type' => 'string']],
 				'where'     => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
 					'column' => ['type' => 'string'], 'op' => ['type' => 'string'],
@@ -76,6 +77,22 @@ final class QueryTableTool extends AbstractTool
 
 	public function getRequiredPermission(): string { return 'use'; }
 
+	/**
+	 * Read-only. Core classifies tools by verb, and this verb is not one it knows,
+	 * so without this the tool would count as a write and vanish in read-only mode.
+	 *
+	 * @return array<string, bool|string>
+	 */
+	public function getMcpAnnotations(): array
+	{
+		return [
+			'readOnlyHint'    => true,
+			'destructiveHint' => false,
+			'idempotentHint'  => true,
+			'openWorldHint'   => false,
+		];
+	}
+
 	protected function run(array $arguments, User $actor): ToolResult
 	{
 		if ($this->acyAdminBase() === null) {
@@ -83,10 +100,10 @@ final class QueryTableTool extends AbstractTool
 		}
 
 		$table = (string) ($arguments['table'] ?? '');
-		if (!\in_array($table, self::ACYM_TABLES, true)) {
-			return ToolResult::error('Unknown table "' . $table . '". Allowed: ' . implode(', ', self::ACYM_TABLES) . '.');
+		if (!\in_array($table, self::$acymTables, true)) {
+			return ToolResult::error('Unknown table "' . $table . '". Allowed: ' . implode(', ', self::$acymTables) . '.');
 		}
-		$this->acyRequire($actor, ...(self::ACYM_TABLE_AREAS[$table] ?? ['configuration']));
+		$this->acyRequire($actor, ...(self::$acymTableAreas[$table] ?? ['configuration']));
 
 		if (!$this->acyTableExists($table)) {
 			return ToolResult::error('Table #__acym_' . $table . ' does not exist on this install (mail_stat_detail is AcyMailing 11+ only).');
@@ -153,7 +170,9 @@ final class QueryTableTool extends AbstractTool
 		$offset = $this->acyOffset($arguments);
 		$rows   = $this->db->setQuery($q, $offset, $limit)->loadAssocList() ?: [];
 
-		$decode = !($arguments['raw'] ?? false) && \in_array($table, ['mail', 'mail_archive'], true);
+		// mail_archive holds the mail already decoded (MailerHelper::storeArchiveVersion());
+		// decoding it again breaks emoji, and the reply then fails.
+		$decode = !($arguments['raw'] ?? false) && $table === 'mail';
 		foreach ($rows as &$r) {
 			if ($decode) {
 				$r = $this->acyDecodeMail($r);
