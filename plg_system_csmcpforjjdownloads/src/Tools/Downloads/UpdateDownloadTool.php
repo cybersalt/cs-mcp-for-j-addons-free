@@ -91,6 +91,11 @@ final class UpdateDownloadTool extends AbstractTool
 			$cols['alias'] = $this->dlAlias(null, (string) $row['alias'], $newCatid, $id);
 		}
 
+		// These two dates take a download online or offline, so they need what set_jdownloads_download_state needs.
+		if (\array_key_exists('publish_up', $cols) || \array_key_exists('publish_down', $cols)) {
+			$this->jdRequireAccess($actor, 'core.edit.state', 'com_jdownloads.download.' . $id);
+		}
+
 		if (\array_key_exists('publish_up', $cols) xor \array_key_exists('publish_down', $cols)) {
 			$up   = $cols['publish_up'] ?? $row['publish_up'];
 			$down = $cols['publish_down'] ?? $row['publish_down'];

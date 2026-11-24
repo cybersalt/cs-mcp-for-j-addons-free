@@ -363,12 +363,47 @@ trait JdownloadsBootTrait
 
 		if ($root === '' || !is_dir($root)) {
 			throw new \RuntimeException(
-				'jDownloads\' upload folder (Options > files_uploaddir) is ' . ($root === '' ? 'not set' : 'missing: ' . $root)
+				'jDownloads\' upload folder (Options > files_uploaddir) is ' . ($root === '' ? 'not set' : 'missing: ' . $this->jdShowPath($root))
 				. '. Nothing was written. Run check_jdownloads_health.'
 			);
 		}
 
 		return $root;
+	}
+
+	/**
+	 * A server path as shown to the AI app: "[site root]/…" inside the site,
+	 * "[outside site root]/<last folder>" elsewhere, so the server's own
+	 * folder layout is not handed out. Also cleans a message that contains one.
+	 */
+	protected function jdShowPath(string $text): string
+	{
+		if ($text === '') {
+			return '';
+		}
+
+		$roots = array_unique(array_filter([
+			rtrim(str_replace('\\', '/', (string) realpath(JPATH_ROOT)), '/'),
+			rtrim(str_replace('\\', '/', JPATH_ROOT), '/'),
+		]));
+		$norm  = str_replace('\\', '/', $text);
+
+		foreach ($roots as $root) {
+			if ($norm === $root || str_starts_with($norm, $root . '/')) {
+				return '[site root]' . substr($norm, \strlen($root));
+			}
+
+			if (str_contains($norm, $root . '/')) {
+				return str_replace($root . '/', '[site root]/', $norm);
+			}
+		}
+
+		// A bare absolute path outside the site.
+		if (preg_match('#^(/|[A-Za-z]:/)#', $norm) === 1 && !str_contains($norm, ' ')) {
+			return '[outside site root]/' . basename($norm);
+		}
+
+		return $text;
 	}
 
 	/** Top-level folder names jDownloads reserves for preview files and temporary zips. */
@@ -436,7 +471,7 @@ trait JdownloadsBootTrait
 		$real     = realpath($absPath);
 
 		if ($realRoot === false || $real === false) {
-			throw new \InvalidArgumentException('Path does not exist: ' . $absPath);
+			throw new \InvalidArgumentException('Path does not exist: ' . $this->jdShowPath($absPath));
 		}
 
 		$realRoot = str_replace('\\', '/', $realRoot);

@@ -59,7 +59,7 @@ final class ListUnassignedFilesTool extends AbstractTool
 		$root  = $this->jdRequireUploadRoot();
 		$limit = $this->jdLimit($arguments, 200, 1000);
 		$db    = $this->db;
-		$out   = ['ok' => true, 'upload_root' => $root];
+		$out   = ['ok' => true, 'upload_root' => $this->jdShowPath($root)];
 
 		$describe = static function (string $abs): array {
 			return ['bytes' => (int) @filesize($abs), 'modified' => gmdate('Y-m-d H:i:s', (int) @filemtime($abs))];

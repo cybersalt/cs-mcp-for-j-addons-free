@@ -120,14 +120,14 @@ final class CreateCategoryTool extends AbstractTool
 
 		if (!is_dir($parentAbs)) {
 			throw new \RuntimeException(
-				'The parent category\'s folder is missing on disk (' . $parentAbs . '). jDownloads would create the category '
+				'The parent category\'s folder is missing on disk (' . $this->jdShowPath($parentAbs) . '). jDownloads would create the category '
 				. 'and silently leave it unpublished. Fix the parent first (check_jdownloads_health). Nothing was written.'
 			);
 		}
 
 		if (file_exists($targetAbs)) {
 			throw new \RuntimeException(
-				'A folder or file named "' . $folder . '" already exists in ' . $parentAbs . ' but belongs to no category. '
+				'A folder or file named "' . $folder . '" already exists in ' . $this->jdShowPath($parentAbs) . ' but belongs to no category. '
 				. 'jDownloads would store the category and silently unpublish it because it cannot create its own folder. '
 				. 'Rename or remove that folder, or choose another title. Nothing was written.'
 			);

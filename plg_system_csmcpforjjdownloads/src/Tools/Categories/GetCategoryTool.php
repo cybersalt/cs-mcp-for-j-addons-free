@@ -85,7 +85,7 @@ final class GetCategoryTool extends AbstractTool
 			'children'              => array_map(static fn ($r) => ['id' => (int) $r['id'], 'title' => (string) $r['title'], 'published' => (int) $r['published']], $children),
 			'downloads_in_category' => $this->catDownloadCounts([$id])[$id] ?? 0,
 			'downloads_in_branch'   => $branch,
-			'folder_absolute'       => $abs,
+			'folder_absolute'       => $abs !== null ? $this->jdShowPath($abs) : null,
 			'files_in_folder'       => $abs !== null ? \count($this->jdFilesIn($abs)) : 0,
 			'tags'                  => $this->jdTags('com_jdownloads.category', $id),
 			'asset_rules'           => $this->jdAssetRules('com_jdownloads.category.' . $id),

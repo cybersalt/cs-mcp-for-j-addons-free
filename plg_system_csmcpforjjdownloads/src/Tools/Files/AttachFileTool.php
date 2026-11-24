@@ -267,7 +267,7 @@ final class AttachFileTool extends AbstractTool
 		}
 
 		if (!is_file($targetAbs)) {
-			$problems[] = 'the file is not at ' . $targetAbs . ' after the save';
+			$problems[] = 'the file is not at ' . $this->jdShowPath($targetAbs) . ' after the save';
 		}
 
 		foreach (['downloads', 'title', 'description', 'author', 'images'] as $keep) {

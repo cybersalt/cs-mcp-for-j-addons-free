@@ -76,7 +76,7 @@ final class SetDownloadStateTool extends AbstractTool
 			}
 
 			if (!$actor->authorise('core.edit.state', 'com_jdownloads.download.' . $id)) {
-				throw new \RuntimeException('This user is not granted core.edit.state on com_jdownloads.download.' . $id . '. Nothing was written.');
+				$this->jdRefuse('core.edit.state', 'com_jdownloads.download.' . $id);
 			}
 
 			$this->jdRequireNotCheckedOut($row, $actor, 'Download ' . $id);

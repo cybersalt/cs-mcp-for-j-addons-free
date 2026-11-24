@@ -107,7 +107,7 @@ final class ListCategoriesTool extends AbstractTool
 			'total'       => $total,
 			'limit'       => $limit,
 			'offset'      => $offset,
-			'upload_root' => $this->jdUploadRoot(),
+			'upload_root' => $this->jdShowPath($this->jdUploadRoot()),
 			'categories'  => $items,
 		]);
 	}

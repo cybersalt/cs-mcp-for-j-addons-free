@@ -84,12 +84,12 @@ final class CheckHealthTool extends AbstractTool
 
 		// ------------------------------------------------------------ upload root
 		$root   = $this->jdUploadRoot();
-		$upload = ['path' => $root];
+		$upload = ['path' => $this->jdShowPath($root)];
 
 		if ($root === '') {
 			$errors[] = 'The upload folder (Options > files_uploaddir) is not set. No file can be served or attached.';
 		} elseif (!is_dir($root)) {
-			$errors[] = 'The upload folder ' . $root . ' does not exist.';
+			$errors[] = 'The upload folder ' . $this->jdShowPath($root) . ' does not exist.';
 			$upload['exists'] = false;
 		} else {
 			$upload['exists']   = true;
@@ -251,7 +251,7 @@ final class CheckHealthTool extends AbstractTool
 					$orphanFolders[] = $rel;
 				}
 			} catch (\Throwable $e) {
-				$warnings[] = 'Could not scan the upload folder: ' . $e->getMessage();
+				$warnings[] = 'Could not scan the upload folder: ' . $this->jdShowPath($e->getMessage());
 			}
 		}
 

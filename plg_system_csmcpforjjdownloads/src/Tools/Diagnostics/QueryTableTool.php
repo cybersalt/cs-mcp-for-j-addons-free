@@ -71,6 +71,12 @@ final class QueryTableTool extends AbstractTool
 
 	public function getRequiredPermission(): string { return 'use'; }
 
+	/** "query_" is not a verb core knows, so say plainly that this only reads. */
+	public function getMcpAnnotations(): array
+	{
+		return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false];
+	}
+
 	protected function run(array $arguments, User $actor): ToolResult
 	{
 		if (!$this->jdInstalled()) {

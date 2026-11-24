@@ -100,7 +100,7 @@ final class UpdateCategoryTool extends AbstractTool
 		$own   = (int) $row['created_user_id'] === (int) $actor->id && $actor->authorise('core.edit.own', $asset);
 
 		if (!$actor->authorise('core.edit', $asset) && !$own) {
-			throw new \RuntimeException('This user is not granted core.edit (or core.edit.own) on ' . $asset . '.');
+			$this->jdRefuse('core.edit', $asset);
 		}
 
 		if (\array_key_exists('published', $arguments) && !$actor->authorise('core.edit.state', $asset)) {
@@ -166,7 +166,7 @@ final class UpdateCategoryTool extends AbstractTool
 
 			if ($oldRel === '' || !is_dir($oldAbs) || is_link($oldAbs)) {
 				throw new \RuntimeException(
-					'This category\'s folder is missing on disk (' . $oldAbs . '), so it cannot be renamed or moved. '
+					'This category\'s folder is missing on disk (' . $this->jdShowPath($oldAbs) . '), so it cannot be renamed or moved. '
 					. 'Run check_jdownloads_health. Nothing was written.'
 				);
 			}
@@ -265,7 +265,7 @@ final class UpdateCategoryTool extends AbstractTool
 		// ---------------------------------------------------------------- write
 		if ($set !== [] || $moving) {
 			if ($structural && !@rename($oldAbs, $newAbs)) {
-				throw new \RuntimeException('Could not rename ' . $oldAbs . ' to ' . $newAbs . ' (permissions?). Nothing was written.');
+				throw new \RuntimeException('Could not rename ' . $this->jdShowPath($oldAbs) . ' to ' . $this->jdShowPath($newAbs) . ' (permissions?). Nothing was written.');
 			}
 
 			try {

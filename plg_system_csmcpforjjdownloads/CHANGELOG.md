@@ -1,8 +1,12 @@
 # MCP for jDownloads — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.2 (November 24, 2026)
 
 - 🔧 **Joomla's Changelog button now works for this add-on.** On System → Manage → Extensions it shows this add-on's release notes.
+- 🔒 **No server paths in replies.** The upload folder and category folders are shown as `[site root]/…`, in results and in error messages.
+- 💬 **Clearer permission messages** when editing a category or changing a download's state without the right permission.
+- 🔧 **`query_jdownloads_table` is now marked read-only,** so it stays available when MCP for J runs in read-only mode.
+- 🔒 **Publish dates need Edit State.** `update_jdownloads_download` asks for it when the publish or unpublish date changes.
 
 ## 🚀 Version 1.0.1 (November 4, 2026)
 
