@@ -155,7 +155,7 @@ final class GetOrderTool extends AbstractTool
 
 				$addresses[] = [
 					'address_type' => $type === '' ? null : $type,
-					'row'          => $this->stripDeletedColumns($row),
+					'row'          => $this->vmRedactRow($this->stripDeletedColumns($row)),
 				];
 			}
 		}

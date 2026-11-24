@@ -1,8 +1,13 @@
 # MCP for VirtueMart — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.5 (November 24, 2026)
 
 - 🔧 **Joomla's Changelog button now works for this add-on.** On System → Manage → Extensions it shows this add-on's release notes.
+- 🔒 **Wider masking of stored credentials.** Order, table and customer reads now also mask any column whose name marks it as a password, token, key or card detail, including columns that payment and shipment plugins add. Those columns can't be used to filter or sort either.
+- 🔒 **No server paths in `get_virtuemart_component_info`.** Folder locations are shown as `[site root]/…`.
+- 🔧 **`query_virtuemart_table` is now marked read-only,** so it stays available when MCP for J runs in read-only mode.
+- 🔒 **Publishing needs VirtueMart's own permission.** `update_virtuemart_product` and `create_virtuemart_product` ask for it when the published state is set. Customer and order addresses are masked like the other reads.
+- 🐛 **`query_virtuemart_table` refuses a filter it can't read,** instead of returning the whole table.
 
 ## 🚀 Version 1.0.4 (November 5, 2026)
 

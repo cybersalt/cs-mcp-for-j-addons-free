@@ -104,6 +104,12 @@ final class QueryTableTool extends AbstractTool
 
 	public function getRequiredPermission(): string { return 'read'; }
 
+	/** "query_" is not a verb core knows, so say plainly that this only reads. */
+	public function getMcpAnnotations(): array
+	{
+		return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false];
+	}
+
 	protected function run(array $arguments, User $actor): ToolResult
 	{
 		if ($this->vmAdminBase() === null) {
@@ -152,7 +158,7 @@ final class QueryTableTool extends AbstractTool
 			], true);
 		}
 
-		$redacted = array_values(array_intersect($this->vmRedactedColumns(), $columns));
+		$redacted = array_values(array_filter($columns, fn (string $c): bool => $this->vmIsRedactedColumn($c)));
 
 		// --- SELECT list ------------------------------------------------------
 		$wanted = array_map('strval', (array) ($arguments['columns'] ?? []));
@@ -177,8 +183,13 @@ final class QueryTableTool extends AbstractTool
 		$where = [];
 
 		foreach ((array) ($arguments['filters'] ?? []) as $filter) {
+			// A filter that can't be read must be an error, not the whole table.
 			if (!\is_array($filter)) {
-				continue;
+				return ToolResult::json([
+					'ok'    => false,
+					'error' => 'Each filter must be an object with column / operator / value, not a '
+						. \gettype($filter) . '. Raw SQL is not accepted.',
+				], true);
 			}
 
 			$column = (string) ($filter['column'] ?? '');
@@ -191,7 +202,7 @@ final class QueryTableTool extends AbstractTool
 				], true);
 			}
 
-			if (\in_array($column, $this->vmRedactedColumns(), true)) {
+			if ($this->vmIsRedactedColumn($column)) {
 				return ToolResult::json([
 					'ok'    => false,
 					'error' => 'Refusing to filter on "' . $column . '". It is a redacted column, and '
@@ -255,7 +266,7 @@ final class QueryTableTool extends AbstractTool
 				], true);
 			}
 
-			if (\in_array($orderBy, $this->vmRedactedColumns(), true)) {
+			if ($this->vmIsRedactedColumn($orderBy)) {
 				return ToolResult::json([
 					'ok'    => false,
 					'error' => 'Refusing to sort on "' . $orderBy . '". Sorting on a redacted column '

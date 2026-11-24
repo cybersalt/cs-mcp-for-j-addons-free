@@ -135,6 +135,11 @@ final class UpdateProductTool extends AbstractTool
 	{
 		$this->vmRequire($actor, 'product.edit');
 
+		// VirtueMart keeps the published state behind its own permission.
+		if (\array_key_exists('published', $arguments)) {
+			$this->vmRequire($actor, 'product.edit.state');
+		}
+
 		if ($this->vmAdminBase() === null) {
 			return $this->vmNotInstalledError();
 		}

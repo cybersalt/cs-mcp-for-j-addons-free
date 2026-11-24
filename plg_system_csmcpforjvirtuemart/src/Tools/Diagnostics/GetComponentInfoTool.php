@@ -121,8 +121,8 @@ final class GetComponentInfoTool extends AbstractTool
 				'name'         => 'VirtueMart',
 				'element'      => 'com_virtuemart',
 				'version'      => $version,
-				'admin_path'   => $base,
-				'site_path'    => $this->vmSiteBase(),
+				'admin_path'   => $this->vmSitePath($base),
+				'site_path'    => $this->vmSitePath($this->vmSiteBase()),
 				'edition'      => 'GPL, single free edition',
 				'edition_note' => 'VirtueMart has no Pro build, no licence key and no feature gate. This '
 					. 'add-on is free for the same reason: there is no vendor paywall to honour and '

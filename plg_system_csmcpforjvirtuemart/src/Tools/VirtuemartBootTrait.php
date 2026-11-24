@@ -1142,8 +1142,8 @@ trait VirtuemartBootTrait
 	 */
 	protected function vmRedactRow(array $row): array
 	{
-		foreach (self::REDACTED_COLUMNS as $column) {
-			if (\array_key_exists($column, $row) && $row[$column] !== null && $row[$column] !== '') {
+		foreach ($row as $column => $value) {
+			if ($value !== null && $value !== '' && $this->vmIsRedactedColumn((string) $column)) {
 				$row[$column] = '[redacted]';
 			}
 		}
@@ -1151,10 +1151,36 @@ trait VirtuemartBootTrait
 		return $row;
 	}
 
+	/** A path as "[site root]/…", so the server's own folder layout is not handed out. */
+	protected function vmSitePath(?string $absolute): ?string
+	{
+		if ($absolute === null) {
+			return null;
+		}
+
+		$path = str_replace('\\', '/', $absolute);
+		$root = rtrim(str_replace('\\', '/', JPATH_ROOT), '/');
+
+		return str_starts_with($path, $root . '/') ? '[site root]/' . substr($path, \strlen($root) + 1) : $path;
+	}
+
 	/** @return array<int,string> */
 	protected function vmRedactedColumns(): array
 	{
 		return self::REDACTED_COLUMNS;
+	}
+
+	/**
+	 * The fixed list, plus any column whose name says it holds a credential.
+	 * Payment and shipment plugins add their own tables and columns, so a list
+	 * alone would miss a gateway plugin's token column. Checked against every
+	 * column in VirtueMart 4.8.6's install.sql and the bundled plugins'
+	 * table definitions: the pattern matches none beyond the fixed list.
+	 */
+	protected function vmIsRedactedColumn(string $column): bool
+	{
+		return \in_array($column, self::REDACTED_COLUMNS, true)
+			|| preg_match('/(passw(or)?d|_pass$|secret|token|api_?key|private_?key|_hash$|card_?number|cc_?number|cvv)/i', $column) === 1;
 	}
 
 	// -----------------------------------------------------------------------

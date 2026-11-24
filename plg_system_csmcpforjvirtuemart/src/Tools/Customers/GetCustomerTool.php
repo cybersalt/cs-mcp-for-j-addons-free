@@ -134,7 +134,7 @@ final class GetCustomerTool extends AbstractTool
 				$addresses[] = [
 					'address_type'      => (string) ($row['address_type'] ?? ''),
 					'address_type_name' => (string) ($row['address_type_name'] ?? ''),
-					'row'               => $clean,
+					'row'               => $this->vmRedactRow($clean),
 				];
 			}
 		}
@@ -188,7 +188,7 @@ final class GetCustomerTool extends AbstractTool
 		$response = [
 			'ok'                  => true,
 			'virtuemart_user_id'  => $id,
-			'vmuser'              => \is_array($vmuser) ? $vmuser : null,
+			'vmuser'              => \is_array($vmuser) ? $this->vmRedactRow($vmuser) : null,
 			'joomla_user'         => \is_array($joomla) ? $joomla : null,
 			'addresses'           => $addresses,
 			'shoppergroup_ids'    => $groups,
