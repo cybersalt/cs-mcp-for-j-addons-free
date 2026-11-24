@@ -222,7 +222,7 @@ Other behaviour:
 
 **Logged IPs are not visitor IPs by default.** IP shortening is on out of the box, so the log holds /24 (IPv4) or /48 (IPv6) networks. Every log tool says so and gives the range to block at a firewall, the same value the admin's copy button gives. Page Protector itself blocks nobody, and deleting log rows unblocks nothing.
 
-The tools call Page Protector's own helpers and its Dashboard and Logs models rather than copying their logic. They also use its own permissions: view for reads, write for log deletes, Options for settings, admin for resetting passes. Tool names use the `page_protector` token: `php tests/verify-addon.php <path-to>/plg_system_csmcpforjpageprotector page_protector` (the static gates live in the Pro repo's `tests/` folder).
+The tools call Page Protector's own helpers and its Dashboard and Logs models rather than copying their logic. They also use its own permissions: view for reads, write for log deletes, Options for settings, admin for resetting passes. Tool names use the `page_protector` token: `php tests/verify-addon.php plg_system_csmcpforjpageprotector page_protector`.
 
 ### A note on the Override Checker add-on
 
@@ -236,7 +236,7 @@ The tools call Page Protector's own helpers and its Dashboard and Logs models ra
 
 **An alternative layout has no core file, and that is not an error.** `get_override_checker_core_file` says why there is nothing to compare (alternative layout, the extension's folder gone, or a path Override Checker can't map) and lists the core folder so a renamed layout can be spotted.
 
-The tools use Override Checker's own permissions: `csoverridechecker.view` for reads, `csoverridechecker.write` for fixes, dismissals, restores and saving sessions (core.manage and Super Users pass both, as in Override Checker). Tool names use the `override_checker` token: `php tests/verify-addon.php <path-to>/plg_system_csmcpforjoverridechecker override_checker` (Pro repo `tests/`).
+The tools use Override Checker's own permissions: `csoverridechecker.view` for reads, `csoverridechecker.write` for fixes, dismissals, restores and saving sessions (core.manage and Super Users pass both, as in Override Checker). Tool names use the `override_checker` token: `php tests/verify-addon.php plg_system_csmcpforjoverridechecker override_checker`.
 
 ### A note on the Advanced Module Manager add-on
 
@@ -254,7 +254,7 @@ The tools use Override Checker's own permissions: `csoverridechecker.view` for r
 
 ## Requirements
 
-- A Joomla 5 or 6 site
+- A Joomla 5 or 6 site on PHP 8.2 or newer (the same as MCP for J)
 - [cs-mcp-for-j](https://github.com/cybersalt/cs-mcp-for-j) installed and enabled (provides the MCP component + tool framework these plugins register against)
 - The third-party extension each plugin wraps must also be installed; the wrapper plugins refuse cleanly on sites without the host extension
 
@@ -274,6 +274,10 @@ For manual install or development testing, build a standalone zip from this repo
 ```
 
 Requires 7-Zip at `C:\Program Files\7-Zip\7z.exe`.
+
+## Checks
+
+GitHub Actions runs `tests/ci.sh` on PHP 8.2 and 8.4 for every push to `main` and every pull request. It checks each add-on's manifest against its files, lints every PHP file, and makes sure every registered tool loads, builds its schema and calls only methods that exist. Run `bash tests/ci.sh` to do the same locally. See [tests/README.md](tests/README.md).
 
 ## License
 

@@ -1,0 +1,52 @@
+name: CI
+
+# Static checks on every add-on, on every push to main and every pull request.
+# Everything runs through tests/ci.sh, so a red run can be reproduced locally
+# with exactly the same commands: bash tests/ci.sh
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  addons:
+    name: Add-on checks (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8.2 is MCP for J's floor: core's installer refuses older PHP, so no
+        # add-on can run on 8.1. 8.4 is the newest PHP our sites run.
+        php: ['8.2', '8.4']
+    steps:
+      - name: Check out this repo
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      # Core's tests/enum-guard.php: an empty-string enum in any tool schema
+      # makes Gemini reject the whole tool list. Core is public, so the default
+      # token can read it.
+      - name: Check out MCP for J core (for its enum guard)
+        uses: actions/checkout@v4
+        with:
+          repository: cybersalt/cs-mcp-for-j
+          path: .ci-core
+          sparse-checkout: tests
+
+      - name: Set up PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+
+      - name: Manifest, lint, namespace, registration and trait-call checks
+        env:
+          ENUM_GUARD: .ci-core/tests/enum-guard.php
+        run: bash tests/ci.sh

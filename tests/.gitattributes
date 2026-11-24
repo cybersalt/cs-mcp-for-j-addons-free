@@ -1,0 +1,2 @@
+# ci.sh runs under bash on Linux (GitHub Actions, green). CRLF breaks it.
+*.sh text eol=lf
