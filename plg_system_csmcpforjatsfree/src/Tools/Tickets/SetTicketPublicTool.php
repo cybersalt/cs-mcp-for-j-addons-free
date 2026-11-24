@@ -169,7 +169,7 @@ final class SetTicketPublicTool extends AbstractTool
 				$pks = [$id];
 				$ok  = (bool) $model->makepublic($pks, $requested);
 			} catch (\Throwable $e) {
-				return ToolResult::error('Visibility change failed: ' . $e->getMessage());
+				return ToolResult::error('Visibility change failed: ' . $this->atsErrorText($e));
 			}
 
 			if (!$ok) {

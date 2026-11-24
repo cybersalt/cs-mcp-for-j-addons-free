@@ -103,6 +103,9 @@ final class ListTablesTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		// Staff-only in ATS; see atsRequireStaff().
+		$this->atsRequireStaff($actor);
+
 		if (!$this->atsBoot()) {
 			return $this->notInstalledError();
 		}
@@ -116,7 +119,7 @@ final class ListTablesTool extends AbstractTool
 		try {
 			$quoted = implode(', ', array_map(
 				fn (string $t): string => $this->db->quote($prefix . $t),
-				array_keys(self::ATS_TABLES)
+				array_keys(self::$atsTables)
 			));
 
 			foreach ($this->db->setQuery(
@@ -135,7 +138,7 @@ final class ListTablesTool extends AbstractTool
 		$leftovers = [];
 		$proOnly   = ['ats_attachments', 'ats_cannedreplies', 'ats_autoreplies'];
 
-		foreach (self::ATS_TABLES as $suffix => $note) {
+		foreach (self::$atsTables as $suffix => $note) {
 			$full   = $prefix . $suffix;
 			$exists = isset($meta[$full]);
 			$rows   = $this->countRows($full);
@@ -205,7 +208,7 @@ final class ListTablesTool extends AbstractTool
 					. 'Joomla custom fields with context "com_ats.ticket", and ticket tags became Joomla '
 					. 'tags with type_alias "com_ats.ticket".',
 			],
-			'scope' => 'query_ats_table is restricted to exactly the ' . \count(self::ATS_TABLES)
+			'scope' => 'query_ats_table is restricted to exactly the ' . \count(self::$atsTables)
 				. ' tables listed above. It accepts no raw SQL, no JOINs and no subqueries, and it cannot '
 				. 'be pointed at #__users, #__session, #__extensions or anything else in this database.',
 			'schema_notes' => [

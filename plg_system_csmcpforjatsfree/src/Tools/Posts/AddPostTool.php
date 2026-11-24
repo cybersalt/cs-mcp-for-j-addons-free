@@ -418,7 +418,7 @@ final class AddPostTool extends AbstractTool
 								$notifySent = true;
 							}
 						} catch (\Throwable $e) {
-							$notifyError = $e->getMessage();
+							$notifyError = $this->atsErrorText($e);
 						}
 					}
 				}

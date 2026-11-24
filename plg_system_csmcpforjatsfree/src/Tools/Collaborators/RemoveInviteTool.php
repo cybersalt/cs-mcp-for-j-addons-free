@@ -146,6 +146,25 @@ final class RemoveInviteTool extends AbstractTool
 
 		$userFactory = Factory::getContainer()->get(UserFactoryInterface::class);
 
+		// Before the username lookup, so a refusal can't be used to find out who has an account.
+		$ticket = $this->atsLoadTicket($ticketId);
+
+		if ($ticket === null) {
+			return ToolResult::error('Ticket ' . $ticketId . ' does not exist.');
+		}
+
+		$myPrivileges = $this->atsTicketPrivileges($ticket, $actor);
+
+		if (empty($myPrivileges['view'])) {
+			return ToolResult::error('Permission denied: you cannot view ticket ' . $ticketId . '.');
+		}
+
+		if ($userId <= 0 && strcasecmp($username, (string) $actor->username) !== 0 && empty($myPrivileges['ticket.invite'])) {
+			return ToolResult::error(
+				'Permission denied: removing someone else\'s invitation needs the ats.invite privilege on ticket ' . $ticketId . '.'
+			);
+		}
+
 		if ($userId <= 0) {
 			$resolved = $userFactory->loadUserByUsername($username);
 
@@ -160,10 +179,19 @@ final class RemoveInviteTool extends AbstractTool
 			$userId = (int) $resolved->id;
 		}
 
-		$ticket = $this->atsLoadTicket($ticketId);
+		$isSelfRemoval = $userId === (int) $actor->id && $userId > 0;
 
-		if ($ticket === null) {
-			return ToolResult::error('Ticket ' . $ticketId . ' does not exist.');
+		// Pre-flight mirroring TicketModel.php:364-369, before anything that says who
+		// is invited. The vendor re-checks; this can only narrow.
+		if (!$isSelfRemoval) {
+			if (!($myPrivileges['ticket.invite'] ?? false)) {
+				return ToolResult::error(
+					'Permission denied: removing someone else\'s invitation needs the ats.invite privilege '
+					. 'on ticket ' . $ticketId . ' (category ' . (int) $ticket->catid . '). The only '
+					. 'exception ATS makes is self-removal — a collaborator may always remove themselves, '
+					. 'whatever their privileges.'
+				);
+			}
 		}
 
 		$rowsBefore = $this->rowCountFor($ticketId, $userId);
@@ -179,23 +207,6 @@ final class RemoveInviteTool extends AbstractTool
 			);
 		}
 
-		$isSelfRemoval = $userId === (int) $actor->id && $userId > 0;
-
-		// Pre-flight mirroring TicketModel.php:364-369, for message quality. The vendor
-		// re-checks; this can only narrow.
-		if (!$isSelfRemoval) {
-			$myPrivileges = $this->atsTicketPrivileges($ticket, $actor);
-
-			if (!($myPrivileges['ticket.invite'] ?? false)) {
-				return ToolResult::error(
-					'Permission denied: removing someone else\'s invitation needs the ats.invite privilege '
-					. 'on ticket ' . $ticketId . ' (category ' . (int) $ticket->catid . '). The only '
-					. 'exception ATS makes is self-removal — a collaborator may always remove themselves, '
-					. 'whatever their privileges.'
-				);
-			}
-		}
-
 		$model = $this->atsModel('Ticket');
 
 		if ($model === null) {
@@ -206,7 +217,7 @@ final class RemoveInviteTool extends AbstractTool
 			// Vendor argument order is (invited user, ticket) — the reverse of inviteUser().
 			$model->removeInvite($userId, $ticketId);
 		} catch (\Throwable $e) {
-			return ToolResult::error('ATS refused the removal: ' . $e->getMessage());
+			return ToolResult::error('ATS refused the removal: ' . $this->atsErrorText($e));
 		}
 
 		$rowsAfter = $this->rowCountFor($ticketId, $userId);

@@ -246,7 +246,7 @@ final class InviteUserTool extends AbstractTool
 			$model->inviteUser($ticketId, $username);
 		} catch (\Throwable $e) {
 			return ToolResult::error(
-				'ATS refused the invitation: ' . $e->getMessage()
+				'ATS refused the invitation: ' . $this->atsErrorText($e)
 				. ' (raised by TicketModel::inviteUser(). If this is an authorisation error but the '
 				. 'pre-flight checks above passed, the acting identity ATS resolved through '
 				. 'Permissions::getUser() differs from the MCP actor.)'
@@ -319,13 +319,13 @@ final class InviteUserTool extends AbstractTool
 					// The invitation and the post are already committed. A mail failure
 					// must not be reported as a failed invite — that is how an agent ends
 					// up retrying and duplicating.
-					$mailFailed = $e->getMessage();
+					$mailFailed = $this->atsErrorText($e);
 				}
 
 				return (int) $postTable->getId();
 			});
 		} catch (\Throwable $e) {
-			$postError = $e->getMessage();
+			$postError = $this->atsErrorText($e);
 		}
 
 		$after = $this->distinctInvitedUserIds($ticketId);

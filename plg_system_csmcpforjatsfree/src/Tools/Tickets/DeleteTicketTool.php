@@ -227,7 +227,7 @@ final class DeleteTicketTool extends AbstractTool
 			$pks     = [$id];
 			$deleted = (bool) $model->delete($pks);
 		} catch (\Throwable $e) {
-			return ToolResult::error('Delete failed: ' . $e->getMessage());
+			return ToolResult::error('Delete failed: ' . $this->atsErrorText($e));
 		}
 
 		$stillThere = (int) $this->db->setQuery(

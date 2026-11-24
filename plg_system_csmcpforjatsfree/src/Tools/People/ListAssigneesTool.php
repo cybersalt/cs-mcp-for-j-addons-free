@@ -134,6 +134,9 @@ final class ListAssigneesTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		// Staff roster: staff, or a manager of the category asked about; see atsRequireStaff().
+		$this->atsRequireStaff($actor, max(0, (int) ($arguments['category_id'] ?? 0)));
+
 		if (!$this->atsBoot()) {
 			return $this->notInstalledError();
 		}

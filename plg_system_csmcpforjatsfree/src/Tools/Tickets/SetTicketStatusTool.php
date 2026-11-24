@@ -238,7 +238,7 @@ final class SetTicketStatusTool extends AbstractTool
 				}
 			}
 		} catch (\Throwable $e) {
-			return ToolResult::error('Status change failed: ' . $e->getMessage());
+			return ToolResult::error('Status change failed: ' . $this->atsErrorText($e));
 		}
 
 		$row = $this->atsReadStatusRow($id);

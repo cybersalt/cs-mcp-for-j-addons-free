@@ -356,6 +356,22 @@ final class CreateTicketTool extends AbstractTool
 		$isManager = \Akeeba\Component\ATS\Administrator\Helper\Permissions::isManager($catid, $actorId);
 		$ownerOverrideIgnored = false;
 
+		// Assigning is its own right in ATS (assign_ats_ticket asks the same).
+		if ($assignedTo > 0 && !\Akeeba\Component\ATS\Administrator\Helper\Permissions::canAssignTickets($catid, $actorId)) {
+			return ToolResult::error(
+				'You do not have permission to assign tickets in category ' . $catid . '. Leave assigned_to out.'
+			);
+		}
+
+		// So are the status and the published state of a ticket.
+		if (($requestedStatus !== null || (\array_key_exists('enabled', $arguments) && $arguments['enabled'] !== null))
+			&& !$isManager && !$actor->authorise('core.edit.state', 'com_ats.category.' . $catid)) {
+			return ToolResult::error(
+				'Setting status or enabled needs the edit.state privilege (core.edit.state on the category, or category '
+				. 'manager). Leave them out: ATS opens the ticket normally.'
+			);
+		}
+
 		if ($createdBy > 0) {
 			if (!$this->atsUserExists($createdBy)) {
 				return ToolResult::error('created_by ' . $createdBy . ' is not a user in #__users.');
@@ -372,6 +388,15 @@ final class CreateTicketTool extends AbstractTool
 
 		$ticketOwner  = $createdBy > 0 ? $createdBy : $actorId;
 		$postAuthor   = (int) ($arguments['post_created_by'] ?? 0);
+		$postOverrideIgnored = false;
+
+		// Only a manager of the category may write the opening post in someone
+		// else's name, the same rule ATS applies to the ticket owner above.
+		if ($postAuthor > 0 && $postAuthor !== $ticketOwner && !$isManager) {
+			$postAuthor          = 0;
+			$postOverrideIgnored = true;
+		}
+
 		$postAuthor   = $postAuthor > 0 ? $postAuthor : $ticketOwner;
 
 		if ($postAuthor > 0 && !$this->atsUserExists($postAuthor)) {
@@ -522,7 +547,7 @@ final class CreateTicketTool extends AbstractTool
 
 					$notified = true;
 				} catch (\Throwable $e) {
-					$notifyError = $e->getMessage();
+					$notifyError = $this->atsErrorText($e);
 				}
 			}
 		}
@@ -612,6 +637,11 @@ final class CreateTicketTool extends AbstractTool
 		if (!empty($arguments['alias']) && (string) $row['alias'] !== (string) $arguments['alias']) {
 			$warnings[] = 'alias was requested as "' . (string) $arguments['alias'] . '" but stored as "'
 				. $row['alias'] . '" — ATS appends a numeric suffix when the slug is already taken.';
+		}
+
+		if ($postOverrideIgnored) {
+			$warnings[] = 'post_created_by was supplied but ignored: you are not a manager of category '
+				. $catid . ', so the opening post is written in the ticket owner\'s name.';
 		}
 
 		if ($ownerOverrideIgnored) {

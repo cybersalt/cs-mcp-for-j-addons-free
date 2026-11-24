@@ -1,9 +1,15 @@
 # MCP for Akeeba Ticket System — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.3 (November 24, 2026)
 
 - 📝 **Uses the core extension's current name.** The core installs as "CS MCP for J" (its Joomla Extensions Directory listing name) and shows as "MCP for J" in the Components menu; it was "MCP for Joomla". The install and update messages, and the plugin description where it names the core, now say so. No tool behaves differently.
 - 🔧 **Joomla's Changelog button now works for this add-on.** On System → Manage → Extensions it shows this add-on's release notes.
+- 🔒 **Tighter permission checks.** The diagnostics, settings and table tools and the staff lists (managers, assignees, agent workload) now need Akeeba Ticket System's Access Administration Interface permission, or for the staff lists, being a manager of the category asked about. Ticket and post tools keep using ATS' own per-ticket permissions. A Super User is not affected.
+- 🔒 **`create_ats_ticket` follows ATS' rules for the opening post's author.** Only a manager of the category can write it in someone else's name, as with the ticket owner.
+- 🔒 **Safer error messages.** Errors no longer include the site's folder path, and database errors point to the Joomla error log instead of showing the details.
+- 🐛 **`query_ats_table` stays available in read-only mode.** It only reads, and is now marked that way.
+- 🌐 **Translated into 16 more languages, and clearer install messages** that end with links to MCP for J and its support screen. The languages are Chinese (Simplified), Czech, Dutch, French, German, Greek, Italian, Japanese, Norwegian (Bokmål and Nynorsk), Polish, Portuguese (Brazil), Russian, Spanish, Swedish and Turkish.
+- 🔒 **Ticket changes follow ATS' permissions more closely.** `create_ats_ticket`, `update_ats_ticket` and `remove_ats_invite` ask for the ATS permission that matches each change.
 
 ## 🚀 Version 1.0.2 (October 20, 2026)
 

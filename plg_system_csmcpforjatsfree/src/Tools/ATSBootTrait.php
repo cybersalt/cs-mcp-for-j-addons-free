@@ -122,7 +122,7 @@ trait ATSBootTrait
 	 * #__ats_creditconsumptions are DROPped by ATS 5's own installer. Querying
 	 * them errors rather than returning nothing.
 	 */
-	private const ATS_TABLES = [
+	private static array $atsTables = [
 		'ats_tickets'       => 'Tickets. No access and no language column — both are inherited from the category via catid.',
 		'ats_posts'         => 'Ticket replies, including the opening post. attachment_id is a comma-separated list, not a foreign key.',
 		'ats_tickets_users' => 'Invited collaborators. A Core feature. No unique index on (ticket_id, user_id), so direct SQL can duplicate a row.',
@@ -132,7 +132,7 @@ trait ATSBootTrait
 	];
 
 	/** Ticket status codes that ATS itself defines. See getStatuses() for the full set. */
-	private const ATS_CORE_STATUSES = [
+	private static array $atsCoreStatuses = [
 		'O' => 'Open — waiting on the support team.',
 		'P' => 'Pending — waiting on the customer. Only a manager\'s reply sets this.',
 		'C' => 'Closed.',
@@ -333,6 +333,62 @@ trait ATSBootTrait
 		return (bool) ($this->atsTicketPrivileges($ticketTable, $user)['view'] ?? false);
 	}
 
+	/**
+	 * Refuse unless the actor is support staff: core.manage (or core.admin) on
+	 * com_ats, the gate on ATS' administrator, or, when the tool is scoped to
+	 * one category, a manager of that category as ATS defines it
+	 * (Permissions::isManager). Used by the tools ATS shows only to staff: the
+	 * diagnostics, the raw table reader (which bypasses the per-ticket view
+	 * check) and the staff rosters. Ticket and post tools keep using ATS' own
+	 * per-ticket privileges instead. A Super User passes.
+	 *
+	 * @throws \RuntimeException with a plain-English refusal.
+	 */
+	protected function atsRequireStaff(User $actor, int $categoryId = 0): void
+	{
+		if ($actor->guest || (int) $actor->id === 0) {
+			throw new \RuntimeException('Akeeba Ticket System tools need a signed-in Joomla account.');
+		}
+
+		if ($actor->authorise('core.manage', 'com_ats') || $actor->authorise('core.admin', 'com_ats')) {
+			return;
+		}
+
+		if ($categoryId > 0 && $this->atsBoot()
+			&& \Akeeba\Component\ATS\Administrator\Helper\Permissions::isManager($categoryId, (int) $actor->id)) {
+			return;
+		}
+
+		throw new \RuntimeException(
+			'You need the \'Access Administration Interface\' permission (core.manage) on Akeeba Ticket System'
+			. ($categoryId > 0 ? ', or to be a manager of category ' . $categoryId . ',' : '')
+			. ' to do this. MCP for J never lets the AI do more than the Joomla account could do in ATS itself. '
+			. 'A Super User can grant it in Akeeba Ticket System\'s Options, on the Permissions tab.'
+		);
+	}
+
+	/**
+	 * An error text that is safe to hand back: database errors are logged and
+	 * answered generically (they can carry SQL), and the site's file system
+	 * path is stripped from anything else. ATS' own refusals pass through.
+	 */
+	protected function atsErrorText(\Throwable $e): string
+	{
+		if ($e instanceof \Joomla\Database\Exception\ExecutionFailureException
+			|| $e instanceof \Joomla\Database\Exception\ConnectionFailureException
+			|| $e instanceof \PDOException || $e instanceof \mysqli_sql_exception) {
+			try {
+				\Joomla\CMS\Log\Log::add('MCP for Akeeba Ticket System: ' . $e->getMessage(), \Joomla\CMS\Log\Log::ERROR, 'csmcpforjatsfree');
+			} catch (\Throwable $ignored) {
+				// Logging must never turn a refusal into a crash.
+			}
+
+			return 'a database error occurred (the details are in the Joomla error log)';
+		}
+
+		return str_replace([JPATH_ROOT . DIRECTORY_SEPARATOR, JPATH_ROOT . '/', JPATH_ROOT], '', $e->getMessage());
+	}
+
 	/** Standard error response for "ATS isn't on this site." */
 	protected function notInstalledError(): ToolResult
 	{
@@ -485,8 +541,8 @@ trait ATSBootTrait
 	 */
 	protected function atsStatusLabel(string $status): string
 	{
-		if (isset(self::ATS_CORE_STATUSES[$status])) {
-			return self::ATS_CORE_STATUSES[$status];
+		if (isset(self::$atsCoreStatuses[$status])) {
+			return self::$atsCoreStatuses[$status];
 		}
 
 		try {

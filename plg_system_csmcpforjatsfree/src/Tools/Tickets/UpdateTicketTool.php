@@ -287,6 +287,29 @@ final class UpdateTicketTool extends AbstractTool
 			}
 		}
 
+		// ------------------------------------------------- enabled, public, catid
+		// The same rights their own screens and tools ask for: editing alone (which a
+		// ticket's owner may have) must not publish, hide, expose or move a ticket.
+		$enabledChanges = \array_key_exists('enabled', $arguments) && $arguments['enabled'] !== null
+			&& ((int) $arguments['enabled'] === 0 ? 0 : 1) !== (int) $ticket->enabled;
+
+		if (($enabledChanges || ($requestedPublic !== null && $requestedPublic !== $currentPublic))
+			&& empty($privileges['edit.state'])) {
+			return ToolResult::error(
+				'Changing whether ticket ' . $id . ' is enabled or public needs the edit.state privilege '
+				. '(core.edit.state on the category, or category manager).'
+			);
+		}
+
+		if ($targetCatid !== $currentCatid
+			&& !$actor->authorise('core.create', 'com_ats.category.' . $targetCatid)
+			&& !\Akeeba\Component\ATS\Administrator\Helper\Permissions::isManager($targetCatid, (int) $actor->id)) {
+			return ToolResult::error(
+				'Moving ticket ' . $id . ' to category ' . $targetCatid . ' needs core.create on that category, '
+				. 'or to be one of its managers.'
+			);
+		}
+
 		// ------------------------------------------------------------ created_by
 		$requestedOwner = (int) ($arguments['created_by'] ?? 0);
 

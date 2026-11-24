@@ -132,6 +132,9 @@ final class CheckHealthTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		// Staff-only in ATS; see atsRequireStaff().
+		$this->atsRequireStaff($actor);
+
 		if (!$this->atsBoot()) {
 			return $this->notInstalledError();
 		}
@@ -613,7 +616,7 @@ final class CheckHealthTool extends AbstractTool
 		try {
 			return $this->db->setQuery($sql)->loadAssocList() ?: [];
 		} catch (\Throwable $e) {
-			$errors[] = $label . ': ' . $e->getMessage();
+			$errors[] = $label . ': ' . $this->atsErrorText($e);
 
 			return [];
 		}
@@ -630,7 +633,7 @@ final class CheckHealthTool extends AbstractTool
 		try {
 			return (int) $this->db->setQuery('SELECT COUNT(*) FROM ' . $table . $where)->loadResult();
 		} catch (\Throwable $e) {
-			$errors[] = $label . ': ' . $e->getMessage();
+			$errors[] = $label . ': ' . $this->atsErrorText($e);
 
 			return null;
 		}

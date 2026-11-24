@@ -12,10 +12,25 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjatsfreeInstallerScript implements InstallerScriptInterface
 {
+	/**
+	 * Names used inside the install messages. Product and tool names are never
+	 * translated, so they are passed in rather than written into each language.
+	 */
+	private const ADDON_NAME  = 'MCP for Akeeba Ticket System';
+	private const VENDOR_NAME = 'Akeeba Ticket System';
+	private const HEALTH_TOOL = 'check_ats_health';
+
+	// Every message below lives in the .sys.ini. During an install Joomla loads
+	// only the package's .sys.ini; the plugin's own .ini is not loaded until the
+	// plugin runs, which on a first install it does not (it is still disabled
+	// when postflight runs). A key that lives only in the .ini would show as the
+	// raw constant. Keys are written out in full so a search finds them.
+
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
 	public function uninstall(InstallerAdapter $adapter): bool { return true; }
@@ -33,11 +48,7 @@ class PlgSystemCsmcpforjatsfreeInstallerScript implements InstallerScriptInterfa
 		// that way and explain. See coreInstalled().
 		if (!$this->coreInstalled()) {
 			Factory::getApplication()->enqueueMessage(
-				'MCP add-on for Akeeba Ticket System was installed but has been left DISABLED, because '
-				. 'the CS MCP for J extension is not on this site. This add-on only adds tools '
-				. 'to MCP for J - on its own it does nothing. Install CS MCP for J first, '
-				. 'then enable this plugin in System -> Plugins. Nothing is broken and the site is '
-				. 'unaffected.',
+				Text::sprintf('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_NO_CORE', self::ADDON_NAME),
 				'warning'
 			);
 
@@ -46,7 +57,8 @@ class PlgSystemCsmcpforjatsfreeInstallerScript implements InstallerScriptInterfa
 			return true;
 		}
 
-		$app = Factory::getApplication();
+		$app     = Factory::getApplication();
+		$enabled = true;
 
 		try {
 			$db    = Factory::getContainer()->get(DatabaseInterface::class);
@@ -58,32 +70,32 @@ class PlgSystemCsmcpforjatsfreeInstallerScript implements InstallerScriptInterfa
 				->where($db->quoteName('element') . ' = ' . $db->quote('csmcpforjatsfree'));
 			$db->setQuery($query)->execute();
 		} catch (\Throwable $e) {
+			$enabled = false;
 			$app->enqueueMessage(
-				'csmcpforjatsfree auto-enable failed: ' . $e->getMessage(),
+				Text::sprintf('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_AUTOENABLE_FAILED', $e->getMessage()),
 				'warning'
 			);
 		}
 
-		$app->enqueueMessage(
-			'MCP add-on for Akeeba Ticket System installed and active. New tools are exposed to your '
-			. 'connected MCP clients: tickets, posts, categories, collaborators, managers and reporting. '
-			. 'Writes go through ATS\' own model and table classes so its status rules, permission checks '
-			. 'and notification emails all fire. There is no separate admin UI for this plugin by design — '
-			. 'the tools appear in your MCP client automatically.',
-			'message'
-		);
+		if ($enabled) {
+			$app->enqueueMessage(Text::sprintf('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_OK', self::ADDON_NAME), 'message');
+		}
 
 		// ATS is not a hard dependency at install time — someone may install the
 		// add-on first — but silently doing nothing afterwards is a confusing
 		// outcome, so say plainly what is missing.
 		if (!is_dir(JPATH_ADMINISTRATOR . '/components/com_ats')) {
+			$app->enqueueMessage(Text::sprintf('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_VENDOR_MISSING', self::VENDOR_NAME), 'notice');
+		} else {
 			$app->enqueueMessage(
-				'Akeeba Ticket System (com_ats) is not installed on this site yet, so these tools will '
-				. 'report "not installed" until it is. Install Akeeba Ticket System — the free Core '
-				. 'edition is enough — and the tools start working with no further configuration.',
+				Text::sprintf('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_VENDOR_FOUND', self::VENDOR_NAME, self::HEALTH_TOOL),
 				'notice'
 			);
 		}
+
+		// Last: where to go next, and where to get help. Joomla keeps plain
+		// links in queued messages.
+		$app->enqueueMessage(Text::_('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_NEXT'), 'message');
 
 		// A newly installed add-on's classes are invisible to a cached
 		// autoloader and a warm opcache. See clearCaches().

@@ -128,7 +128,7 @@ final class ListStatusesTool extends AbstractTool
 			$configured = Permissions::getStatuses();
 		} catch (\Throwable $e) {
 			return ToolResult::error(
-				'Could not read the ticket statuses from Akeeba Ticket System: ' . $e->getMessage()
+				'Could not read the ticket statuses from Akeeba Ticket System: ' . $this->atsErrorText($e)
 			);
 		}
 

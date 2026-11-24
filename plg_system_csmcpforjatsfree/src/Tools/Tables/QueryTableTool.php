@@ -265,8 +265,27 @@ final class QueryTableTool extends AbstractTool
 
 	public function getRequiredPermission(): string { return 'use'; }
 
+	/**
+	 * Read-only. Core classifies tools by verb, and this verb is not one it knows,
+	 * so without this the tool would count as a write and vanish in read-only mode.
+	 *
+	 * @return array<string, bool|string>
+	 */
+	public function getMcpAnnotations(): array
+	{
+		return [
+			'readOnlyHint'    => true,
+			'destructiveHint' => false,
+			'idempotentHint'  => true,
+			'openWorldHint'   => false,
+		];
+	}
+
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		// Staff-only in ATS; see atsRequireStaff().
+		$this->atsRequireStaff($actor);
+
 		if (!$this->atsBoot()) {
 			return $this->notInstalledError();
 		}
@@ -286,7 +305,7 @@ final class QueryTableTool extends AbstractTool
 				. 'edition branching, so a missing table means an incomplete or partially-rolled-back '
 				. 'install rather than a Core/Pro difference. Reinstalling com_ats recreates it without '
 				. 'touching existing data. Run list_ats_tables to see what is actually here. ('
-				. $e->getMessage() . ')'
+				. $this->atsErrorText($e) . ')'
 			);
 		}
 
@@ -406,8 +425,8 @@ final class QueryTableTool extends AbstractTool
 			$response['handling'] = self::HANDLING[$name];
 		}
 
-		if (isset(self::ATS_TABLES[$name])) {
-			$response['about_this_table'] = self::ATS_TABLES[$name];
+		if (isset(self::$atsTables[$name])) {
+			$response['about_this_table'] = self::$atsTables[$name];
 		}
 
 		$response['reading_this_table'] = $this->readingNotes($name);
@@ -468,7 +487,7 @@ final class QueryTableTool extends AbstractTool
 		}
 
 		foreach ($candidates as $candidate) {
-			if (isset(self::ATS_TABLES[$candidate])) {
+			if (isset(self::$atsTables[$candidate])) {
 				return $candidate;
 			}
 		}
@@ -500,7 +519,7 @@ final class QueryTableTool extends AbstractTool
 
 		throw new \InvalidArgumentException(
 			'Refused: "' . $input . '" is not one of Akeeba Ticket System\'s allowlisted tables. This tool '
-			. 'is scoped to the ' . \count(self::ATS_TABLES) . ' tables listed by list_ats_tables and '
+			. 'is scoped to the ' . \count(self::$atsTables) . ' tables listed by list_ats_tables and '
 			. 'cannot be used to reach the rest of the database.' . $hint
 			. ' Run list_ats_tables for the full list.'
 		);

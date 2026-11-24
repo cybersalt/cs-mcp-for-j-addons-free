@@ -130,6 +130,9 @@ final class GetAgentWorkloadTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		// Staff roster: staff, or a manager of the category asked about; see atsRequireStaff().
+		$this->atsRequireStaff($actor, max(0, (int) ($arguments['category_id'] ?? 0)));
+
 		if (!$this->atsBoot()) {
 			return $this->notInstalledError();
 		}
@@ -182,7 +185,7 @@ final class GetAgentWorkloadTool extends AbstractTool
 				];
 			}
 		} catch (\Throwable $e) {
-			$rosterError = 'Permissions::getAssignees() failed (' . $e->getMessage() . '), so the roster '
+			$rosterError = 'Permissions::getAssignees() failed (' . $this->atsErrorText($e) . '), so the roster '
 				. 'could not be resolved and only people who currently hold tickets are listed. Agents with '
 				. 'an empty queue are therefore missing from this response.';
 		}

@@ -153,6 +153,9 @@ final class GetComponentInfoTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		// Staff-only in ATS; see atsRequireStaff().
+		$this->atsRequireStaff($actor);
+
 		if (!$this->atsBoot()) {
 			return $this->notInstalledError();
 		}
