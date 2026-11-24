@@ -64,7 +64,7 @@ final class SetConfigTool extends AbstractTool
 			return $this->cpnbNotInstalledError();
 		}
 
-		$this->cpnbRequireAccess($actor);
+		$this->cpnbRequireAccess($actor, 'core.admin');
 
 		$settings = $arguments['settings'] ?? [];
 
@@ -100,7 +100,7 @@ final class SetConfigTool extends AbstractTool
 					: $this->cpnbProRequiredError('cookie blocking');
 			}
 
-			if (\in_array($key, self::CPNB_CODE_KEYS, true) && empty($arguments['allow_custom_code'])) {
+			if (\in_array($key, self::$cpnbCodeKeys, true) && empty($arguments['allow_custom_code'])) {
 				throw new \InvalidArgumentException('"' . $key . '" is output verbatim on every front-end page. Pass allow_custom_code: true to confirm this is intended.');
 			}
 		}

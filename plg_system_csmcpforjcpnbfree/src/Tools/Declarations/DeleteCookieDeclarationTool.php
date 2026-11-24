@@ -47,7 +47,7 @@ final class DeleteCookieDeclarationTool extends AbstractTool
 			return $this->cpnbNotInstalledError();
 		}
 
-		$this->cpnbRequireAccess($actor);
+		$this->cpnbRequireAccess($actor, 'core.delete');
 
 		$name    = trim((string) ($arguments['cookie_name'] ?? ''));
 		$rows    = $this->cpnbRows($this->cpnbEffective(), 'cookie_descriptions_group');

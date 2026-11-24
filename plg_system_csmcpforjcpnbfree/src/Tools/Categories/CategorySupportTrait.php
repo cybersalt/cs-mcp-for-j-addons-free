@@ -23,12 +23,12 @@ namespace Cybersalt\Plugin\System\Csmcpforjcpnbfree\Tools\Categories;
  */
 trait CategorySupportTrait
 {
-	private const DEFAULT_STATES = ['locked' => '2', 'checked' => '1', 'unchecked' => '0'];
+	private static array $defaultStates = ['locked' => '2', 'checked' => '1', 'unchecked' => '0'];
 
 	protected function catFromRow(array $row, array $usage): array
 	{
 		$id    = (string) ($row['cookie_category_id'] ?? '');
-		$state = array_search((string) ($row['cookie_category_checked_by_default'] ?? '1'), self::DEFAULT_STATES, true);
+		$state = array_search((string) ($row['cookie_category_checked_by_default'] ?? '1'), self::$defaultStates, true);
 
 		return [
 			'id'            => $id,
@@ -60,11 +60,11 @@ trait CategorySupportTrait
 		if (\array_key_exists('default_state', $args)) {
 			$state = (string) $args['default_state'];
 
-			if (!isset(self::DEFAULT_STATES[$state])) {
+			if (!isset(self::$defaultStates[$state])) {
 				throw new \InvalidArgumentException('default_state must be one of: locked, checked, unchecked.');
 			}
 
-			$row['cookie_category_checked_by_default'] = self::DEFAULT_STATES[$state];
+			$row['cookie_category_checked_by_default'] = self::$defaultStates[$state];
 		}
 
 		if (\array_key_exists('enabled', $args)) {

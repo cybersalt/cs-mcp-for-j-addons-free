@@ -54,7 +54,7 @@ final class CreateCategoryTool extends AbstractTool
 			return $this->cpnbNotInstalledError();
 		}
 
-		$this->cpnbRequireAccess($actor);
+		$this->cpnbRequireAccess($actor, 'core.create');
 
 		$id = trim((string) ($arguments['id'] ?? ''));
 

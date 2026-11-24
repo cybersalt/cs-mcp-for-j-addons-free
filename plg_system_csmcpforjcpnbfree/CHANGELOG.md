@@ -1,9 +1,10 @@
 # MCP for Cookies Policy Notification Bar — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.2 (November 24, 2026)
 
 - 📝 **Uses the core extension's current name.** The core installs as "CS MCP for J" (its Joomla Extensions Directory listing name) and shows as "MCP for J" in the Components menu; it was "MCP for Joomla". The install and update messages, and the plugin description where it names the core, now say so. No tool behaves differently.
 - 🔧 **Joomla's Changelog button now works for this add-on.** On System → Manage → Extensions it shows this add-on's release notes.
+- 🔒 **Tighter permission checks.** Changes now also need the matching Joomla permission on Cookies Policy Notification Bar: Create, Edit or Delete for categories, cookie declarations and texts, and Configure ACL & Options for the settings. Reading still needs Access Administration Interface. A Super User is not affected.
 
 ## 🚀 Version 1.0.1 (October 20, 2026)
 

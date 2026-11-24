@@ -52,7 +52,7 @@ final class UpdateCategoryTool extends AbstractTool
 			return $this->cpnbNotInstalledError();
 		}
 
-		$this->cpnbRequireAccess($actor);
+		$this->cpnbRequireAccess($actor, 'core.edit');
 
 		$id          = trim((string) ($arguments['id'] ?? ''));
 		$settings    = $this->cpnbEffective();

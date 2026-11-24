@@ -83,10 +83,10 @@ use Joomla\CMS\User\User;
 trait CpnbBootTrait
 {
 	/** The consent cookie the front end writes: URL-encoded JSON `{"v":{"<category_id>":0|1,...},"exp":"..."}`. */
-	private const CPNB_CONSENT_COOKIE = 'cpnb_cookiesSettings';
+	private static string $cpnbConsentCookie = 'cpnb_cookiesSettings';
 
 	/** Subform (repeatable) settings — each is replaced whole by the vendor's merge. */
-	private const CPNB_SUBFORM_KEYS = [
+	private static array $cpnbSubformKeys = [
 		'buttons_ordering_group',
 		'cookie_categories_group',
 		'cookie_descriptions_group',
@@ -99,7 +99,7 @@ trait CpnbBootTrait
 	 * Settings behind the capabilities Web357 documents as Pro-only. Keyed by
 	 * capability so a refusal can name it in Web357's own vocabulary.
 	 */
-	private const CPNB_PRO_KEY_FAMILIES = [
+	private static array $cpnbProKeyFamilies = [
 		'cookie blocking' => [
 			'blockCookies', 'allowSessionCookies', 'force_allow_cookies', 'disableReCAPTCHACookies',
 			'block_cookies_group', 'block_scripts_by_url_group', 'block_elements_group',
@@ -261,14 +261,32 @@ trait CpnbBootTrait
 	 * `core.manage` on com_cookiespolicynotificationbar
 	 * (`CookiePolicyNotificationBarRequestHandler::hasAccess()`); log deletion
 	 * requires `core.delete`, log export `core.admin` (`LogsApiController`).
+	 *
+	 * Every tool needs core.manage. Writes also need the Joomla action that
+	 * matches them: core.create, core.edit, core.delete, or core.admin for
+	 * the site-wide settings. CPNB's settings API itself is looser (core.manage
+	 * alone may save), so this uses the stricter Joomla meaning of each
+	 * action, as the other MCP add-ons do. A Super User passes everything.
 	 */
-	protected function cpnbRequireAccess(User $actor, string $action = 'core.manage'): void
+	protected function cpnbRequireAccess(User $actor, string ...$actions): void
 	{
-		if ($actor->guest || !$actor->authorise($action, 'com_cookiespolicynotificationbar')) {
-			throw new \RuntimeException(
-				'Permission denied: this needs ' . $action . ' on com_cookiespolicynotificationbar, the same '
-				. 'permission Cookies Policy Notification Bar\'s own dashboard requires.'
-			);
+		$labels = [
+			'core.manage' => 'Access Administration Interface',
+			'core.create' => 'Create',
+			'core.edit'   => 'Edit',
+			'core.delete' => 'Delete',
+			'core.admin'  => 'Configure ACL & Options',
+		];
+
+		foreach (array_unique(array_merge(['core.manage'], $actions)) as $action) {
+			if ($actor->guest || !$actor->authorise($action, 'com_cookiespolicynotificationbar')) {
+				throw new \RuntimeException(
+					'You need the \'' . ($labels[$action] ?? $action) . '\' permission (' . $action . ') on '
+					. 'Cookies Policy Notification Bar to do this. MCP for J never lets the AI do more than the '
+					. 'Joomla account could do in the extension itself. A Super User can grant it in System → '
+					. 'Global Configuration → Permissions, or in the component\'s Options.'
+				);
+			}
 		}
 	}
 
@@ -400,7 +418,7 @@ trait CpnbBootTrait
 	/** Which documented Pro capability a settings key belongs to, or null if it is a base setting. */
 	protected function cpnbProFamily(string $key): ?string
 	{
-		foreach (self::CPNB_PRO_KEY_FAMILIES as $family => $keys) {
+		foreach (self::$cpnbProKeyFamilies as $family => $keys) {
 			if (\in_array($key, $keys, true)) {
 				return $family;
 			}

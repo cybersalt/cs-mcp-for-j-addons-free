@@ -68,7 +68,7 @@ final class GetConfigTool extends AbstractTool
 		foreach ($rules as $key => $rule) {
 			$key = (string) $key;
 
-			if (!empty($rule['localized']) || \in_array($key, self::CPNB_SUBFORM_KEYS, true)) {
+			if (!empty($rule['localized']) || \in_array($key, self::$cpnbSubformKeys, true)) {
 				continue;
 			}
 

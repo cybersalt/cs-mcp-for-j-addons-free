@@ -7,9 +7,9 @@
 	<license>GNU General Public License version 2 or later; see LICENSE.txt</license>
 	<authorEmail>support@cybersalt.com</authorEmail>
 	<authorUrl>https://cybersalt.com</authorUrl>
-	<version>1.0.1</version>
-	<!-- 8.2, not 8.1: these plugins declare constants inside traits,
-	     which is a PHP 8.2 feature and a parse-time fatal on 8.1. -->
+	<version>1.0.2</version>
+	<!-- PHP 8.1 works: the traits' lookups are static properties now,
+	     not trait constants (those are PHP 8.2+). -->
 	<description>PLG_SYSTEM_CSMCPFORJCPNBFREE_XML_DESCRIPTION</description>
 
 	<namespace path="src">Cybersalt\Plugin\System\Csmcpforjcpnbfree</namespace>

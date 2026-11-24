@@ -20,7 +20,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjcpnbfree\Tools\Config;
 trait ConfigSectionsTrait
 {
 	/** Settings that inject executable code into every page. */
-	private const CPNB_CODE_KEYS = ['custom_js', 'custom_css'];
+	private static array $cpnbCodeKeys = ['custom_js', 'custom_css'];
 
 	/** @return string section name */
 	protected function cpnbSectionOf(string $key): string
@@ -37,7 +37,7 @@ trait ConfigSectionsTrait
 			str_starts_with($key, 'modal') => 'cookies manager',
 			str_contains($key, 'menu_items_show_notification_bar') => 'visibility',
 			\in_array($key, ['enable_shortcode_functionality', 'shortcode_tag', 'hide_cookies_from_table'], true) => 'shortcode',
-			\in_array($key, self::CPNB_CODE_KEYS, true) => 'custom code',
+			\in_array($key, self::$cpnbCodeKeys, true) => 'custom code',
 			str_contains($key, 'color') || str_contains($key, 'Color') || str_contains($key, '_class_')
 				|| \in_array($key, ['borderWidth', 'fontSize', 'btn_font_size', 'btn_border_radius', 'height', 'center_alignment'], true) => 'styling',
 			\in_array($key, ['position', 'show_close_x_icon', 'hide_after_time', 'duration', 'animate_duration', 'limit', 'always_display',

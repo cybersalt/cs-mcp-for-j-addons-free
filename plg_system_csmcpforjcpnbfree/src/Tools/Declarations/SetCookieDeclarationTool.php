@@ -62,7 +62,7 @@ final class SetCookieDeclarationTool extends AbstractTool
 			return $this->cpnbNotInstalledError();
 		}
 
-		$this->cpnbRequireAccess($actor);
+		$this->cpnbRequireAccess($actor, 'core.edit');
 
 		$name = trim((string) ($arguments['cookie_name'] ?? ''));
 

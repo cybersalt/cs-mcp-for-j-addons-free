@@ -60,7 +60,7 @@ final class SetTextsTool extends AbstractTool
 			return $this->cpnbNotInstalledError();
 		}
 
-		$this->cpnbRequireAccess($actor);
+		$this->cpnbRequireAccess($actor, 'core.edit');
 
 		$default = $this->cpnbDefaultLanguageTag();
 		$tag     = str_replace('-', '_', trim((string) ($arguments['language'] ?? '')) ?: $default);

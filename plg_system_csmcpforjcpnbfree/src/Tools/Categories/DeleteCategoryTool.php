@@ -54,7 +54,7 @@ final class DeleteCategoryTool extends AbstractTool
 			return $this->cpnbNotInstalledError();
 		}
 
-		$this->cpnbRequireAccess($actor);
+		$this->cpnbRequireAccess($actor, 'core.delete');
 
 		$id          = trim((string) ($arguments['id'] ?? ''));
 		$settings    = $this->cpnbEffective();

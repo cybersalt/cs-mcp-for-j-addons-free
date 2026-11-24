@@ -131,7 +131,7 @@ final class GetComponentInfoTool extends AbstractTool
 				'accept_cookie'          => (string) ($settings['cookie_name'] ?? 'cookiesDirective'),
 				'decline_cookie'         => (string) ($settings['cookie_name_declined'] ?? 'cpnbCookiesDeclined'),
 				'cancel_cookie'          => (string) ($settings['cookie_name_cancelled'] ?? 'cpnbCookiesCancelled'),
-				'per_category_cookie'    => self::CPNB_CONSENT_COOKIE,
+				'per_category_cookie'    => self::$cpnbConsentCookie,
 				'per_category_format'    => 'URL-encoded JSON: {"v": {"<cookie_category_id>": 1|0, ...}, "exp": "<expiry>"}. Read "v"; a missing or unparsable cookie means no decision yet.',
 				'expiry_days'            => [
 					'settings' => $settings['expiration_cookieSettings'] ?? null,
