@@ -36,6 +36,9 @@ final class ListTemplateFilesTool extends AbstractTool
 	private const DEFAULT_MAX_DEPTH = 2;
 	private const ENTRY_CAP         = 3000;
 
+	/** Canonical template folder for the walk's containment check. */
+	private string $templateBase = '';
+
 	public function getName(): string { return 'list_vmtet_template_files'; }
 
 	public function getDescription(): string
@@ -88,6 +91,8 @@ final class ListTemplateFilesTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->vmtetRequire($actor, 'core.admin');
+
 		$element = $this->vmtetAssertElement($this->requireString($arguments, 'element'));
 
 		if (($refusal = $this->vmtetRequireVendorTemplate($element)) !== null) {
@@ -109,6 +114,8 @@ final class ListTemplateFilesTool extends AbstractTool
 
 		$entries   = [];
 		$truncated = false;
+
+		$this->templateBase = (string) realpath($this->vmtetTemplatePath($element));
 
 		$this->walk($absolute, $absolute, $relative, $depth, $extension, $entries, $truncated);
 
@@ -178,6 +185,11 @@ final class ListTemplateFilesTool extends AbstractTool
 			$path     = $absolute . \DIRECTORY_SEPARATOR . $entry;
 			$relative = ltrim(str_replace('\\', '/', substr($path, \strlen($root))), '/');
 			$full     = $rootRelative === '' ? $relative : $rootRelative . '/' . $relative;
+
+			// A symlink pointing out of the template is not part of it: leave it out.
+			if (!$this->vmtetPathInsideTemplate($path, $this->templateBase)) {
+				continue;
+			}
 
 			if (is_dir($path)) {
 				$entries[] = [

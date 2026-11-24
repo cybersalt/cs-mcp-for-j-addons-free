@@ -84,6 +84,8 @@ final class GetTemplateStyleTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->vmtetRequire($actor);
+
 		$styleId = (int) ($arguments['style_id'] ?? 0);
 		$element = trim((string) ($arguments['element'] ?? ''));
 

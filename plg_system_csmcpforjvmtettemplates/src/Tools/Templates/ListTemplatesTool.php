@@ -75,6 +75,8 @@ final class ListTemplatesTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->vmtetRequire($actor);
+
 		$templates = $this->vmtetScanTemplates();
 
 		if ($templates === []) {

@@ -83,6 +83,8 @@ final class GetChangelogTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->vmtetRequire($actor);
+
 		$element = $this->vmtetAssertElement($this->requireString($arguments, 'element'));
 
 		if (($refusal = $this->vmtetRequireVendorTemplate($element)) !== null) {

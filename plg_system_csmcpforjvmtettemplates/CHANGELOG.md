@@ -1,9 +1,13 @@
 # MCP for VMT + ET Templates — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.3 (November 24, 2026)
 
 - 📝 **Uses the core extension's current name.** The core installs as "CS MCP for J" (its Joomla Extensions Directory listing name) and shows as "MCP for J" in the Components menu; it was "MCP for Joomla". The install and update messages, and the plugin description where it names the core, now say so. The "could not enable itself" warning now names the plugin "System - MCP for VMT + ET Templates". No tool behaves differently.
 - 🔧 **Joomla's Changelog button now works for this add-on.** On System → Manage → Extensions it shows this add-on's release notes.
+- 🔒 **Tighter permission checks.** Each tool now also needs the matching permission in Joomla's template manager, as its own screens do. Browsing, reading and writing template files and overrides is for Super Users only, as it is in Joomla. Changing style options needs Edit permission on Templates. For other accounts, `check_vmtet_health` skips the override check and says so.
+- 🔒 **Tighter file safety.** The file and override tools stay inside the template folder and write template files only.
+- 🔧 **`diff_vmtet_override` is now marked read-only,** so it stays available when MCP for J runs in read-only mode.
+- 🔒 **Style options follow Joomla's own field filters.** This applies to accounts that aren't Super Users.
 
 ## 🚀 Version 1.0.2 (October 20, 2026)
 

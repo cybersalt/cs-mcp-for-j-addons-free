@@ -128,6 +128,8 @@ final class WriteTemplateFileTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->vmtetRequire($actor, 'core.admin');
+
 		$element = $this->vmtetAssertElement($this->requireString($arguments, 'element'));
 
 		if (($refusal = $this->vmtetRequireVendorTemplate($element)) !== null) {
@@ -144,6 +146,18 @@ final class WriteTemplateFileTool extends AbstractTool
 				'Refused: "' . $relative . '" has no file extension. Every file in these templates has one, '
 				. 'and an extensionless write is far more likely to be a malformed path than an intended '
 				. 'file.'
+			);
+		}
+
+		// Hidden files (.htaccess, .user.ini and the like) are server or PHP
+		// configuration, not template files, and a php.ini can change how PHP
+		// runs in the folder. No VMT/ET template ships either.
+		$baseName = strtolower(basename($relative));
+
+		if (str_starts_with($baseName, '.') || $baseName === 'php.ini') {
+			return ToolResult::error(
+				'Refused: "' . basename($relative) . '" is a hidden or server configuration file, not a '
+				. 'template file. This tool does not write those.'
 			);
 		}
 

@@ -103,8 +103,16 @@ final class DiffOverrideTool extends AbstractTool
 
 	public function getRequiredPermission(): string { return 'use'; }
 
+	/** "diff_" is not a verb core knows, so say plainly that this only reads. */
+	public function getMcpAnnotations(): array
+	{
+		return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false];
+	}
+
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->vmtetRequire($actor, 'core.admin');
+
 		$element = $this->vmtetAssertElement($this->requireString($arguments, 'element'));
 
 		if (($refusal = $this->vmtetRequireVendorTemplate($element)) !== null) {

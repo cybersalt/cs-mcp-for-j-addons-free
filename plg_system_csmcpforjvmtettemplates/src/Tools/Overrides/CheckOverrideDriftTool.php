@@ -91,6 +91,8 @@ final class CheckOverrideDriftTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->vmtetRequire($actor, 'core.admin');
+
 		$element = $this->vmtetAssertElement($this->requireString($arguments, 'element'));
 
 		if (($refusal = $this->vmtetRequireVendorTemplate($element)) !== null) {

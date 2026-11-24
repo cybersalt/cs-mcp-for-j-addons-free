@@ -91,6 +91,8 @@ final class SetTemplateParamsTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->vmtetRequire($actor, 'core.edit');
+
 		$styleId = $this->requirePositiveInt($arguments, 'style_id');
 		$patch   = $arguments['params'] ?? null;
 
@@ -158,6 +160,22 @@ final class SetTemplateParamsTool extends AbstractTool
 				'hint'    => 'Run get_vmtet_template_schema with names_only:true for the exact field names '
 					. 'this template accepts.',
 			], true);
+		}
+
+		// Joomla's style form strips HTML from every field without filter="raw". This write
+		// skips that form, so refuse HTML there instead. Super Users are not limited.
+		if (!$actor->authorise('core.admin')) {
+			foreach ($validation['resolved'] as $name => $value) {
+				$field = $xml->xpath('//config//field[@name="' . str_replace('"', '', (string) $name) . '"]');
+
+				if (strtolower((string) ($field[0]['filter'] ?? '')) !== 'raw'
+					&& \is_string($value) && strip_tags($value) !== $value) {
+					return ToolResult::error(
+						'Refused: ' . $name . ' holds HTML, which Joomla\'s template style form strips from this field. '
+						. 'Send plain text. Nothing was written.'
+					);
+				}
+			}
 		}
 
 		$rawParams = (string) ($row['params'] ?? '');

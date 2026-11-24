@@ -86,6 +86,8 @@ final class CheckHealthTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->vmtetRequire($actor);
+
 		$wanted = trim((string) ($arguments['element'] ?? ''));
 
 		if ($wanted !== '') {
@@ -106,6 +108,16 @@ final class CheckHealthTool extends AbstractTool
 		}
 
 		$skipDrift = (bool) ($arguments['skip_override_drift'] ?? false);
+		$driftNote = null;
+
+		// The override check reads the template's override files, which Joomla
+		// shows to Super Users only.
+		if (!$skipDrift && !$this->vmtetCanSeeFiles($actor)) {
+			$skipDrift = true;
+			$driftNote = 'Override drift was skipped: it reads template override files, which Joomla shows to '
+				. 'Super Users only.';
+		}
+
 		$reports   = [];
 
 		foreach ($templates as $element => $manifest) {
@@ -132,6 +144,7 @@ final class CheckHealthTool extends AbstractTool
 			'virtuemart_installed' => $this->vmtetVirtueMartBase() !== null,
 			'virtuemart_version'   => $this->vmtetVirtueMartVersion(),
 			'override_drift_checked' => !$skipDrift,
+			'override_drift_note'  => $driftNote,
 			'templates'            => $reports,
 			'note'                 => 'Override drift is the check that finds real breakage; the rest find '
 				. 'bookkeeping problems that mislead humans later. Run check_vmtet_override_drift on any '

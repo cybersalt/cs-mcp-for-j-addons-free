@@ -427,6 +427,11 @@ trait OverrideMapTrait
 
 			$path = $absoluteDir . \DIRECTORY_SEPARATOR . $entry;
 
+			// A symlink pointing out of the template is not part of it.
+			if (!$this->vmtetPathInsideTemplate($path, $baseAbsolute)) {
+				continue;
+			}
+
 			if (is_dir($path)) {
 				foreach ($this->vmtetCollectOverrides($path, $baseAbsolute) as $nested) {
 					$out[] = $nested;

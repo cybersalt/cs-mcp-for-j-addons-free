@@ -12,6 +12,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjvmtettemplates\Tools;
 \defined('_JEXEC') or die;
 
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
+use Joomla\CMS\User\User;
 
 /**
  * Shared orientation for the VMT / ET template tools: which templates on this
@@ -134,6 +135,66 @@ trait VmtetBootTrait
 		$snake = (string) preg_replace('/([a-z])([A-Z])/', '$1_$2', (string) $parts[$idx + 1]);
 
 		return 'vmtet_' . strtolower($snake);
+	}
+
+	// -----------------------------------------------------------------------
+	// Access
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Refuse unless the acting Joomla account could do the same thing in
+	 * Joomla's own template manager. MCP for J's Use / Write grant is not
+	 * enough on its own.
+	 *
+	 * Joomla's rules (com_templates, 6.1):
+	 *   core.manage on com_templates  every Templates screen (component dispatcher)
+	 *   core.edit on com_templates    saving a template style (StyleController via
+	 *                                 FormController::allowSave)
+	 *   core.admin (site-wide)        the template file browser, file editor and
+	 *                                 override tools. TemplateController::allowEdit()
+	 *                                 checks authorise('core.admin') with no asset,
+	 *                                 and View/Template/HtmlView.php switches anyone
+	 *                                 else to the read-only "description" layout.
+	 * So 'core.admin' here means Super User, exactly as Joomla treats it.
+	 */
+	protected function vmtetRequire(User $actor, string ...$actions): void
+	{
+		if ($actor->guest || (int) $actor->id === 0) {
+			throw new \RuntimeException('These template tools need a signed-in Joomla account.');
+		}
+
+		$labels = [
+			'core.manage' => 'Access Administration Interface',
+			'core.edit'   => 'Edit',
+		];
+
+		foreach (array_merge(['core.manage'], $actions) as $action) {
+			if ($action === 'core.admin') {
+				if (!$actor->authorise('core.admin')) {
+					throw new \RuntimeException(
+						'Only a Super User can do this. Joomla itself lets only Super Users browse, read and edit '
+						. 'template files and overrides (System → Site Templates); other accounts see the '
+						. 'template\'s description only.'
+					);
+				}
+
+				continue;
+			}
+
+			if (!$actor->authorise($action, 'com_templates')) {
+				throw new \RuntimeException(
+					"You need '" . ($labels[$action] ?? $action) . "' permission (" . $action . ') on Templates '
+					. 'to do this. A Super User can grant it in System → Global Configuration → Permissions, or '
+					. 'in the Options of System → Site Template Styles.'
+				);
+			}
+		}
+	}
+
+	/** True for a Super User, the only account Joomla shows template files to. */
+	protected function vmtetCanSeeFiles(User $actor): bool
+	{
+		return !$actor->guest && (int) $actor->id > 0 && $actor->authorise('core.admin');
 	}
 
 	// -----------------------------------------------------------------------
@@ -278,6 +339,18 @@ trait VmtetBootTrait
 		$base     = $normalise($canonicalBase);
 
 		return $resolved === $base || str_starts_with($resolved, $base . '/');
+	}
+
+	/**
+	 * May a folder walk include this entry? Not when it is a symlink (or sits
+	 * under one) that resolves outside the template folder, or the listing and
+	 * override tools would report files from elsewhere on the server.
+	 */
+	protected function vmtetPathInsideTemplate(string $path, string $canonicalBase): bool
+	{
+		$real = realpath($path);
+
+		return $real !== false && $this->vmtetInsideJail($real, $canonicalBase);
 	}
 
 	// -----------------------------------------------------------------------

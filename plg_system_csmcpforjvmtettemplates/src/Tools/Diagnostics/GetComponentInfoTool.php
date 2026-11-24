@@ -56,6 +56,8 @@ final class GetComponentInfoTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->vmtetRequire($actor);
+
 		$templates = $this->vmtetScanTemplates();
 		$vmBase    = $this->vmtetVirtueMartBase();
 		$vmVersion = $this->vmtetVirtueMartVersion();
