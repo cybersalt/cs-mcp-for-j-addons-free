@@ -243,12 +243,46 @@ trait OverrideCheckerBootTrait
 		}
 
 		if (!$this->ocCan($actor, $level)) {
+			$what = $level === 'write' ? "'Write' (csoverridechecker.write)" : "'View' (csoverridechecker.view)";
+
 			throw new \RuntimeException(
-				'This user is not granted ' . implode(' or ', self::OC_ACL[$level]) . ' on com_csoverridechecker, which '
-				. 'Override Checker requires for this (' . $level . '). A Super User can grant it in Override Checker -> '
+				'You need Override Checker\'s ' . $what . ' permission, or \'Access Administration Interface\' '
+				. '(core.manage) on Override Checker, to do this. A Super User can grant it in Override Checker -> '
 				. 'Options -> Permissions.'
 			);
 		}
+	}
+
+	/** The message of an exception from Override Checker; database errors only in full for a Super User. */
+	protected function ocVendorError(\Throwable $e, User $actor): string
+	{
+		if ($e instanceof \Joomla\Database\Exception\ExecutionFailureException || $e instanceof \PDOException) {
+			return $actor->authorise('core.admin') ? $e->getMessage() : 'a database error.';
+		}
+
+		return $e->getMessage();
+	}
+
+	/**
+	 * An Override Checker error without the server's folder layout in it. Its
+	 * path guards name the refused target in full.
+	 */
+	protected function ocCleanError(string $message): string
+	{
+		$roots = array_unique(array_filter([
+			realpath(JPATH_ROOT) ?: '',
+			JPATH_ROOT,
+		]));
+
+		foreach ($roots as $root) {
+			$message = str_replace(
+				[rtrim($root, '/\\'), rtrim(str_replace('\\', '/', $root), '/')],
+				'[site root]',
+				$message
+			);
+		}
+
+		return $message;
 	}
 
 	// -----------------------------------------------------------------------
@@ -326,7 +360,24 @@ trait OverrideCheckerBootTrait
 			}
 		}
 
-		return $absolute;
+		// Not under the site root: say so, without the server's own path.
+		return '[outside site root]/' . basename($absolute);
+	}
+
+	/** True when the file, symlinks resolved, sits inside the Joomla site. */
+	protected function ocInsideSite(string $absolute): bool
+	{
+		$real = realpath($absolute);
+		$root = realpath(JPATH_ROOT);
+
+		if ($real === false || $root === false) {
+			return false;
+		}
+
+		$real = str_replace('\\', '/', $real);
+		$root = rtrim(str_replace('\\', '/', $root), '/') . '/';
+
+		return str_starts_with($real, $root);
 	}
 
 	/**
@@ -337,6 +388,14 @@ trait OverrideCheckerBootTrait
 	 */
 	protected function ocReadFile(string $absolute): array
 	{
+		// A symlink in a template or extension folder must not turn a read into
+		// one of a file elsewhere on the server.
+		if (!$this->ocInsideSite($absolute)) {
+			throw new \RuntimeException(
+				'Refused: ' . $this->ocRelative($absolute) . ' resolves to a file outside the Joomla site, so it is not read.'
+			);
+		}
+
 		$size = (int) filesize($absolute);
 
 		if ($size > self::OC_MAX_READ_BYTES) {
@@ -379,7 +438,7 @@ trait OverrideCheckerBootTrait
 
 		$absolute = JPATH_ROOT . '/' . $relative;
 
-		return is_file($absolute) ? (hash_file('sha256', $absolute) ?: null) : null;
+		return is_file($absolute) && $this->ocInsideSite($absolute) ? (hash_file('sha256', $absolute) ?: null) : null;
 	}
 
 	/** Said with every file the tools return. */

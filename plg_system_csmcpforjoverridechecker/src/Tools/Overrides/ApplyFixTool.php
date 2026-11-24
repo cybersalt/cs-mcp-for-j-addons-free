@@ -99,6 +99,10 @@ final class ApplyFixTool extends AbstractTool
 			throw new \RuntimeException('The override file for row #' . $row['id'] . ' is not on disk, so there is nothing to fix.');
 		}
 
+		if (!$this->ocInsideSite($path)) {
+			throw new \RuntimeException('Refused: ' . $this->ocRelative($path) . ' resolves to a file outside the Joomla site.');
+		}
+
 		$current     = (string) @file_get_contents($path);
 		$currentHash = hash('sha256', $current);
 
@@ -150,7 +154,15 @@ final class ApplyFixTool extends AbstractTool
 			return ToolResult::json([
 				'ok'      => false,
 				'written' => false,
-				'error'   => $e->getMessage(),
+				'error'   => $this->ocCleanError($e->getMessage()),
+				'path'    => $this->ocRelative($path),
+			], true);
+		} catch (\RuntimeException $e) {
+			// Override Checker's path, size and backup guards.
+			return ToolResult::json([
+				'ok'      => false,
+				'written' => false,
+				'error'   => 'Override Checker refused the fix: ' . $this->ocCleanError($this->ocVendorError($e, $actor)),
 				'path'    => $this->ocRelative($path),
 			], true);
 		}

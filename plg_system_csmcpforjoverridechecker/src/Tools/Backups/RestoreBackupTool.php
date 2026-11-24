@@ -83,7 +83,15 @@ final class RestoreBackupTool extends AbstractTool
 			return ToolResult::json([
 				'ok'       => false,
 				'restored' => false,
-				'error'    => $e->getMessage(),
+				'error'    => $this->ocCleanError($e->getMessage()),
+				'path'     => $relative,
+			], true);
+		} catch (\RuntimeException $e) {
+			// Override Checker's path allow-list, size cap and backup guards.
+			return ToolResult::json([
+				'ok'       => false,
+				'restored' => false,
+				'error'    => 'Override Checker refused the restore: ' . $this->ocCleanError($this->ocVendorError($e, $actor)),
 				'path'     => $relative,
 			], true);
 		}

@@ -1,8 +1,12 @@
 # MCP for Override Checker — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.1 (November 24, 2026)
 
 - 🔧 **Joomla's Changelog button now works for this add-on.** On System → Manage → Extensions it shows this add-on's release notes.
+- 🔒 **File reads stay inside the site.** The override, core-file and backup tools only read files that are inside the Joomla site.
+- 🔒 **No server paths in error messages.** When Override Checker refuses a fix or a restore, the reason is passed on with folder locations shown as `[site root]/…`, and database details only go to Super Users.
+- 💬 **Clearer permission messages.** When an account lacks a permission, the message names it in plain words and says where a Super User can grant it.
+- 🔒 **Stricter file checks before a fix is applied.**
 
 ## 🚀 Version 1.0.0 (November 5, 2026)
 
