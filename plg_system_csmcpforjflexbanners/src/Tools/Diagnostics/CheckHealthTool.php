@@ -72,7 +72,7 @@ final class CheckHealthTool extends AbstractTool
 		// Tables.
 		$tables = [];
 
-		foreach (self::FB_TABLES as $label => $suffix) {
+		foreach (self::$FB_TABLES as $label => $suffix) {
 			$exists          = $this->fbTableExists($suffix);
 			$tables[$label]  = ['table' => '#__flexbanners' . $suffix, 'exists' => $exists, 'rows' => $exists ? $this->fbCount($suffix) : null];
 

@@ -85,6 +85,12 @@ final class CreateBannerTool extends AbstractTool
 				: 'No client exists, so client_id is 0. The banner displays, but the FlexBanners admin form requires a client on its next save; create one with create_flexbanners_client.';
 		}
 
+		// Without Edit State the banner starts unpublished.
+		if (!$actor->authorise('core.edit.state', 'com_flexbanners')) {
+			$arguments['state'] = 0;
+			$notes[]            = 'Created unpublished: this account has no Edit State permission on FlexBanners.';
+		}
+
 		$arguments += ['type' => 'image', 'language' => '*', 'state' => 1, 'new_window' => false];
 
 		if (!\array_key_exists('link_url', $arguments) && !\array_key_exists('link_id', $arguments) && $arguments['type'] !== 'custom_code') {

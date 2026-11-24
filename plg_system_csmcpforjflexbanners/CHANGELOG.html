@@ -1,9 +1,12 @@
 <div class="changelog-container">
 <h1>📋 MCP for FlexBanners — Changelog</h1>
-<h2>📝 Unreleased (ships with this add-on's next release)</h2>
+<h2>🚀 Version 1.0.2 (November 24, 2026)</h2>
 <ul>
 <li>📝 <strong>Uses the core extension's current name.</strong> The core installs as "CS MCP for J" (its Joomla Extensions Directory listing name) and shows as "MCP for J" in the Components menu; it was "MCP for Joomla". The install and update messages, and the plugin description where it names the core, now say so. No tool behaves differently.</li>
 <li>🔧 <strong>Joomla's Changelog button now works for this add-on.</strong> On System → Manage → Extensions it shows this add-on's release notes.</li>
+<li>🔒 <strong>Tighter permission checks.</strong> <code>update_flexbanners_module</code> now also follows the permissions set on the module itself, as Joomla's Modules screen does.</li>
+<li>🔧 <strong><code>query_flexbanners_table</code> now counts as a read.</strong> It shows up, and works, when MCP for J is in read-only mode.</li>
+<li>🔒 <strong>Publishing needs Edit State.</strong> Without it, a new banner or location module starts unpublished, and publishing or unpublishing a client or size is refused. Module header and footer text goes through Joomla's text filters.</li>
 </ul>
 <h2>🚀 Version 1.0.1 (October 20, 2026)</h2>
 <ul>

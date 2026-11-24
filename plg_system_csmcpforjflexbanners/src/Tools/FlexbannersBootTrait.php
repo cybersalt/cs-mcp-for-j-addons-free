@@ -90,14 +90,14 @@ use Joomla\CMS\User\User;
 trait FlexbannersBootTrait
 {
 	/** `type` column values and the module's render branch for each. */
-	private const FB_TYPES = [
+	private static $FB_TYPES = [
 		0 => 'image',        // imageurl, used as-is relative to the site root
 		1 => 'flash_html5',  // `flash` column, a file name under images/banners/
 		2 => 'custom_code',  // customcode, echoed raw with no click tracking
 		3 => 'cloud_image',  // cloud_imageurl, an absolute URL
 	];
 
-	private const FB_STATES = [
+	private static $FB_STATES = [
 		1  => 'published',
 		0  => 'unpublished',
 		2  => 'archived',
@@ -105,7 +105,7 @@ trait FlexbannersBootTrait
 	];
 
 	/** Short names after `#__flexbanners`. */
-	private const FB_TABLES = [
+	private static $FB_TABLES = [
 		'banners'   => '',
 		'restrict'  => 'in',
 		'locations' => 'locations',
@@ -567,7 +567,7 @@ trait FlexbannersBootTrait
 		$state    = (int) ($banner['state'] ?? 0);
 
 		if ($state !== 1) {
-			$problems[] = 'state is ' . (self::FB_STATES[$state] ?? (string) $state) . ' (the module shows state = 1 only)';
+			$problems[] = 'state is ' . (self::$FB_STATES[$state] ?? (string) $state) . ' (the module shows state = 1 only)';
 		}
 
 		if ((int) ($banner['finished'] ?? 0) === 1) {
@@ -802,7 +802,7 @@ trait FlexbannersBootTrait
 
 	protected function fbStateLabel(int $state): string
 	{
-		return self::FB_STATES[$state] ?? (string) $state;
+		return self::$FB_STATES[$state] ?? (string) $state;
 	}
 
 	/** Parse a state argument that may be a number or a word. */
@@ -811,11 +811,11 @@ trait FlexbannersBootTrait
 		if (\is_int($value) || (\is_string($value) && preg_match('/^-?\d+$/', $value))) {
 			$state = (int) $value;
 		} else {
-			$state = array_search(strtolower((string) $value), self::FB_STATES, true);
+			$state = array_search(strtolower((string) $value), self::$FB_STATES, true);
 			$state = $state === false ? 99 : (int) $state;
 		}
 
-		if (!isset(self::FB_STATES[$state])) {
+		if (!isset(self::$FB_STATES[$state])) {
 			throw new \InvalidArgumentException('state must be one of published (1), unpublished (0), archived (2), trashed (-2).');
 		}
 

@@ -117,6 +117,12 @@ final class CreateLocationModuleTool extends AbstractTool
 		$overrides = $this->moduleParamsFromArgs($arguments);
 		$title     = trim((string) ($arguments['title'] ?? '')) ?: $name;
 		$published = \array_key_exists('published', $arguments) && empty($arguments['published']) ? 0 : 1;
+
+		// Without Edit State on Modules the module starts unpublished.
+		if (!$actor->authorise('core.edit.state', 'com_modules')) {
+			$published = 0;
+		}
+
 		$ordering  = isset($arguments['ordering']) ? (int) $arguments['ordering'] : null;
 
 		$locationId = $this->locationInsert($name, 1);

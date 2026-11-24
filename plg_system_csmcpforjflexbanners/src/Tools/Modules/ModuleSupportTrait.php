@@ -11,6 +11,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjflexbanners\Tools\Modules;
 
 \defined('_JEXEC') or die;
 
+use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\User\User;
 
 /**
@@ -72,23 +73,30 @@ trait ModuleSupportTrait
 
 		foreach (['header_text', 'footer_text', 'moduleclass_sfx'] as $key) {
 			if (\array_key_exists($key, $args)) {
-				$out[$key] = (string) $args[$key];
+				// The two HTML fields get the account's own text filters (Global Configuration → Text Filters).
+				$out[$key] = $key === 'moduleclass_sfx' ? (string) $args[$key] : (string) ComponentHelper::filterText((string) $args[$key]);
 			}
 		}
 
 		return $out;
 	}
 
-	protected function moduleRequireWrite(User $actor, bool $create): void
+	/**
+	 * com_modules' own rules: core.manage to open it, then core.create, or core.edit
+	 * on the module itself (com_modules.module.<id>, as ModuleModel checks it, so a
+	 * per-module Deny is honoured).
+	 */
+	protected function moduleRequireWrite(User $actor, bool $create, int $moduleId = 0): void
 	{
 		if (!$actor->authorise('core.manage', 'com_modules')) {
 			throw new \RuntimeException('Module changes require core.manage on com_modules.');
 		}
 
 		$action = $create ? 'core.create' : 'core.edit';
+		$asset  = !$create && $moduleId > 0 ? 'com_modules.module.' . $moduleId : 'com_modules';
 
-		if (!$actor->authorise($action, 'com_modules')) {
-			throw new \RuntimeException('This user is not granted ' . $action . ' on com_modules.');
+		if (!$actor->authorise($action, $asset)) {
+			throw new \RuntimeException('This user is not granted ' . $action . ' on ' . $asset . '.');
 		}
 	}
 

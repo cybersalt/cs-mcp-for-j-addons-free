@@ -53,7 +53,7 @@ trait BannerSupportTrait
 
 	protected function bannerTypeFromArg(string $value): int
 	{
-		$type = array_search($value, self::FB_TYPES, true);
+		$type = array_search($value, self::$FB_TYPES, true);
 
 		if ($type === false) {
 			throw new \InvalidArgumentException('type must be one of image, cloud_image, custom_code, flash_html5.');
@@ -450,7 +450,7 @@ trait BannerSupportTrait
 			'state'         => $this->fbStateLabel((int) $row['state']),
 			'state_value'   => (int) $row['state'],
 			'finished'      => (int) $row['finished'] === 1,
-			'type'          => self::FB_TYPES[$type] ?? (string) $type,
+			'type'          => self::$FB_TYPES[$type] ?? (string) $type,
 			'location'      => ['id' => $locid, 'name' => isset($locations[$locid]) ? (string) $locations[$locid]['name'] : null],
 			'size'          => isset($sizes[$sizeid])
 				? ['id' => $sizeid, 'name' => (string) $sizes[$sizeid]['name'], 'width' => (int) $sizes[$sizeid]['width'], 'height' => (int) $sizes[$sizeid]['height']]

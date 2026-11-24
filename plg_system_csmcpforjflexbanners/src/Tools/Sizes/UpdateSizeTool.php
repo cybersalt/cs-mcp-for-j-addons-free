@@ -58,6 +58,10 @@ final class UpdateSizeTool extends AbstractTool
 
 		$cols = $this->sizeColumns($arguments);
 
+		if (\array_key_exists('state', $cols) && (int) $cols['state'] !== (int) $before['state']) {
+			$this->fbRequireAccess($actor, 'core.edit.state');
+		}
+
 		if ($cols === []) {
 			throw new \InvalidArgumentException('Nothing to change.');
 		}

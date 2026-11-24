@@ -120,7 +120,7 @@ final class ListBannersTool extends AbstractTool
 				'name'        => (string) $row['name'],
 				'state'       => $this->fbStateLabel((int) $row['state']),
 				'finished'    => (int) $row['finished'] === 1,
-				'type'        => self::FB_TYPES[$type] ?? (string) $type,
+				'type'        => self::$FB_TYPES[$type] ?? (string) $type,
 				'location'    => $loc . (isset($locations[$loc]) ? ' ' . $locations[$loc]['name'] : ' (missing)'),
 				'size'        => isset($sizes[$size]) ? $size . ' ' . $sizes[$size]['width'] . 'x' . $sizes[$size]['height'] : $size . ' (missing)',
 				'catid'       => (int) $row['catid'],

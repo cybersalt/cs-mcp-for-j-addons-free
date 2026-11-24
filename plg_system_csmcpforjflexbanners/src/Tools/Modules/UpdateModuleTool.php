@@ -57,9 +57,10 @@ final class UpdateModuleTool extends AbstractTool
 		}
 
 		$this->fbRequireAccess($actor);
-		$this->moduleRequireWrite($actor, false);
 
-		$id     = $this->requirePositiveInt($arguments, 'id');
+		$id = $this->requirePositiveInt($arguments, 'id');
+
+		$this->moduleRequireWrite($actor, false, $id);
 		$before = $this->moduleRequireFlexbanners($id);
 
 		$checkedOut = (int) $this->db->setQuery('SELECT checked_out FROM ' . $this->db->quoteName('#__modules') . ' WHERE id = ' . $id)->loadResult();
@@ -93,8 +94,8 @@ final class UpdateModuleTool extends AbstractTool
 		}
 
 		if (\array_key_exists('published', $arguments)) {
-			if (!$actor->authorise('core.edit.state', 'com_modules')) {
-				throw new \RuntimeException('Changing published requires core.edit.state on com_modules.');
+			if (!$actor->authorise('core.edit.state', 'com_modules.module.' . $id)) {
+				throw new \RuntimeException('Changing published requires core.edit.state on com_modules.module.' . $id . '.');
 			}
 
 			$columns[] = 'published = ' . (!empty($arguments['published']) ? 1 : 0);
