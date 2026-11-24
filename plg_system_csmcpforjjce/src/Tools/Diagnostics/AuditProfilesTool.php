@@ -72,6 +72,13 @@ final class AuditProfilesTool extends AbstractTool
 
 	public function getName(): string { return 'audit_jce_profiles'; }
 
+	public function getMcpAnnotations(): array
+	{
+		// "audit_" is not a verb AbstractTool knows, so it would be marked as a write and hidden in
+		// read-only mode. This tool only reads.
+		return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false];
+	}
+
 	public function getDescription(): string
 	{
 		return 'HUNT FOR A COMPROMISED JCE PROFILE. This is the most valuable tool in this add-on and '

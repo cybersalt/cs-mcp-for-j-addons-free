@@ -1,8 +1,12 @@
 <div class="changelog-container">
 <h1>📋 MCP for JCE — Changelog</h1>
-<h2>📝 Unreleased (ships with this add-on's next release)</h2>
+<h2>🚀 Version 1.0.5 (November 24, 2026)</h2>
 <ul>
 <li>🔧 <strong>Joomla's Changelog button now works for this add-on.</strong> On System → Manage → Extensions it shows this add-on's release notes.</li>
+<li>🔒 <strong>Saving a hidden key back is refused.</strong> <code>set_jce_profile_params</code> will not save the "[redacted]" placeholder the read tools show for an API key or password, so a read-then-write can no longer replace the real key with the placeholder.</li>
+<li>🐛 <strong>The Link plugin's "accesskey" option shows its real value.</strong> It is the HTML accesskey attribute, not a credential, so the read tools no longer hide it.</li>
+<li>🐛 <strong><code>audit_jce_profiles</code> and <code>resolve_jce_profile_for</code> stay available in read-only mode.</strong> They only read, but were listed as write tools, so MCP for J's read-only mode hid them.</li>
+<li>🔒 <strong>Safer error messages.</strong> <code>get_jce_component_info</code> no longer shows database details or server paths when the profiles table cannot be read.</li>
 </ul>
 <h2>🚀 Version 1.0.4 (November 5, 2026)</h2>
 <ul>

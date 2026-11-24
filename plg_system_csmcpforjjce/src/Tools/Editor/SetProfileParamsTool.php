@@ -169,6 +169,31 @@ final class SetProfileParamsTool extends AbstractTool
 				], true);
 			}
 
+			// The path itself, or any key inside an object value, may be a credential.
+			$maskedAt = null;
+
+			foreach (\is_array($value) && !array_is_list($value) ? $this->jceFlattenParams($value, $path) : [$path => $value] as $leaf => $leafValue) {
+				if ($this->jceIsSecretPath((string) $leaf) && $this->jceIsMaskedValue($leafValue)) {
+					$maskedAt = (string) $leaf;
+
+					break;
+				}
+			}
+
+			if ($maskedAt !== null) {
+				$path = $maskedAt;
+
+				return ToolResult::json([
+					'ok'    => false,
+					'error' => sprintf(
+						'Nothing was saved. "%s" is a credential, and the value given is the mask the read tools '
+							. 'show ("[redacted]"), not the key itself. Saving it would replace the real key with the '
+							. 'mask. Pass the real value, or leave this path out to keep the stored key.',
+						$path
+					),
+				], true);
+			}
+
 			if (str_ends_with($path, 'extensions')) {
 				$refusal = $this->jceAssertNoExecutableExtensions($path, $this->stringifyForScan($value), [
 					'profile_id' => $id,

@@ -136,7 +136,6 @@ trait JceBootTrait
 		return 'jce';
 	}
 
-	/** Absolute path to the admin component, or null when JCE is not installed. */
 	/**
 	 * Refuses unless the account has the permission JCE's own screens need.
 	 *
@@ -180,10 +179,50 @@ trait JceBootTrait
 	protected function jceIsSecretPath(string $path): bool
 	{
 		$parts = explode('.', $path);
+		$last  = (string) end($parts);
 
-		return preg_match('/(api_?key|access_?key|secret|password|passwd|token$|_key$|^key$)/i', (string) end($parts)) === 1;
+		// The Link plugin's `accesskey` is the HTML accesskey attribute option, not a credential.
+		if (strtolower($last) === 'accesskey') {
+			return false;
+		}
+
+		return preg_match('/(api_?key|access_?key|secret|password|passwd|token$|_key$|^key$)/i', $last) === 1;
 	}
 
+	/**
+	 * True when a value is (or contains) the mask a read tool shows for a secret,
+	 * so writing it back would store the mask over the real key.
+	 */
+	protected function jceIsMaskedValue(mixed $value): bool
+	{
+		if (\is_array($value)) {
+			foreach ($value as $item) {
+				if ($this->jceIsMaskedValue($item)) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		return \is_string($value) && (str_contains($value, '[redacted]') || str_contains($value, '••••'));
+	}
+
+	/** An exception message without SQL or server paths, safe to hand to the AI app. */
+	protected function jceSafeMessage(\Throwable $e): string
+	{
+		if ($e instanceof \Joomla\Database\Exception\ExecutionFailureException
+			|| $e instanceof \Joomla\Database\Exception\ConnectionFailureException
+			|| $e instanceof \PDOException || $e instanceof \mysqli_sql_exception) {
+			return 'a database error occurred (error ' . (int) $e->getCode() . ')';
+		}
+
+		$message = $e->getMessage();
+
+		return \defined('JPATH_ROOT') ? str_replace(JPATH_ROOT, '[site root]', $message) : $message;
+	}
+
+	/** Absolute path to the admin component, or null when JCE is not installed. */
 	protected function jceAdminBase(): ?string
 	{
 		if (self::$jceBaseCache !== null) {

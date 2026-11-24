@@ -64,6 +64,13 @@ final class ResolveProfileForTool extends AbstractTool
 
 	public function getName(): string { return 'resolve_jce_profile_for'; }
 
+	public function getMcpAnnotations(): array
+	{
+		// "resolve_" is not a verb AbstractTool knows, so it would be marked as a write and hidden in
+		// read-only mode. This tool only reads.
+		return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false];
+	}
+
 	public function getDescription(): string
 	{
 		return 'Answer "which JCE profile would this user actually get, in this context?" by replaying '

@@ -223,7 +223,7 @@ final class GetComponentInfoTool extends AbstractTool
 					. 'state.';
 			}
 		} catch (\Throwable $e) {
-			$report['query_error'] = 'The table exists but could not be queried: ' . $e->getMessage();
+			$report['query_error'] = 'The table exists but could not be queried: ' . $this->jceSafeMessage($e);
 		}
 
 		return $report;
