@@ -1,5 +1,11 @@
 # MCP for StageIt — Changelog
 
+## 🚀 Version 1.1.2 (November 24, 2026)
+
+- 🔒 **Tidier error messages.** When a build, push, restore or remove stops with an error, the message no longer shows the server's folder path, and database error details are shown only to Super Users. StageIt's own log still has the full text.
+- 🔒 **Tidier saved results.** The saved result of a failed run holds a short, general message.
+- 🔒 **Folders shown from the site root.** Results and messages name folders as `[site root]/…`.
+
 ## 🚀 Version 1.1.1 (November 12, 2026)
 
 - 🔒 **Security hardening.** `restore_stageit_backup` now checks the backup name itself, by the same rule StageIt uses, and refuses anything else before a single step runs.

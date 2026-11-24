@@ -60,7 +60,7 @@ final class ListBackupsTool extends AbstractTool
 
 		$backupsFolder = JPATH_ROOT . '/stgbackups/';
 		if (!is_dir($backupsFolder)) {
-			return ToolResult::json([
+			return $this->stageitJson([
 				'ok'      => true,
 				'count'   => 0,
 				'backups' => [],
@@ -101,7 +101,7 @@ final class ListBackupsTool extends AbstractTool
 			$out['last_push'] = ['time' => gmdate('Y-m-d\TH:i:s\Z', (int) $push['time']), 'source' => $push['source'] ?? null];
 		}
 
-		return ToolResult::json($out);
+		return $this->stageitJson($out);
 	}
 
 	/**

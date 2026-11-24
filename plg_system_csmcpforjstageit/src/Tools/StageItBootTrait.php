@@ -82,6 +82,42 @@ trait StageItBootTrait
 	}
 
 	/**
+	 * An error text for the AI app: the site's file system root shown as
+	 * "[site root]", and a database error's text (SQL, table names) shown only
+	 * to a Super User. StageIt's own logs keep the full text.
+	 */
+	protected function stageitSafeError(string $message, bool $isDbError, ?User $actor): string
+	{
+		if ($isDbError && !($actor !== null && $actor->authorise('core.admin'))) {
+			return 'A database error occurred. The full text is in StageIt\'s log; a Super User sees it here too.';
+		}
+
+		return \defined('JPATH_ROOT') ? str_replace(JPATH_ROOT, '[site root]', $message) : $message;
+	}
+
+	/** A JSON result with the site's file system root shown as "[site root]" in every text. */
+	protected function stageitJson(array $data, bool $isError = false): ToolResult
+	{
+		if (\defined('JPATH_ROOT')) {
+			array_walk_recursive($data, static function (&$value): void {
+				if (\is_string($value)) {
+					$value = str_replace(JPATH_ROOT, '[site root]', $value);
+				}
+			});
+		}
+
+		return ToolResult::json($data, $isError);
+	}
+
+	/** True for the exceptions that carry SQL or database details. */
+	protected function stageitIsDbError(\Throwable $e): bool
+	{
+		return $e instanceof \Joomla\Database\Exception\ExecutionFailureException
+			|| $e instanceof \Joomla\Database\Exception\ConnectionFailureException
+			|| $e instanceof \PDOException || $e instanceof \mysqli_sql_exception;
+	}
+
+	/**
 	 * Load StageIt the way its console plugin does (StageItCli::__construct()):
 	 * stageIt.class.php, then framework/init.php, which registers the vb*
 	 * autoloader. Idempotent.
@@ -125,7 +161,7 @@ trait StageItBootTrait
 		$original = getcwd();
 
 		if (!chdir(JPATH_ADMINISTRATOR)) {
-			throw new \RuntimeException('Could not change to ' . JPATH_ADMINISTRATOR);
+			throw new \RuntimeException('Could not change to the site\'s administrator folder.');
 		}
 
 		try {
@@ -192,7 +228,7 @@ trait StageItBootTrait
 
 	protected function cliModeMissingError(): ToolResult
 	{
-		return ToolResult::json([
+		return $this->stageitJson([
 			'ok'      => false,
 			'error'   => 'This StageIt (' . ($this->stageitVersion() ?? 'unknown version') . ') is too old to be driven from MCP. '
 				. 'Update StageIt to 6.4.0 or later on Joomla 6 (5.8.0 or later on Joomla 5), which can run its steps in-process. '
@@ -226,7 +262,7 @@ trait StageItBootTrait
 
 	protected function cliHelperMissingError(): ToolResult
 	{
-		return ToolResult::json([
+		return $this->stageitJson([
 			'ok'    => false,
 			'error' => 'StageIt\'s command-line plugin (plugins/console/stageit) is missing from this site. It comes with '
 				. 'StageIt 6.4.0+ (Joomla 6) and 5.8.0+ (Joomla 5); reinstall the StageIt package to restore it.',

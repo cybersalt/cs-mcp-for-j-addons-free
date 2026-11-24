@@ -58,7 +58,7 @@ final class GetStatusTool extends AbstractTool
 
 		$base = $this->stageitAdminBase();
 		if ($base === null) {
-			return ToolResult::json([
+			return $this->stageitJson([
 				'ok'        => true,
 				'installed' => false,
 				'msg'       => 'StageIt (com_stageit) is not installed on this site.',
@@ -67,7 +67,7 @@ final class GetStatusTool extends AbstractTool
 
 		// StageIt 6.4.0+ / 5.8.0+: exactly what `php cli/joomla.php stageit:status --json` reports.
 		if ($this->ensureStageItLoaded() && $this->stageitHasCliMode() && ($cli = $this->stageitCli()) !== null) {
-			return ToolResult::json($this->cliStatus($cli));
+			return $this->stageitJson($this->cliStatus($cli));
 		}
 
 		// Docroot is JPATH_ROOT — that's where the "stageit/" and "stgbackups/"
@@ -99,7 +99,7 @@ final class GetStatusTool extends AbstractTool
 		$iniLimit = (int) ini_get('max_execution_time');
 		$safeBudget = $this->resolveTimeBudget(null);
 
-		return ToolResult::json([
+		return $this->stageitJson([
 			'ok'                       => true,
 			'installed'                => true,
 			'stageit_admin_base'       => $base,

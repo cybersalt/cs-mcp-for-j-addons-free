@@ -116,7 +116,7 @@ trait OperationRunTrait
 			}
 		} else {
 			if (($busy = $this->activeOpState()) !== null) {
-				return ToolResult::json([
+				return $this->stageitJson([
 					'ok'    => false,
 					'error' => 'Another StageIt ' . self::$STAGEIT_OPS[$busy['op']]['label'] . ' started through MCP at ' . date('Y-m-d H:i:s', (int) $busy['created'])
 						. ' has not finished. Finish it with continue_stageit_' . $this->opToolSuffix($busy['op']) . ' (its resume token was in that call\'s result) '
@@ -127,7 +127,7 @@ trait OperationRunTrait
 			[$errors, $warnings, $jdata] = $this->startChecks($op, $cli, $arguments);
 
 			if ($errors !== []) {
-				return ToolResult::json(['ok' => false, 'op' => $op, 'blocked_by' => $errors, 'warnings' => $warnings, 'done' => false], true);
+				return $this->stageitJson(['ok' => false, 'op' => $op, 'blocked_by' => $errors, 'warnings' => $warnings, 'done' => false], true);
 			}
 
 			$token = bin2hex(random_bytes(16));
@@ -170,14 +170,17 @@ trait OperationRunTrait
 			$this->clearOpState($token);
 			\vbLog::_audit('MCP: stageit ' . $def['label'] . ' FAILED at ' . $run['error']['step'] . ': ' . $run['error']['message']);
 			\vbLog::_('ERROR: MCP stageit ' . $def['label'] . ' failed at ' . $run['error']['step'] . ': ' . $run['error']['message']);
-			$response['error']       = $run['error']['message'];
+			$shown                   = $this->stageitSafeError((string) $run['error']['message'], !empty($run['error']['db']), $actor);
+			$response['error']       = $shown;
 			$response['failed_step'] = $run['error']['step'];
 			$response['note']        = 'StageIt stopped. The full error and stack trace are in StageIt\'s error log (com_stageit.log.php in the site\'s log folder). '
 				. 'Run get_stageit_status to see what was left behind before trying again.';
 			$this->saveLastOp(['op' => $op, 'by' => $state['by'] ?? $who, 'started' => date('c', (int) $state['created']), 'finished' => date('c'),
-				'ok' => false, 'failed_step' => $run['error']['step'], 'error' => $run['error']['message']]);
+				'ok' => false, 'failed_step' => $run['error']['step'],
+				// Read later by any account with StageIt's Manage right, so never the full database text.
+				'error' => $this->stageitSafeError((string) $run['error']['message'], !empty($run['error']['db']), null)]);
 
-			return ToolResult::json($response, true);
+			return $this->stageitJson($response, true);
 		}
 
 		if ($run['done']) {
@@ -193,10 +196,10 @@ trait OperationRunTrait
 				\vbLog::_audit('MCP: stageit ' . $def['label'] . ' finished but ' . implode('; ', $check['problems']));
 				$response['ok'] = false;
 
-				return ToolResult::json($response, true);
+				return $this->stageitJson($response, true);
 			}
 
-			return ToolResult::json($response);
+			return $this->stageitJson($response);
 		}
 
 		$this->saveOpState($token, $state);
@@ -205,7 +208,7 @@ trait OperationRunTrait
 		$response['next_tool']    = 'continue_stageit_' . $this->opToolSuffix($op);
 		$response['note']         = 'Not finished. Call ' . $response['next_tool'] . '({resume_token: "' . $token . '"}) until done is true.';
 
-		return ToolResult::json($response);
+		return $this->stageitJson($response);
 	}
 
 	/**
@@ -397,7 +400,7 @@ trait OperationRunTrait
 				} catch (\vbCliStep $signal) {
 					$vars = $signal->vars;
 				} catch (\Throwable $e) {
-					$out['error'] = ['step' => $action, 'message' => $e->getMessage()];
+					$out['error'] = ['step' => $action, 'message' => $e->getMessage(), 'db' => $this->stageitIsDbError($e)];
 					break;
 				}
 

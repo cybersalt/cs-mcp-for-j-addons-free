@@ -147,7 +147,7 @@ final class GetPrechecksTool extends AbstractTool
 				}
 			}
 
-			return ToolResult::json([
+			return $this->stageitJson([
 				'ok'         => true,
 				'all_passed' => $allPassed,
 				'checks'     => $checks,
