@@ -55,6 +55,7 @@ final class GetStyleTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->mxRequire($actor);
 		if ($this->mxAdminBase() === null) {
 			return $this->mxNotInstalledError();
 		}

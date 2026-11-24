@@ -49,6 +49,7 @@ final class ClearCompiledCssTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->mxRequire($actor, 'core.edit');
 		if ($this->mxAdminBase() === null) {
 			return $this->mxNotInstalledError();
 		}

@@ -1,9 +1,11 @@
 <div class="changelog-container">
 <h1>📋 MCP for Maximenu CK — Changelog</h1>
-<h2>📝 Unreleased (ships with this add-on's next release)</h2>
+<h2>🚀 Version 1.0.2 (November 24, 2026)</h2>
 <ul>
 <li>📝 <strong>Uses the core extension's current name.</strong> The core installs as "CS MCP for J" (its Joomla Extensions Directory listing name) and shows as "MCP for J" in the Components menu; it was "MCP for Joomla". The install and update messages, and the plugin description where it names the core, now say so. No tool behaves differently.</li>
 <li>🔧 <strong>Joomla's Changelog button now works for this add-on.</strong> On System → Manage → Extensions it shows this add-on's release notes.</li>
+<li>🔒 <strong>Tighter permission checks.</strong> Each tool now also needs the matching permission in Maximenu CK itself, as its own screens do: "Access Administration Interface" to read, and "Edit" as well to write a style's custom CSS or clear compiled CSS. A refusal says which permission is missing.</li>
+<li>🔒 <strong>Safer custom CSS.</strong> <code>write_maximenuck_style_custom_css</code> checks the CSS before it is saved.</li>
 </ul>
 <h2>🚀 Version 1.0.1 (October 20, 2026)</h2>
 <ul>

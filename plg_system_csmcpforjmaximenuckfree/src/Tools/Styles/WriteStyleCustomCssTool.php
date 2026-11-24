@@ -81,6 +81,7 @@ final class WriteStyleCustomCssTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
+		$this->mxRequire($actor, 'core.edit');
 		if ($this->mxAdminBase() === null) {
 			return $this->mxNotInstalledError();
 		}
@@ -130,6 +131,17 @@ final class WriteStyleCustomCssTool extends AbstractTool
 				'error' => 'The CSS contains a 4-byte character (e.g. an emoji). #__maximenuck_styles is utf8 '
 					. '(3-byte), so MySQL would reject it or truncate the CSS at that character. Use a CSS escape '
 					. '(e.g. content: "\\1F600") instead.',
+			], true);
+		}
+
+		// Maximenu prints this CSS inside a <style> element in the page head, so a
+		// closing style tag (or a script tag) in it would end the CSS and put the
+		// rest of the text into the page as HTML.
+		if (preg_match('~</\s*style|<\s*script~i', $newCustom) === 1) {
+			return ToolResult::json([
+				'ok'    => false,
+				'error' => 'The CSS contains "</style" or "<script". Maximenu prints style CSS inside a <style> element in the '
+					. 'page, so that text would end the CSS and turn the rest into page HTML. Remove it (CSS never needs it).',
 			], true);
 		}
 

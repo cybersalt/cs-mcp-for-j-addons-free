@@ -15,6 +15,7 @@ use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Joomla\CMS\Cache\CacheControllerFactoryInterface;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Uri\Uri;
+use Joomla\CMS\User\User;
 
 /**
  * Shared orientation for the Maximenu CK tools: is it installed, which
@@ -69,6 +70,40 @@ trait MaximenuckBootTrait
 	public function getCategory(): string
 	{
 		return 'maximenuck';
+	}
+
+	// -----------------------------------------------------------------------
+	// Permissions
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Maximenu CK's own permissions, on top of MCP for J's Use / Write.
+	 *
+	 * Joomla opens com_maximenuck only with "Access Administration Interface"
+	 * (core.manage), and the component's entry point then refuses anyone without
+	 * "Edit" (core.edit) on com_maximenuck, for every screen and every save
+	 * (com_maximenuck/maximenuck.php). So every tool needs core.manage, and each
+	 * write also names core.edit. A Super User passes everything.
+	 *
+	 * @throws \RuntimeException
+	 */
+	protected function mxRequire(User $actor, string ...$actions): void
+	{
+		$labels = [
+			'core.manage' => 'Access Administration Interface',
+			'core.edit'   => 'Edit',
+			'core.create' => 'Create',
+			'core.delete' => 'Delete',
+			'core.admin'  => 'Configure ACL & Options',
+		];
+
+		foreach (array_unique(['core.manage', ...$actions]) as $action) {
+			if (!$actor->authorise($action, 'com_maximenuck')) {
+				throw new \RuntimeException('You need \'' . ($labels[$action] ?? $action) . '\' permission (' . $action
+					. ') on Maximenu CK to do this. A Super User can grant it in Maximenu CK\'s Options, on the Permissions tab '
+					. '(or in System → Global Configuration → Permissions).');
+			}
+		}
 	}
 
 	protected function mxAdminBase(): ?string
