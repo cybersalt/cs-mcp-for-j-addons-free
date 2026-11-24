@@ -1,8 +1,9 @@
 # MCP for Page Protector — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.1 (November 24, 2026)
 
 - 🔧 **Joomla's Changelog button now works for this add-on.** On System → Manage → Extensions it shows this add-on's release notes.
+- 📝 **Clearer "permission needed" messages.** When a tool is refused, the message names the missing Page Protector permission as Joomla's Permissions screen shows it, and says where to grant it.
 
 ## 🚀 Version 1.0.0 (October 29, 2026)
 

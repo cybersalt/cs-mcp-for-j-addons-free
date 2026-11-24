@@ -238,8 +238,10 @@ trait PageProtectorBootTrait
 			throw new \RuntimeException('Page Protector tools require an authenticated user.');
 		}
 
+		$where = ' (Users → Options → Permissions, or the Permissions tab in Page Protector\'s Options). Nothing was read or changed.';
+
 		if (!$actor->authorise('core.manage', self::PP_COMPONENT)) {
-			throw new \RuntimeException('This user lacks core.manage on com_cspageprotector, which the Page Protector admin requires.');
+			throw new \RuntimeException('You need \'Access Administration Interface\' permission (core.manage) on Page Protector to do this' . $where);
 		}
 
 		$actions = self::PP_ACL[$level] ?? ['core.admin'];
@@ -250,9 +252,16 @@ trait PageProtectorBootTrait
 			}
 		}
 
+		$labels = [
+			'cspageprotector.view'  => 'View dashboard and event log',
+			'cspageprotector.write' => 'Manage event log',
+			'core.options'          => 'Options Only',
+			'core.admin'            => 'Configure ACL & Options',
+		];
+
 		throw new \RuntimeException(
-			'This user is not granted ' . implode(' or ', $actions) . ' on com_cspageprotector, which Page '
-			. 'Protector requires for this (' . $level . ').'
+			'You need ' . implode(' or ', array_map(static fn (string $a): string => '\'' . ($labels[$a] ?? $a) . '\' (' . $a . ')', $actions))
+			. ' permission on Page Protector to do this' . $where
 		);
 	}
 
@@ -287,7 +296,7 @@ trait PageProtectorBootTrait
 		$xml  = is_file($file) ? @simplexml_load_file($file) : false;
 
 		if ($xml === false) {
-			throw new \RuntimeException('Could not read ' . $file . '.');
+			throw new \RuntimeException('Could not read Page Protector\'s settings form, [site root]/administrator/components/com_cspageprotector/config.xml.');
 		}
 
 		$fields = [];
