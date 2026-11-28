@@ -1,6 +1,6 @@
 <?php
 /**
- * @package     MCP for Advanced Module Manager
+ * @package     MCP for RL AMM
  * @copyright   Copyright (C) 2026 Cybersalt Consulting Ltd.
  * @license     GNU General Public License version 2 or later; see LICENSE.txt
  */
@@ -66,7 +66,7 @@ final class GetComponentInfoTool extends AbstractTool
 				'modules_attached' => (int) $db->setQuery('SELECT COUNT(*) FROM ' . $db->quoteName('#__conditions_map') . ' WHERE extension = ' . $db->quote('com_advancedmodules'))->loadResult(),
 			],
 			'rule_types_this_add_on_writes' => $this->ammFreeRuleTypes(),
-			'next' => 'check_advancedmodules_health says what needs attention. MCP for Advanced Module Manager Pro adds extra fields, HTML around modules and the Pro rule types, on sites running Advanced Module Manager Pro.',
+			'next' => 'check_advancedmodules_health says what needs attention. MCP for RL AMM Pro adds extra fields, HTML around modules and the Pro rule types, on sites running Advanced Module Manager Pro.',
 		]);
 	}
 }

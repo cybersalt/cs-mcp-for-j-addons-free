@@ -238,7 +238,7 @@ The tools call Page Protector's own helpers and its Dashboard and Logs models ra
 
 The tools use Override Checker's own permissions: `csoverridechecker.view` for reads, `csoverridechecker.write` for fixes, dismissals, restores and saving sessions (core.manage and Super Users pass both, as in Override Checker). Tool names use the `override_checker` token: `php tests/verify-addon.php plg_system_csmcpforjoverridechecker override_checker`.
 
-### A note on the Advanced Module Manager add-on
+### A note on the Advanced Module Manager add-on (MCP for RL AMM)
 
 **Turning its plugin on changes what a module's settings mean.** With `plg_system_advancedmodules` on, the plugin builds the front-end module list itself: `0 AS menuid` and no access filter. So Joomla's access level and menu assignment stop deciding, language and publish dates aren't checked either (a module past its `publish_down` still shows), core's `update_module` can report a change that does nothing, and a module with no Condition Set shows on every page, even one assigned to no pages. Every read says what actually decides, `check_advancedmodules_health` lists the modules affected, and `convert_advancedmodules_core_assignments` makes the sets that keep them as they were. Its preview works with the plugin off, so it can run before the plugin goes on.
 

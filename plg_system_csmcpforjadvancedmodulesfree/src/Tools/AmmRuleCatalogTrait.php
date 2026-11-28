@@ -1,6 +1,6 @@
 <?php
 /**
- * @package     MCP for Advanced Module Manager
+ * @package     MCP for RL AMM
  * @copyright   Copyright (C) 2026 Cybersalt Consulting Ltd.
  * @license     GNU General Public License version 2 or later; see LICENSE.txt
  */
@@ -160,7 +160,7 @@ trait AmmRuleCatalogTrait
 
 		if (!isset(self::AMM_FREE_RULE_TYPES[$type])) {
 			if (isset(self::AMM_OTHER_RULE_LABELS[$type])) {
-				throw new \RuntimeException('Nothing was saved. "' . $this->ammRuleLabel($type) . '" (' . $type . ') is an Advanced Module Manager Pro rule type. Advanced Module Manager Free ignores it, so this add-on does not write it. The MCP for Advanced Module Manager Pro add-on does, on sites running Advanced Module Manager Pro.');
+				throw new \RuntimeException('Nothing was saved. "' . $this->ammRuleLabel($type) . '" (' . $type . ') is an Advanced Module Manager Pro rule type. Advanced Module Manager Free ignores it, so this add-on does not write it. The MCP for RL AMM Pro add-on does, on sites running Advanced Module Manager Pro.');
 			}
 
 			throw new \RuntimeException('Nothing was saved. Unknown rule type "' . $type . '"; list_advancedmodules_rule_types has the types.');

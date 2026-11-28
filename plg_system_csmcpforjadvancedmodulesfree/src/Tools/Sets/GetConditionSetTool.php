@@ -1,6 +1,6 @@
 <?php
 /**
- * @package     MCP for Advanced Module Manager
+ * @package     MCP for RL AMM
  * @copyright   Copyright (C) 2026 Cybersalt Consulting Ltd.
  * @license     GNU General Public License version 2 or later; see LICENSE.txt
  */

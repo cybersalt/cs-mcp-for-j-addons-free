@@ -1,6 +1,6 @@
 <?php
 /**
- * @package     MCP for Advanced Module Manager
+ * @package     MCP for RL AMM
  * @copyright   Copyright (C) 2026 Cybersalt Consulting Ltd.
  * @license     GNU General Public License version 2 or later; see LICENSE.txt
  */
@@ -16,7 +16,7 @@ use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjadvancedmodulesfreeInstallerScript implements InstallerScriptInterface
 {
-	private const LABEL = 'MCP add-on for Advanced Module Manager';
+	private const LABEL = 'MCP for RL AMM';
 
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }

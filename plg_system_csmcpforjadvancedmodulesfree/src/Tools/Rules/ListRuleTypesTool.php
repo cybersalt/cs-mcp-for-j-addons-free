@@ -1,6 +1,6 @@
 <?php
 /**
- * @package     MCP for Advanced Module Manager
+ * @package     MCP for RL AMM
  * @copyright   Copyright (C) 2026 Cybersalt Consulting Ltd.
  * @license     GNU General Public License version 2 or later; see LICENSE.txt
  */
@@ -59,7 +59,7 @@ final class ListRuleTypesTool extends AbstractTool
 			'rule_types' => $types,
 			'pro_only'   => array_diff_key($this->ammOtherRuleLabels(), ['other__php' => true]),
 			'never_written' => ['other__php' => 'PHP code runs on the server. These tools report such rules but never write them.'],
-			'note'       => 'Pro rule types are written by the MCP for Advanced Module Manager Pro add-on, on sites running Advanced Module Manager Pro. The Free edition skips them.',
+			'note'       => 'Pro rule types are written by the MCP for RL AMM Pro add-on, on sites running Advanced Module Manager Pro. The Free edition skips them.',
 		]);
 	}
 }

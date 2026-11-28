@@ -1,4 +1,10 @@
-# MCP for Advanced Module Manager — Changelog
+# MCP for RL AMM — Changelog
+
+MCP for RL AMM is the MCP for J add-on for Regular Labs' Advanced Module Manager (RL AMM). Until 1.0.1 it was called MCP for Advanced Module Manager.
+
+## 🚀 Version 1.0.2 (November 27, 2026)
+
+- 🏷️ **New name: MCP for RL AMM.** RL AMM is short for Regular Labs' Advanced Module Manager. The Joomla Extensions Directory doesn't allow the word "module" in an extension's name, so the add-on was renamed for its listing there. It updates in place, keeps its settings, and every tool works as before.
 
 ## 🚀 Version 1.0.1 (November 19, 2026)
 
