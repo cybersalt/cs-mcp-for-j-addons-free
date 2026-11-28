@@ -1,5 +1,11 @@
 # MCP for VMT + ET Templates — Changelog
 
+## 🚀 Version 1.0.4 (November 27, 2026)
+
+- 🆓 **Free, and now says so everywhere.** This add-on is a free download for anyone running a VMT or ET template: buying the template is what pays for it. A note in the plugin's source still called it a paid add-on that needed a Cybersalt Pro membership. That note is corrected.
+- 📦 **Its source now lives in the public [cs-mcp-for-j-addons-free](https://github.com/cybersalt/cs-mcp-for-j-addons-free) repository** with the other free add-ons, so the GPL source is there for anyone to read.
+- No tool behaves differently. The plugin's element, folder and update channel are the same, so updates keep working.
+
 ## 🚀 Version 1.0.3 (November 24, 2026)
 
 - 📝 **Uses the core extension's current name.** The core installs as "CS MCP for J" (its Joomla Extensions Directory listing name) and shows as "MCP for J" in the Components menu; it was "MCP for Joomla". The install and update messages, and the plugin description where it names the core, now say so. The "could not enable itself" warning now names the plugin "System - MCP for VMT + ET Templates". No tool behaves differently.

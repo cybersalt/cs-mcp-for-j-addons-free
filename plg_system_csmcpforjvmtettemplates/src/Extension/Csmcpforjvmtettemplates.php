@@ -23,16 +23,19 @@ use Joomla\Event\SubscriberInterface;
  * v1.0.0 ships 13 tools across 5 categories.
  *
  * ---------------------------------------------------------------------------
- * WHY THIS ONE IS PAID, AND WHAT IT DOES NOT HAVE TO GATE
+ * WHY THIS ONE IS FREE, AND WHAT IT DOES NOT HAVE TO GATE
  * ---------------------------------------------------------------------------
  *
- * This add-on wraps our OWN commercial products. That is a different situation
- * from the Page Builder CK Pro add-on, which sits on top of somebody else's
- * extension and therefore has to honour that vendor's Pro gate at runtime as
- * well as our own catalog gate — a weak paywall is not permission to walk
- * through it. There is no third-party gate here to honour, so there is exactly
- * one gate: this package requires a Cybersalt Pro membership to download, and
- * that is enforced by the catalog, not at runtime.
+ * This add-on wraps our OWN commercial products, and it is free: the add-on is
+ * only useful on a site running a VMT or ET template, and buying the template
+ * is what pays for it. There is no membership gate and no catalog gate; the
+ * package is a public download.
+ *
+ * That is a different situation from the Page Builder CK Pro add-on, which sits
+ * on top of somebody else's extension and therefore has to honour that vendor's
+ * Pro gate at runtime — a weak paywall is not permission to walk through it.
+ * There is no third-party gate here to honour, so there is no runtime licence
+ * check of any kind.
  *
  * What every tool DOES do is refuse cleanly, with a message that says why, on
  * a site where no VMT or ET template is installed. It also refuses any

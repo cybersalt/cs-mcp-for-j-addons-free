@@ -27,6 +27,7 @@ Each plugin in this repo is a standalone Joomla system plugin that subscribes to
 | `plg_system_csmcpforjpageprotector` | [Cybersalt Page Protector](https://www.cybersalt.com/extensions/page-protector) | 15 tools: the dashboard's health checks (including whether the captcha can actually run), every option with menu items, modules and user groups resolved to titles, validated settings changes saved through Joomla's own Options save, protected pages and modules added or removed one at a time, a CIDR-aware IP allow-list, resetting every visitor's pass, and the event log with 24-hour stats, most-challenged IPs, filters and deletes. Needs Page Protector 0.2.0+. See below. |
 | `plg_system_csmcpforjoverridechecker` | [Cybersalt Override Checker](https://github.com/cybersalt/cs-override-checker) | 12 tools for reviewing the template overrides Joomla flags after an update, from any MCP client, browser chats included: the flagged overrides with both file paths, the override and core files read whole, **fixes applied through Override Checker, which backs the file up first**, one-row dismissals, backups with restore, and review sessions saved where the site owner can read them. A fix is refused unless it names the sha256 of the file it was built from, and a `.php` fix that does not parse is refused. Needs Override Checker 2.6.1+. See below. |
 | `plg_system_csmcpforjadvancedmodulesfree` | [Advanced Module Manager](https://regularlabs.com/advancedmodulemanager) by Regular Labs | 22 tools: what actually decides where each module shows, Condition Sets with their rules for every type the Free edition runs, **attaching one set to many modules in one call and finding modules with identical rules**, converting Joomla's own assignments to sets, and a health check. Works with **Free and Pro**. Extra fields, HTML around modules and the Pro rule types are in the Pro repo. See below. |
+| `plg_system_csmcpforjvmtettemplates` | **Cybersalt's own** [VMT](https://virtuemarttemplates.net/) and [ET](https://energizethemes.com/) Joomla templates | 13 tools across 5 categories. The flagship is **override drift detection**: a VMT template ships frozen copies of VirtueMart core view files under `templates/<element>/html/com_virtuemart/`, and when VirtueMart updates those copies rot silently — no error, no log, the shop simply stops gaining features. `check_vmtet_override_drift` compares every override against the core file it shadows and classifies it orphan / possibly stale / diverged / identical; `diff_vmtet_override` shows exactly which upstream lines an override is missing. Plus template inventory, `<config>` schema dumps, schema-**validated** param writes, changelog extraction, a health audit, and legacy-path file read/write. Free, because buying the template is what pays for it. See below. |
 
 ### A note on the Akeeba Ticket System add-on
 
@@ -252,11 +253,29 @@ The tools use Override Checker's own permissions: `csoverridechecker.view` for r
 
 **Deliberate omissions:** the vendor's `ConvertAssignments` helper isn't used: it migrates Joomla 3 `assignto_*` params rather than `#__modules_menu`, and can write PHP rules from them. A module assigned to no pages isn't converted, because a set can't say that: it's listed for a person to decide.
 
+### A note on the VMT / ET templates add-on
+
+**Free, because the template is the purchase.** This is the only add-on here that wraps **our own** products rather than a third party's. It is only useful on a site running a VMT or ET template, and buying the template is what pays for it, so the add-on itself is a public download with no membership gate. (It lived in the Pro repo until 1.0.4, and its notes there still called it paid long after it had been made free on 2026-09-10. They were wrong, and once misled a reader into gating it.) There is no external vendor gate to honour at runtime either. Tools still refuse cleanly, with an explanation, on a site where no VMT/ET template is installed, and refuse any template folder that is not one of ours (that second refusal is not commercial: it is what keeps a tool that reads and writes `.php` from being a general filesystem capability).
+
+**Why the drift tools are the product.** Across roughly 69 VMT templates at about 15 overrides each there are on the order of a thousand frozen copies of VirtueMart core files in the fleet. Two things go wrong and neither announces itself: VirtueMart adds a feature by editing a view the template overrides, so the shop never gains it; or VirtueMart renames a helper the override calls, so the product page white-screens — the fleet-wide PHP 8 `user/edit_address.php` fix was exactly that. Nothing in Joomla, in VirtueMart, or in cs-mcp-for-j core will tell you which overrides have rotted.
+
+Design decisions the tools surface rather than hide:
+
+- **Nothing branches on brand.** `ET/Captiva` ships `<name>captivashop</name>` with VirtueMart fieldsets, and there are a dozen more ET-branded shop templates. VirtueMart integration is a runtime probe for `templates/<element>/html/com_virtuemart/`, full stop.
+- **`<name>` is not an identifier.** Live Avant ships `<name>Avant</name>` from the folder `avant`. Every tool keys on the element (folder) name, which is what `#__template_styles.template` holds.
+- **Param validation is per-template, against the installed `<config>`.** There genuinely is a durable house schema — 86 field names common to all eight templates sampled, and a Crystal 5.0.2 → 6.1.3.1 major bump kept 164 of 165 names — but field counts range 139 to 375, so a hardcoded list would reject valid keys on half the fleet. That validation is the whole difference from core's `update_template_style`, whose merge is correct but blind: a mistyped field name is stored happily and the setting silently appears not to work.
+- **`possibly_stale` is deliberately hedged.** It leans on mtime, which a deploy or Joomla update rewrites wholesale. Weigh `core_only_lines` — substantive lines present upstream and absent from the override — more heavily.
+- **Writing `.php` requires `allow_php: true` on every individual call**, is scoped to our own templates, syntax-checks the content first, and always backs the previous file up. Core's `.php` write denylist is deliberate and well-reasoned and is **not** weakened; this is a separate, narrower opt-in.
+
+**An honest caveat.** Three of the thirteen tools (`list_`/`read_`/`write_vmtet_template_file`) exist only because cs-mcp-for-j core cannot see these templates at all: `TemplateFilePathTrait::templateJailRoot()` hardcodes the jail to `media/templates/<client>/<template>/`, and VMT/ET templates install to the legacy `templates/<element>/` path with no `<media>` element in their manifest, so that directory never exists. **The right long-term fix is to teach core's path resolver about the legacy path**, at which point those three tools become redundant and should be retired. The durable value here is the drift detection, not the path workaround.
+
+Tool names use the `vmtet` token: `php tests/verify-addon.php plg_system_csmcpforjvmtettemplates vmtet`.
+
 ## Requirements
 
 - A Joomla 5 or 6 site on PHP 8.2 or newer (the same as MCP for J)
 - [cs-mcp-for-j](https://github.com/cybersalt/cs-mcp-for-j) installed and enabled (provides the MCP component + tool framework these plugins register against)
-- The third-party extension each plugin wraps must also be installed; the wrapper plugins refuse cleanly on sites without the host extension
+- The extension each plugin wraps (for the VMT / ET add-on, a VMT or ET template) must also be installed; the wrapper plugins refuse cleanly on sites without it
 
 ## Installing
 
