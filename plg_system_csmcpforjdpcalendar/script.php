@@ -12,10 +12,16 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjdpcalendarInstallerScript implements InstallerScriptInterface
 {
+	private const LABEL = 'MCP for DPCalendar';
+
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJDPCALENDAR_POSTINSTALL_';
+
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
 	public function uninstall(InstallerAdapter $adapter): bool { return true; }
@@ -27,19 +33,15 @@ class PlgSystemCsmcpforjdpcalendarInstallerScript implements InstallerScriptInte
 			return true;
 		}
 
+		$app = Factory::getApplication();
+		$this->loadLanguage();
+
 		// MCP for Joomla is what gives this add-on somewhere to register its
 		// tools. Without it there is nothing to add on TO, so do not switch the
 		// plugin on — Joomla installs plugins disabled, and we simply leave it
 		// that way and explain. See coreInstalled().
 		if (!$this->coreInstalled()) {
-			Factory::getApplication()->enqueueMessage(
-				'MCP add-on for DPCalendar was installed but has been left DISABLED, because '
-				. 'the CS MCP for J extension is not on this site. This add-on only adds tools '
-				. 'to MCP for J - on its own it does nothing. Install CS MCP for J first, '
-				. 'then enable this plugin in System -> Plugins. Nothing is broken and the site is '
-				. 'unaffected.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
@@ -47,7 +49,7 @@ class PlgSystemCsmcpforjdpcalendarInstallerScript implements InstallerScriptInte
 		}
 
 		try {
-			$db = Factory::getContainer()->get(DatabaseInterface::class);
+			$db    = Factory::getContainer()->get(DatabaseInterface::class);
 			$query = $db->getQuery(true)
 				->update($db->quoteName('#__extensions'))
 				->set($db->quoteName('enabled') . ' = 1')
@@ -56,20 +58,16 @@ class PlgSystemCsmcpforjdpcalendarInstallerScript implements InstallerScriptInte
 				->where($db->quoteName('element') . ' = ' . $db->quote('csmcpforjdpcalendar'));
 			$db->setQuery($query)->execute();
 		} catch (\Throwable $e) {
-			Factory::getApplication()->enqueueMessage(
-				'csmcpforjdpcalendar auto-enable failed: ' . $e->getMessage(),
+			$app->enqueueMessage(
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
 				'warning'
 			);
 		}
 
-		Factory::getApplication()->enqueueMessage(
-			'MCP add-on for DPCalendar installed and active. 43 new tools exposed to your '
-			. 'connected MCP clients, covering the full DPCalendar surface: calendars, events, '
-			. 'bookings, tickets, locations, coupons, external calendars, tax rates, countries, '
-			. 'plus dashboard + booking + revenue reports. Writes go through DPCalendar\'s own '
-			. 'AdminModels (side effects fire correctly: notifications, workflow, fields). There '
-			. 'is no separate admin UI for this plugin by design — tools appear in your MCP '
-			. 'client automatically.',
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
+
+		$app->enqueueMessage(
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
 			'message'
 		);
 
@@ -78,6 +76,18 @@ class PlgSystemCsmcpforjdpcalendarInstallerScript implements InstallerScriptInte
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjdpcalendar.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjdpcalendar.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/**

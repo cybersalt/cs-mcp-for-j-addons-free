@@ -12,11 +12,17 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjjceInstallerScript implements InstallerScriptInterface
 {
+	private const LABEL = 'MCP for JCE';
+
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJJCE_POSTINSTALL_';
+
 	/** The version that fixed CVE-2026-48907. Below this, all write tools refuse. */
 	private const CVE_FIX_VERSION = '2.9.99.5';
 
@@ -34,26 +40,20 @@ class PlgSystemCsmcpforjjceInstallerScript implements InstallerScriptInterface
 			return true;
 		}
 
+		$app = Factory::getApplication();
+		$this->loadLanguage();
+
 		// MCP for Joomla is what gives this add-on somewhere to register its
 		// tools. Without it there is nothing to add on TO, so do not switch the
 		// plugin on — Joomla installs plugins disabled, and we simply leave it
 		// that way and explain. See coreInstalled().
 		if (!$this->coreInstalled()) {
-			Factory::getApplication()->enqueueMessage(
-				'MCP add-on for JCE was installed but has been left DISABLED, because '
-				. 'the CS MCP for J extension is not on this site. This add-on only adds tools '
-				. 'to MCP for J - on its own it does nothing. Install CS MCP for J first, '
-				. 'then enable this plugin in System -> Plugins. Nothing is broken and the site is '
-				. 'unaffected.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
 			return true;
 		}
-
-		$app = Factory::getApplication();
 
 		try {
 			$db    = Factory::getContainer()->get(DatabaseInterface::class);
@@ -66,44 +66,49 @@ class PlgSystemCsmcpforjjceInstallerScript implements InstallerScriptInterface
 			$db->setQuery($query)->execute();
 		} catch (\Throwable $e) {
 			$app->enqueueMessage(
-				'csmcpforjjce auto-enable failed: ' . $e->getMessage(),
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
 				'warning'
 			);
 		}
 
-		$app->enqueueMessage(
-			'MCP add-on for JCE installed and active. 21 new tools are exposed to your connected MCP '
-			. 'clients: editor profiles, their assignment to user groups and components, the toolbar '
-			. 'layout, the per-plugin configuration blob, the plugin catalogue, and a read-only '
-			. 'security audit. It works on both the free and Pro editions and reports which it found. '
-			. 'There is no separate admin UI for this plugin by design — the tools appear in your MCP '
-			. 'client automatically.',
-			'message'
-		);
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
 
 		$base = JPATH_ADMINISTRATOR . '/components/com_jce';
 
 		if (!is_dir($base)) {
-			$app->enqueueMessage(
-				'JCE (com_jce) is not installed on this site yet, so these tools will report "not '
-				. 'installed" until it is. The free edition is enough for everything in this add-on.',
-				'notice'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_MISSING', 'JCE'), 'notice');
+		} else {
+			$version = $this->readVersion($base);
 
-			return true;
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_FOUND', 'JCE', 'check_jce_health'), 'notice');
+
+			$this->reportEdition($app);
+			$this->warnOnVulnerableVersion($app, $version);
+			$this->auditHint($app);
 		}
 
-		$version = $this->readVersion($base);
-
-		$this->reportEdition($app, $version);
-		$this->warnOnVulnerableVersion($app, $version);
-		$this->auditHint($app);
+		$app->enqueueMessage(
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
+			'message'
+		);
 
 		// A newly installed add-on's classes are invisible to a cached
 		// autoloader and a warm opcache. See clearCaches().
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjjce.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjjce.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/**
@@ -233,33 +238,18 @@ class PlgSystemCsmcpforjjceInstallerScript implements InstallerScriptInterface
 	 * The Pro gate is one call in one place — models/cpanel.php:127-131 — and
 	 * there is no licence-key check at runtime anywhere in the component.
 	 */
-	private function reportEdition(object $app, ?string $version): void
+	private function reportEdition(object $app): void
 	{
-		$label = $version === null ? '' : ' ' . $version;
-
 		if (PluginHelper::isEnabled('system', 'jcepro')) {
-			$app->enqueueMessage(
-				'JCE PRO' . $label . ' detected (plg_system_jcepro is enabled — that plugin\'s enabled '
-				. 'state is JCE\'s entire Pro gate; there is no licence check at runtime). All 21 tools '
-				. 'work. There is deliberately NO separate Pro add-on for JCE: plg_system_jcepro ships '
-				. 'no SQL install file, adds no table and no new stored entity, and contributes only '
-				. 'additional keys inside the same #__wf_profiles.params blob — so this add-on already '
-				. 'covers 100% of Pro\'s persisted state.',
-				'message'
-			);
+			// plg_system_jcepro's enabled state is JCE's entire Pro gate. There is
+			// deliberately no separate Pro add-on: it adds no table and no new
+			// stored entity, only more keys inside the same #__wf_profiles.params.
+			$app->enqueueMessage(Text::_(self::MSG . 'EDITION_PRO'), 'message');
 
 			return;
 		}
 
-		$app->enqueueMessage(
-			'JCE' . $label . ' (free edition) detected. All 21 tools work against it — JCE has exactly '
-			. 'one table on both editions. Note that JCE\'s own seeded "Default" profile references '
-			. 'several Pro-only plugin names (imgmanager_ext, filemanager, mediamanager, '
-			. 'templatemanager, caption, columns, microdata, source, textpattern). On the free edition '
-			. 'those are silently inert: no button, no error, no log entry. The tools report them '
-			. 'rather than leaving you to wonder.',
-			'notice'
-		);
+		$app->enqueueMessage(Text::_(self::MSG . 'EDITION_FREE'), 'notice');
 	}
 
 	/**
@@ -272,35 +262,14 @@ class PlgSystemCsmcpforjjceInstallerScript implements InstallerScriptInterface
 	private function warnOnVulnerableVersion(object $app, ?string $version): void
 	{
 		if ($version === null) {
-			$app->enqueueMessage(
-				'The installed JCE version could not be read from '
-				. 'administrator/components/com_jce/jce.xml or includes/constants.php. This add-on '
-				. 'cannot establish whether the site is patched against CVE-2026-48907, so every WRITE '
-				. 'tool will refuse until it can. Read tools, including the security audit, still work.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::_(self::MSG . 'VERSION_UNKNOWN'), 'warning');
 
 			return;
 		}
 
 		if (version_compare($version, self::CVE_FIX_VERSION, '<')) {
 			$app->enqueueMessage(
-				sprintf(
-					'SECURITY — ACT NOW. This site runs JCE %s, which is below %s and therefore carries '
-					. 'CVE-2026-48907: unauthenticated remote code execution, CVSS v4 10.0, on CISA\'s '
-					. 'Known Exploited Vulnerabilities catalogue, mass-exploited from June 2026 with '
-					. 'public exploit code. One of the two documented in-the-wild attack paths installs '
-					. 'a malicious JCE editor profile that permits .php uploads and then uploads a '
-					. 'webshell — the profile row IS the payload, in the same table this add-on reads '
-					. 'and writes. Update JCE to %s or later before anything else. Every write tool in '
-					. 'this add-on refuses while the version is below %s, because a profile write on '
-					. 'such a site is indistinguishable from the attack. Then run audit_jce_profiles: '
-					. 'updating does NOT remove a rogue profile that is already there.',
-					$version,
-					self::CVE_FIX_VERSION,
-					self::RECOMMENDED_VERSION,
-					self::CVE_FIX_VERSION
-				),
+				Text::sprintf(self::MSG . 'VERSION_VULNERABLE', $version, self::CVE_FIX_VERSION, self::RECOMMENDED_VERSION),
 				'error'
 			);
 
@@ -309,15 +278,7 @@ class PlgSystemCsmcpforjjceInstallerScript implements InstallerScriptInterface
 
 		if (version_compare($version, self::RECOMMENDED_VERSION, '<')) {
 			$app->enqueueMessage(
-				sprintf(
-					'JCE %s is patched against CVE-2026-48907 but is below the recommended %s, which '
-					. 'fixed CVE-2026-65891 — an authenticated user with file-browser and Rename '
-					. 'permissions could rename a file so that it becomes hidden in the browsed folder. '
-					. 'Concealment rather than execution, and mitigable in the meantime by turning off '
-					. 'the file_rename profile flags. Updating is still recommended.',
-					$version,
-					self::RECOMMENDED_VERSION
-				),
+				Text::sprintf(self::MSG . 'VERSION_OLD', $version, self::RECOMMENDED_VERSION),
 				'warning'
 			);
 		}
@@ -325,14 +286,6 @@ class PlgSystemCsmcpforjjceInstallerScript implements InstallerScriptInterface
 
 	private function auditHint(object $app): void
 	{
-		$app->enqueueMessage(
-			'Suggested first call: audit_jce_profiles. It is entirely read-only and looks for the '
-			. 'rogue-profile indicators left by the June 2026 CVE-2026-48907 campaign — '
-			. 'machine-generated profile names, absurd negative ordering values that pin a profile above '
-			. 'every legitimate one, executable extensions in the upload filetype lists, MIME validation '
-			. 'disabled, and profiles reaching the Public group. A site that was exploited then may '
-			. 'still be carrying the attacker\'s profile today, because updating JCE does not remove it.',
-			'notice'
-		);
+		$app->enqueueMessage(Text::_(self::MSG . 'AUDIT_HINT'), 'notice');
 	}
 }

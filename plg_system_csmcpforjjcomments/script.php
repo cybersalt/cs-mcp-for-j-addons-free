@@ -12,10 +12,16 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjjcommentsInstallerScript implements InstallerScriptInterface
 {
+	private const LABEL = 'MCP for JComments';
+
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJJCOMMENTS_POSTINSTALL_';
+
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
 	public function uninstall(InstallerAdapter $adapter): bool { return true; }
@@ -27,23 +33,18 @@ class PlgSystemCsmcpforjjcommentsInstallerScript implements InstallerScriptInter
 			return true;
 		}
 
-		// Without CS MCP for J there is nothing to add tools TO. Joomla installs
+		$app = Factory::getApplication();
+		$this->loadLanguage();
+
+		// Without MCP for J there is nothing to add tools TO. Joomla installs
 		// plugins disabled; leave it that way and explain.
 		if (!$this->coreInstalled()) {
-			Factory::getApplication()->enqueueMessage(
-				'MCP add-on for JComments was installed but has been left DISABLED, because the CS MCP for J '
-				. 'extension is not on this site. This add-on only adds tools to MCP for J - on its own it does '
-				. 'nothing. Install CS MCP for J first, then enable this plugin in System -> Plugins. Nothing is '
-				. 'broken and the site is unaffected.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
 			return true;
 		}
-
-		$app = Factory::getApplication();
 
 		try {
 			$db    = Factory::getContainer()->get(DatabaseInterface::class);
@@ -55,35 +56,43 @@ class PlgSystemCsmcpforjjcommentsInstallerScript implements InstallerScriptInter
 				->where($db->quoteName('element') . ' = ' . $db->quote('csmcpforjjcomments'));
 			$db->setQuery($query)->execute();
 		} catch (\Throwable $e) {
-			$app->enqueueMessage('csmcpforjjcomments auto-enable failed: ' . $e->getMessage(), 'warning');
+			$app->enqueueMessage(
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
+				'warning'
+			);
+		}
+
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
+
+		$app->enqueueMessage(Text::_(self::MSG . 'NOTIFY'), 'notice');
+
+		if (!is_dir(JPATH_ADMINISTRATOR . '/components/com_jcomments')) {
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_MISSING', 'JComments'), 'notice');
+		} else {
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_FOUND', 'JComments', 'check_jcomments_health'), 'notice');
 		}
 
 		$app->enqueueMessage(
-			'MCP add-on for JComments installed and active. New tools are exposed to your connected MCP clients: '
-			. 'list and read comments with their threads, approve or unpublish them, reply as your own account, '
-			. 'find likely spam (every flag explained) and unpublish, delete or IP-ban it. Nothing emails anyone '
-			. 'unless a tool is called with notify: true. There is no separate admin UI for this plugin by design.',
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
 			'message'
 		);
-
-		if (!is_dir(JPATH_ADMINISTRATOR . '/components/com_jcomments')) {
-			$app->enqueueMessage(
-				'JComments (com_jcomments) is not installed on this site yet, so these tools will report '
-				. '"not installed" until it is. JComments is free: github.com/exstreme/Jcomments-4.',
-				'notice'
-			);
-		} else {
-			$app->enqueueMessage(
-				'JComments detected. FIRST THING TO RUN: check_jcomments_health. It reports the comments waiting '
-				. 'for approval, the mail queue, and any thread or article link that JComments would trip over.',
-				'notice'
-			);
-		}
 
 		// A newly installed add-on's classes are invisible to a cached autoloader and a warm opcache.
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjjcomments.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjjcomments.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/** Fails OPEN on a database error; the runtime guard in getSubscribedEvents() covers a wrong guess. */

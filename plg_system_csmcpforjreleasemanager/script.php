@@ -12,10 +12,16 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjreleasemanagerInstallerScript implements InstallerScriptInterface
 {
+	private const LABEL = 'MCP for Cybersalt Release Manager';
+
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJRELEASEMANAGER_POSTINSTALL_';
+
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
 	public function uninstall(InstallerAdapter $adapter): bool { return true; }
@@ -27,19 +33,15 @@ class PlgSystemCsmcpforjreleasemanagerInstallerScript implements InstallerScript
 			return true;
 		}
 
+		$app = Factory::getApplication();
+		$this->loadLanguage();
+
 		// MCP for Joomla is what gives this add-on somewhere to register its
 		// tools. Without it there is nothing to add on TO, so do not switch the
 		// plugin on — Joomla installs plugins disabled, and we simply leave it
 		// that way and explain. See coreInstalled().
 		if (!$this->coreInstalled()) {
-			Factory::getApplication()->enqueueMessage(
-				'MCP add-on for Cybersalt Release Manager was installed but has been left DISABLED, because '
-				. 'the CS MCP for J extension is not on this site. This add-on only adds tools '
-				. 'to MCP for J - on its own it does nothing. Install CS MCP for J first, '
-				. 'then enable this plugin in System -> Plugins. Nothing is broken and the site is '
-				. 'unaffected.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
@@ -56,8 +58,8 @@ class PlgSystemCsmcpforjreleasemanagerInstallerScript implements InstallerScript
 				->where($db->quoteName('element') . ' = ' . $db->quote('csmcpforjreleasemanager'));
 			$db->setQuery($query)->execute();
 		} catch (\Throwable $e) {
-			Factory::getApplication()->enqueueMessage(
-				'csmcpforjreleasemanager auto-enable failed: ' . $e->getMessage(),
+			$app->enqueueMessage(
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
 				'warning'
 			);
 		}
@@ -67,12 +69,10 @@ class PlgSystemCsmcpforjreleasemanagerInstallerScript implements InstallerScript
 		// Confirmation so the operator knows the install did something — MCP
 		// add-ons by design have NO admin UI. Tools appear in connected MCP
 		// clients (Claude Desktop / Code / claude.ai) automatically.
-		Factory::getApplication()->enqueueMessage(
-			'MCP add-on for Cybersalt Release Manager installed and active. New release-management '
-			. 'tools (list / get / create / update / delete Packages, PackageVersions and '
-			. 'Installations, plus a read-only view of the activity log) are now exposed to your '
-			. 'connected MCP clients. There is no separate admin UI by design — the tools appear '
-			. 'in your MCP client automatically.',
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
+
+		$app->enqueueMessage(
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
 			'message'
 		);
 
@@ -81,6 +81,18 @@ class PlgSystemCsmcpforjreleasemanagerInstallerScript implements InstallerScript
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjreleasemanager.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjreleasemanager.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/**

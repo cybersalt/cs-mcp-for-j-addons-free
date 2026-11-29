@@ -21,15 +21,12 @@ class PlgSystemCsmcpforjatsfreeInstallerScript implements InstallerScriptInterfa
 	 * Names used inside the install messages. Product and tool names are never
 	 * translated, so they are passed in rather than written into each language.
 	 */
-	private const ADDON_NAME  = 'MCP for Akeeba Ticket System';
+	private const LABEL       = 'MCP for Akeeba Ticket System';
 	private const VENDOR_NAME = 'Akeeba Ticket System';
 	private const HEALTH_TOOL = 'check_ats_health';
 
-	// Every message below lives in the .sys.ini. During an install Joomla loads
-	// only the package's .sys.ini; the plugin's own .ini is not loaded until the
-	// plugin runs, which on a first install it does not (it is still disabled
-	// when postflight runs). A key that lives only in the .ini would show as the
-	// raw constant. Keys are written out in full so a search finds them.
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_';
 
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
@@ -42,22 +39,21 @@ class PlgSystemCsmcpforjatsfreeInstallerScript implements InstallerScriptInterfa
 			return true;
 		}
 
+		$app = Factory::getApplication();
+		$this->loadLanguage();
+
 		// MCP for Joomla is what gives this add-on somewhere to register its
 		// tools. Without it there is nothing to add on TO, so do not switch the
 		// plugin on — Joomla installs plugins disabled, and we simply leave it
 		// that way and explain. See coreInstalled().
 		if (!$this->coreInstalled()) {
-			Factory::getApplication()->enqueueMessage(
-				Text::sprintf('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_NO_CORE', self::ADDON_NAME),
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
 			return true;
 		}
 
-		$app     = Factory::getApplication();
 		$enabled = true;
 
 		try {
@@ -72,36 +68,48 @@ class PlgSystemCsmcpforjatsfreeInstallerScript implements InstallerScriptInterfa
 		} catch (\Throwable $e) {
 			$enabled = false;
 			$app->enqueueMessage(
-				Text::sprintf('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_AUTOENABLE_FAILED', $e->getMessage()),
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
 				'warning'
 			);
 		}
 
 		if ($enabled) {
-			$app->enqueueMessage(Text::sprintf('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_OK', self::ADDON_NAME), 'message');
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
 		}
 
 		// ATS is not a hard dependency at install time — someone may install the
 		// add-on first — but silently doing nothing afterwards is a confusing
 		// outcome, so say plainly what is missing.
 		if (!is_dir(JPATH_ADMINISTRATOR . '/components/com_ats')) {
-			$app->enqueueMessage(Text::sprintf('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_VENDOR_MISSING', self::VENDOR_NAME), 'notice');
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_MISSING', self::VENDOR_NAME), 'notice');
 		} else {
-			$app->enqueueMessage(
-				Text::sprintf('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_VENDOR_FOUND', self::VENDOR_NAME, self::HEALTH_TOOL),
-				'notice'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_FOUND', self::VENDOR_NAME, self::HEALTH_TOOL), 'notice');
 		}
 
 		// Last: where to go next, and where to get help. Joomla keeps plain
 		// links in queued messages.
-		$app->enqueueMessage(Text::_('PLG_SYSTEM_CSMCPFORJATSFREE_POSTINSTALL_NEXT'), 'message');
+		$app->enqueueMessage(
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
+			'message'
+		);
 
 		// A newly installed add-on's classes are invisible to a cached
 		// autoloader and a warm opcache. See clearCaches().
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjatsfree.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjatsfree.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/**

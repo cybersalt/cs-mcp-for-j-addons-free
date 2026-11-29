@@ -12,10 +12,16 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjpagebuilderckfreeInstallerScript implements InstallerScriptInterface
 {
+	private const LABEL = 'MCP for Page Builder CK';
+
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJPAGEBUILDERCKFREE_POSTINSTALL_';
+
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
 	public function uninstall(InstallerAdapter $adapter): bool { return true; }
@@ -27,26 +33,20 @@ class PlgSystemCsmcpforjpagebuilderckfreeInstallerScript implements InstallerScr
 			return true;
 		}
 
+		$app = Factory::getApplication();
+		$this->loadLanguage();
+
 		// MCP for Joomla is what gives this add-on somewhere to register its
 		// tools. Without it there is nothing to add on TO, so do not switch the
 		// plugin on — Joomla installs plugins disabled, and we simply leave it
 		// that way and explain. See coreInstalled().
 		if (!$this->coreInstalled()) {
-			Factory::getApplication()->enqueueMessage(
-				'MCP add-on for Page Builder CK was installed but has been left DISABLED, because '
-				. 'the CS MCP for J extension is not on this site. This add-on only adds tools '
-				. 'to MCP for J - on its own it does nothing. Install CS MCP for J first, '
-				. 'then enable this plugin in System -> Plugins. Nothing is broken and the site is '
-				. 'unaffected.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
 			return true;
 		}
-
-		$app = Factory::getApplication();
 
 		try {
 			$db    = Factory::getContainer()->get(DatabaseInterface::class);
@@ -59,39 +59,45 @@ class PlgSystemCsmcpforjpagebuilderckfreeInstallerScript implements InstallerScr
 			$db->setQuery($query)->execute();
 		} catch (\Throwable $e) {
 			$app->enqueueMessage(
-				'csmcpforjpagebuilderckfree auto-enable failed: ' . $e->getMessage(),
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
 				'warning'
 			);
 		}
 
-		$app->enqueueMessage(
-			'MCP add-on for Page Builder CK installed and active. 30 new tools are exposed to your '
-			. 'connected MCP clients: pages, the block tree inside htmlcode, rows and columns, styles, '
-			. 'saved elements, fonts and the .pbck backup history. There is no separate admin UI for '
-			. 'this plugin by design — the tools appear in your MCP client automatically.',
-			'message'
-		);
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
 
 		$base = JPATH_ADMINISTRATOR . '/components/com_pagebuilderck';
 
 		if (!is_dir($base)) {
-			$app->enqueueMessage(
-				'Page Builder CK (com_pagebuilderck) is not installed on this site yet, so these tools '
-				. 'will report "not installed" until it is. The free Light edition is enough.',
-				'notice'
-			);
-
-			return true;
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_MISSING', 'Page Builder CK'), 'notice');
+		} else {
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_FOUND', 'Page Builder CK', 'check_pagebuilderck_health'), 'notice');
+			$this->reportEdition($app, $base);
+			$this->warnOnVulnerableVersion($app, $base);
 		}
 
-		$this->reportEdition($app, $base);
-		$this->warnOnVulnerableVersion($app, $base);
+		$app->enqueueMessage(
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
+			'message'
+		);
 
 		// A newly installed add-on's classes are invisible to a cached
 		// autoloader and a warm opcache. See clearCaches().
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjpagebuilderckfree.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjpagebuilderckfree.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/**
@@ -191,22 +197,12 @@ class PlgSystemCsmcpforjpagebuilderckfreeInstallerScript implements InstallerScr
 	private function reportEdition(object $app, string $base): void
 	{
 		if (is_dir($base . '/pro')) {
-			$app->enqueueMessage(
-				'Page Builder CK PRO detected. All 30 tools here work, and the separate Pro add-on '
-				. '(export/import, block library, presets) will also work on this site.',
-				'message'
-			);
+			$app->enqueueMessage(Text::_(self::MSG . 'EDITION_PRO'), 'message');
 
 			return;
 		}
 
-		$app->enqueueMessage(
-			'Page Builder CK Light (free) detected. All 30 tools in this add-on work against it. '
-			. 'Light ships 11 of the 29 block addons — a page referencing a Pro-only type such as '
-			. 'heading or button still renders its inner markup as static HTML rather than blanking, '
-			. 'with no error anywhere, so the tools report which types have no enabled plugin.',
-			'notice'
-		);
+		$app->enqueueMessage(Text::_(self::MSG . 'EDITION_LIGHT'), 'notice');
 	}
 
 	/**
@@ -237,16 +233,6 @@ class PlgSystemCsmcpforjpagebuilderckfreeInstallerScript implements InstallerScr
 			return;
 		}
 
-		$app->enqueueMessage(
-			sprintf(
-				'SECURITY: this site runs Page Builder CK %s. Versions below 3.6.5 carry known remote '
-				. 'code execution vulnerabilities — CVE-2026-56290 is on the CISA Known Exploited '
-				. 'Vulnerabilities list and public mass-exploitation tooling exists. Note that 3.6.0 '
-				. 'only partially fixed it; 3.6.3 and 3.6.5 closed two further RCE/SQLi issues. Update '
-				. 'to 3.6.5 or later before doing anything else.',
-				$version
-			),
-			'error'
-		);
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'SECURITY_VERSION', $version), 'error');
 	}
 }

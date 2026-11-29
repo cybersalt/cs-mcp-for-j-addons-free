@@ -3,6 +3,7 @@
 ## 📝 Unreleased (ships with this add-on's next release)
 
 - 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.
+- 📝 **Clearer install messages.** They now show as text on a first install too (before, they could show as raw language keys), use the same wording as the other add-ons, and end with links to MCP for J and its Support screen.
 
 ## 🚀 Version 1.0.3 (November 24, 2026)
 

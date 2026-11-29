@@ -12,11 +12,15 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjcpnbfreeInstallerScript implements InstallerScriptInterface
 {
-	private const LABEL = 'MCP add-on for Cookies Policy Notification Bar';
+	private const LABEL = 'MCP for Cookies Policy Notification Bar';
+
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJCPNBFREE_POSTINSTALL_';
 
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
@@ -30,17 +34,12 @@ class PlgSystemCsmcpforjcpnbfreeInstallerScript implements InstallerScriptInterf
 		}
 
 		$app = Factory::getApplication();
+		$this->loadLanguage();
 
 		// Without MCP for Joomla there is nothing to add tools TO, so leave the
 		// plugin disabled (Joomla installs plugins disabled) and explain.
 		if (!$this->extensionExists('component', 'com_csmcpforj')) {
-			$app->enqueueMessage(
-				self::LABEL . ' was installed but has been left DISABLED, because the CS MCP for J extension is '
-				. 'not on this site. This add-on only adds tools to MCP for J - on its own it does nothing. '
-				. 'Install CS MCP for J first, then enable this plugin in System -> Plugins. Nothing is broken '
-				. 'and the site is unaffected.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
@@ -58,36 +57,46 @@ class PlgSystemCsmcpforjcpnbfreeInstallerScript implements InstallerScriptInterf
 					->where($db->quoteName('element') . ' = ' . $db->quote('csmcpforjcpnbfree'))
 			)->execute();
 		} catch (\Throwable $e) {
-			$app->enqueueMessage('csmcpforjcpnbfree auto-enable failed: ' . $e->getMessage(), 'warning');
+			$app->enqueueMessage(
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
+				'warning'
+			);
+		}
+
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
+
+		if (!$this->extensionExists('plugin', 'cookiespolicynotificationbar', 'system')) {
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_MISSING', 'Cookies Policy Notification Bar'), 'notice');
+			$app->enqueueMessage(Text::_(self::MSG . 'VERSION_REQUIRED'), 'notice');
+		} else {
+			$app->enqueueMessage(
+				Text::sprintf(self::MSG . 'VENDOR_FOUND', 'Cookies Policy Notification Bar', 'check_cpnb_health'),
+				'notice'
+			);
+			$app->enqueueMessage(Text::_(self::MSG . 'PRO_ADDON'), 'notice');
 		}
 
 		$app->enqueueMessage(
-			self::LABEL . ' installed and active. New tools are exposed to your connected MCP clients: the '
-			. 'notification bar\'s position, behaviour, colours and buttons, its texts in your default language, '
-			. 'cookie categories, the cookie declarations shown in the Cookies Manager, and diagnostics including a '
-			. 'rendered-page check. There is no separate admin UI for this plugin by design.',
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
 			'message'
 		);
 
-		if (!$this->extensionExists('plugin', 'cookiespolicynotificationbar', 'system')) {
-			$app->enqueueMessage(
-				'Cookies Policy Notification Bar (Web357) is not installed on this site yet, so these tools will '
-				. 'report "not installed" until it is. CPNB 5.x is required.',
-				'notice'
-			);
-		} else {
-			$app->enqueueMessage(
-				'Cookies Policy Notification Bar detected. FIRST THINGS TO RUN: get_cpnb_component_info, then '
-				. 'check_cpnb_health and check_cpnb_frontend. Cookie blocking, consent logs, GeoIP targeting, '
-				. 'texts in additional languages and settings import/export are CPNB PRO capabilities; their '
-				. 'tools are in the separate Pro add-on and need CPNB PRO itself.',
-				'notice'
-			);
-		}
-
+		// A newly installed add-on's classes are invisible to a cached autoloader and a warm opcache.
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjcpnbfree.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjcpnbfree.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/** Fails OPEN on a database error, so an install never fails on the check itself. */

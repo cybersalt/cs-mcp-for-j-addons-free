@@ -12,6 +12,7 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -25,6 +26,11 @@ use Joomla\Database\DatabaseInterface;
  */
 class PlgSystemCsmcpforjvmtettemplatesInstallerScript implements InstallerScriptInterface
 {
+	private const LABEL = 'MCP for VMT + ET Templates';
+
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJVMTETTEMPLATES_POSTINSTALL_';
+
 	/** Markers that identify one of our templates in its manifest. */
 	private const VENDOR_MARKERS = [
 		'virtuemarttemplates',
@@ -43,26 +49,20 @@ class PlgSystemCsmcpforjvmtettemplatesInstallerScript implements InstallerScript
 			return true;
 		}
 
+		$app = Factory::getApplication();
+		$this->loadLanguage();
+
 		// MCP for Joomla is what gives this add-on somewhere to register its
 		// tools. Without it there is nothing to add on TO, so do not switch the
 		// plugin on — Joomla installs plugins disabled, and we simply leave it
 		// that way and explain. See coreInstalled().
 		if (!$this->coreInstalled()) {
-			Factory::getApplication()->enqueueMessage(
-				'MCP add-on for VMT and ET templates was installed but has been left DISABLED, because '
-				. 'the CS MCP for J extension is not on this site. This add-on only adds tools '
-				. 'to MCP for J - on its own it does nothing. Install CS MCP for J first, '
-				. 'then enable this plugin in System -> Plugins. Nothing is broken and the site is '
-				. 'unaffected.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
 			return true;
 		}
-
-		$app = Factory::getApplication();
 
 		try {
 			$db    = Factory::getContainer()->get(DatabaseInterface::class);
@@ -75,46 +75,45 @@ class PlgSystemCsmcpforjvmtettemplatesInstallerScript implements InstallerScript
 			$db->setQuery($query)->execute();
 		} catch (\Throwable $e) {
 			$app->enqueueMessage(
-				'csmcpforjvmtettemplates could not enable itself automatically (' . $e->getMessage()
-				. '). Enable it by hand under System > Plugins.',
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
 				'warning'
 			);
 		}
 
-		$app->enqueueMessage(
-			'MCP add-on for VMT and ET templates installed and active. 13 tools are now exposed to your '
-			. 'connected MCP clients: template inventory, config schema and validated param writes, '
-			. 'override drift detection against the VirtueMart core files each override shadows, unified '
-			. 'diffs, legacy-path file read and write, and a per-template health audit. The tool worth '
-			. 'starting with is check_vmtet_override_drift. There is no separate admin UI for this plugin '
-			. 'by design — the tools appear in your MCP client automatically.',
-			'message'
-		);
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
 
 		$templates = $this->detectTemplates();
 
 		if ($templates === []) {
-			$app->enqueueMessage(
-				'No Cybersalt VMT (VirtueMartTemplates.net) or ET (EnergizeThemes.com) template was found '
-				. 'on this site, so every tool in this add-on will refuse until one is installed. The '
-				. 'add-on itself is installed correctly — there is simply nothing here for it to work on '
-				. 'yet. Detection looks for a vendor marker in the manifest <author>, <authorUrl>, '
-				. '<authorEmail> or <copyright> of each folder under templates/.',
-				'notice'
-			);
-
-			return true;
+			$app->enqueueMessage(Text::_(self::MSG . 'NO_TEMPLATES'), 'notice');
+		} else {
+			$this->reportTemplates($app, $templates);
+			$this->reportVirtueMart($app, $templates);
+			$this->reportCoreGap($app);
 		}
 
-		$this->reportTemplates($app, $templates);
-		$this->reportVirtueMart($app, $templates);
-		$this->reportCoreGap($app);
+		$app->enqueueMessage(
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
+			'message'
+		);
 
 		// A newly installed add-on's classes are invisible to a cached
 		// autoloader and a warm opcache. See clearCaches().
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjvmtettemplates.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjvmtettemplates.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/**
@@ -271,19 +270,14 @@ class PlgSystemCsmcpforjvmtettemplatesInstallerScript implements InstallerScript
 		$labels = [];
 
 		foreach ($templates as $element => $info) {
-			$labels[] = $element . ' ' . ($info['version'] === '' ? '(no version)' : $info['version'])
-				. ($info['is_vm'] ? ' [VirtueMart]' : '');
+			$labels[] = htmlspecialchars(
+				trim($element . ' ' . $info['version']) . ($info['is_vm'] ? ' [VirtueMart]' : ''),
+				ENT_QUOTES,
+				'UTF-8'
+			);
 		}
 
-		$app->enqueueMessage(
-			\count($templates) . ' VMT/ET template(s) detected: ' . implode(', ', $labels)
-			. '. Use the FOLDER name as the "element" argument to every tool here — not the <name> in '
-			. 'templateDetails.xml, which is unreliable (Avant ships <name>Avant</name> from the folder '
-			. '"avant", and Captiva ships <name>captivashop</name>). The [VirtueMart] marker comes from '
-			. 'probing for html/com_virtuemart/, not from the brand: several ET-branded templates are '
-			. 'VirtueMart shop templates.',
-			'message'
-		);
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'TEMPLATES_FOUND', implode(', ', $labels)), 'message');
 	}
 
 	/** @param array<string, array{version:string, is_vm:bool}> $templates */
@@ -296,40 +290,16 @@ class PlgSystemCsmcpforjvmtettemplatesInstallerScript implements InstallerScript
 		}
 
 		if (is_dir(JPATH_SITE . '/components/com_virtuemart')) {
-			$app->enqueueMessage(
-				'VirtueMart is installed, so override drift detection will work against the real core '
-				. 'view files. Run check_vmtet_override_drift on ' . implode(', ', $vmTemplates)
-				. ' to see which of their VirtueMart overrides have fallen behind. An override is a frozen '
-				. 'copy of a core view: when VirtueMart improves the original, the shop silently keeps '
-				. 'rendering the old one with no error anywhere.',
-				'message'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VIRTUEMART_FOUND', htmlspecialchars(implode(', ', $vmTemplates), ENT_QUOTES, 'UTF-8')), 'message');
 
 			return;
 		}
 
-		$app->enqueueMessage(
-			implode(', ', $vmTemplates) . ' ship a html/com_virtuemart/ override tree, but VirtueMart is '
-			. 'NOT installed on this site. Those overrides are inert and check_vmtet_override_drift will '
-			. 'correctly report every one of them as an orphan — the cause is the missing component, not '
-			. 'a fault in the templates.',
-			'notice'
-		);
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'VIRTUEMART_MISSING', htmlspecialchars(implode(', ', $vmTemplates), ENT_QUOTES, 'UTF-8')), 'notice');
 	}
 
 	private function reportCoreGap(object $app): void
 	{
-		$app->enqueueMessage(
-			'Note on the file tools: cs-mcp-for-j core\'s list_template_files, read_template_file and '
-			. 'write_template_file cannot see these templates at all. Core resolves paths under '
-			. 'media/templates/<client>/<template>/, and VMT/ET templates install to the legacy '
-			. 'templates/<element>/ path with no <media> element in their manifest, so that directory '
-			. 'never exists. Core also denylists .php for writes, and every VirtueMart override is .php. '
-			. 'This add-on therefore ships its own legacy-path file tools. That path limitation is a gap '
-			. 'in cs-mcp-for-j core which ideally gets fixed there; the lasting value of this add-on is '
-			. 'the drift detection, not the path workaround. Writing .php requires allow_php:true on every '
-			. 'individual call, and any existing .php file is backed up first.',
-			'notice'
-		);
+		$app->enqueueMessage(Text::_(self::MSG . 'FILE_TOOLS_NOTE'), 'notice');
 	}
 }

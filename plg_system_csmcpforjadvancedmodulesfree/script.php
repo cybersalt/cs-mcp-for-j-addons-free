@@ -12,11 +12,15 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjadvancedmodulesfreeInstallerScript implements InstallerScriptInterface
 {
 	private const LABEL = 'MCP for RL AMM';
+
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJADVANCEDMODULESFREE_POSTINSTALL_';
 
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
@@ -30,17 +34,12 @@ class PlgSystemCsmcpforjadvancedmodulesfreeInstallerScript implements InstallerS
 		}
 
 		$app = Factory::getApplication();
+		$this->loadLanguage();
 
 		// Without MCP for Joomla there is nothing to add tools TO, so leave the
 		// plugin disabled (Joomla installs plugins disabled) and explain.
 		if (!$this->extensionExists('component', 'com_csmcpforj')) {
-			$app->enqueueMessage(
-				self::LABEL . ' was installed but has been left DISABLED, because the CS MCP for J extension is '
-				. 'not on this site. This add-on only adds tools to MCP for J - on its own it does nothing. '
-				. 'Install CS MCP for J first, then enable this plugin in System -> Plugins. Nothing is broken '
-				. 'and the site is unaffected.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
@@ -58,32 +57,46 @@ class PlgSystemCsmcpforjadvancedmodulesfreeInstallerScript implements InstallerS
 					->where($db->quoteName('element') . ' = ' . $db->quote('csmcpforjadvancedmodulesfree'))
 			)->execute();
 		} catch (\Throwable $e) {
-			$app->enqueueMessage('csmcpforjadvancedmodulesfree auto-enable failed: ' . $e->getMessage(), 'warning');
+			$app->enqueueMessage(
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
+				'warning'
+			);
+		}
+
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
+
+		if (!$this->extensionExists('component', 'com_advancedmodules')) {
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_MISSING', 'Advanced Module Manager'), 'notice');
+			$app->enqueueMessage(Text::_(self::MSG . 'VERSION_RECOMMENDED'), 'notice');
+		} else {
+			$app->enqueueMessage(
+				Text::sprintf(self::MSG . 'VENDOR_FOUND', 'Advanced Module Manager', 'check_advancedmodules_health'),
+				'notice'
+			);
+			$app->enqueueMessage(Text::_(self::MSG . 'PRO_ADDON'), 'notice');
 		}
 
 		$app->enqueueMessage(
-			self::LABEL . ' installed and active. New tools are exposed to your connected MCP clients: which modules show where and what decides it, Condition Sets and their rules, attaching one set to many modules, and converting Joomla\'s own assignments to sets. '
-			. 'There is no separate admin UI for this plugin by design.',
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
 			'message'
 		);
 
-		if (!$this->extensionExists('component', 'com_advancedmodules')) {
-			$app->enqueueMessage(
-				'Advanced Module Manager (Regular Labs) is not installed on this site yet, so these tools will report '
-				. '"not installed" until it is. Version 12.1.0 or later is recommended.',
-				'notice'
-			);
-		} else {
-			$app->enqueueMessage(
-				'Advanced Module Manager detected. FIRST THINGS TO RUN: get_advancedmodules_component_info, then check_advancedmodules_health. '
-				. 'Extra fields, HTML around modules and the Pro rule types are in the separate Pro add-on and need Advanced Module Manager Pro itself.',
-				'notice'
-			);
-		}
-
+		// A newly installed add-on's classes are invisible to a cached autoloader and a warm opcache.
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjadvancedmodulesfree.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjadvancedmodulesfree.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/** Fails OPEN on a database error, so an install never fails on the check itself. */

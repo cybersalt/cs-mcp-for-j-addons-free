@@ -12,10 +12,16 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjconvertformsfreeInstallerScript implements InstallerScriptInterface
 {
+	private const LABEL = 'MCP for Convert Forms';
+
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJCONVERTFORMSFREE_POSTINSTALL_';
+
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
 	public function uninstall(InstallerAdapter $adapter): bool { return true; }
@@ -31,22 +37,16 @@ class PlgSystemCsmcpforjconvertformsfreeInstallerScript implements InstallerScri
 		// tools. Without it there is nothing to add on TO, so do not switch the
 		// plugin on — Joomla installs plugins disabled, and we simply leave it
 		// that way and explain. See coreInstalled().
+		$app = Factory::getApplication();
+		$this->loadLanguage();
+
 		if (!$this->coreInstalled()) {
-			Factory::getApplication()->enqueueMessage(
-				'MCP add-on for Convert Forms Free was installed but has been left DISABLED, because '
-				. 'the CS MCP for J extension is not on this site. This add-on only adds tools '
-				. 'to MCP for J - on its own it does nothing. Install CS MCP for J first, '
-				. 'then enable this plugin in System -> Plugins. Nothing is broken and the site is '
-				. 'unaffected.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
 			return true;
 		}
-
-		$app = Factory::getApplication();
 
 		try {
 			$db    = Factory::getContainer()->get(DatabaseInterface::class);
@@ -59,37 +59,41 @@ class PlgSystemCsmcpforjconvertformsfreeInstallerScript implements InstallerScri
 			$db->setQuery($query)->execute();
 		} catch (\Throwable $e) {
 			$app->enqueueMessage(
-				'csmcpforjconvertformsfree auto-enable failed: ' . $e->getMessage(),
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
 				'warning'
 			);
 		}
 
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
+
+		// Convert Forms is not a hard dependency at install time (someone may
+		// install the add-on first), so say plainly what is missing.
+		if (!is_dir(JPATH_ADMINISTRATOR . '/components/com_convertforms')) {
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_MISSING', 'Convert Forms'), 'notice');
+		}
+
 		$app->enqueueMessage(
-			'MCP add-on for Convert Forms Free installed and active. 30 new tools are exposed to your '
-			. 'connected MCP clients: forms, form fields, submissions, Tasks (email notifications '
-			. 'and app integrations) and reporting. Writes go through Convert Forms\' own model and '
-			. 'table classes so its validation and encoding rules apply. There is no separate admin '
-			. 'UI for this plugin by design — the tools appear in your MCP client automatically.',
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
 			'message'
 		);
-
-		// Convert Forms is not a hard dependency at install time — someone may
-		// install the add-on first — but silently doing nothing afterwards is a
-		// confusing outcome, so say plainly what is missing.
-		if (!is_dir(JPATH_ADMINISTRATOR . '/components/com_convertforms')) {
-			$app->enqueueMessage(
-				'Convert Forms (com_convertforms) is not installed on this site yet, so these tools '
-				. 'will report "not installed" until it is. Install Convert Forms — the free edition '
-				. 'is enough — and the tools start working with no further configuration.',
-				'notice'
-			);
-		}
 
 		// A newly installed add-on's classes are invisible to a cached
 		// autoloader and a warm opcache. See clearCaches().
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjconvertformsfree.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjconvertformsfree.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/**

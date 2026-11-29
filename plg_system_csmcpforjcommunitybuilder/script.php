@@ -12,10 +12,16 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjcommunitybuilderInstallerScript implements InstallerScriptInterface
 {
+	private const LABEL = 'MCP for Community Builder';
+
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJCOMMUNITYBUILDER_POSTINSTALL_';
+
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
 	public function uninstall(InstallerAdapter $adapter): bool { return true; }
@@ -27,72 +33,73 @@ class PlgSystemCsmcpforjcommunitybuilderInstallerScript implements InstallerScri
 			return true;
 		}
 
-		// MCP for Joomla is what gives this add-on somewhere to register its
-		// tools. Without it there is nothing to add on TO, so do not switch the
-		// plugin on — Joomla installs plugins disabled, and we simply leave it
-		// that way and explain. See coreInstalled().
+		$app = Factory::getApplication();
+		$this->loadLanguage();
+
+		// Without MCP for Joomla there is nothing to add tools TO, so leave the
+		// plugin disabled (Joomla installs plugins disabled) and explain.
 		if (!$this->coreInstalled()) {
-			Factory::getApplication()->enqueueMessage(
-				'MCP add-on for Community Builder was installed but has been left DISABLED, because the CS MCP '
-				. 'for J extension is not on this site. This add-on only adds tools to MCP for J - '
-				. 'on its own it does nothing. Install CS MCP for J first, then enable this plugin in System '
-				. '-> Plugins. Nothing is broken and the site is unaffected.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
 			return true;
 		}
 
-		$app = Factory::getApplication();
-
 		try {
-			$db    = Factory::getContainer()->get(DatabaseInterface::class);
-			$query = $db->getQuery(true)
-				->update($db->quoteName('#__extensions'))
-				->set($db->quoteName('enabled') . ' = 1')
-				->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
-				->where($db->quoteName('folder') . ' = ' . $db->quote('system'))
-				->where($db->quoteName('element') . ' = ' . $db->quote('csmcpforjcommunitybuilder'));
-			$db->setQuery($query)->execute();
+			$db = Factory::getContainer()->get(DatabaseInterface::class);
+			$db->setQuery(
+				$db->getQuery(true)
+					->update($db->quoteName('#__extensions'))
+					->set($db->quoteName('enabled') . ' = 1')
+					->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
+					->where($db->quoteName('folder') . ' = ' . $db->quote('system'))
+					->where($db->quoteName('element') . ' = ' . $db->quote('csmcpforjcommunitybuilder'))
+			)->execute();
 		} catch (\Throwable $e) {
-			$app->enqueueMessage('csmcpforjcommunitybuilder auto-enable failed: ' . $e->getMessage(), 'warning');
+			$app->enqueueMessage(
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
+				'warning'
+			);
+		}
+
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
+
+		if (!is_dir(JPATH_ADMINISTRATOR . '/components/com_comprofiler')) {
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'VENDOR_MISSING', 'Community Builder'), 'notice');
+		} else {
+			$app->enqueueMessage(
+				Text::sprintf(
+					self::MSG . 'VENDOR_FOUND',
+					trim('Community Builder ' . ($this->detectVersion() ?? '')),
+					'check_cb_health'
+				),
+				'notice'
+			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'REGISTRATION_AUDIT', 'get_cb_registration_config'), 'notice');
 		}
 
 		$app->enqueueMessage(
-			'MCP add-on for Community Builder installed and active. New tools are exposed to your connected '
-			. 'MCP clients: members and their CB profile fields, registration moderation, custom fields and '
-			. 'tabs, connections, reports, lists, plugins, configuration and diagnostics. There is no separate '
-			. 'admin UI for this plugin by design - the tools appear in your MCP client automatically.',
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
 			'message'
 		);
 
-		if (!is_dir(JPATH_ADMINISTRATOR . '/components/com_comprofiler')) {
-			$app->enqueueMessage(
-				'Community Builder (com_comprofiler) is not installed on this site yet, so these tools will '
-				. 'report "not installed" until it is. Community Builder is free from joomlapolis.com.',
-				'notice'
-			);
-
-			$this->clearCaches();
-
-			return true;
-		}
-
-		$app->enqueueMessage(
-			'Community Builder ' . ($this->detectVersion() ?? '(version undetermined)') . ' detected. '
-			. 'FIRST THINGS TO RUN: get_cb_component_info, then check_cb_health and '
-			. 'get_cb_registration_config. The registration audit matters most: it catches the configurations '
-			. 'in which Community Builder sends sign-up emails with an empty confirmation link, or none at all.',
-			'notice'
-		);
-
-		// A newly installed add-on's classes are invisible to a cached
-		// autoloader and a warm opcache. See clearCaches().
+		// A newly installed add-on's classes are invisible to a cached autoloader and a warm opcache.
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjcommunitybuilder.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjcommunitybuilder.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/**

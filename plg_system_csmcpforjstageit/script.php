@@ -12,10 +12,16 @@ declare(strict_types=1);
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
 use Joomla\CMS\Installer\InstallerScriptInterface;
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjstageitInstallerScript implements InstallerScriptInterface
 {
+	private const LABEL = 'MCP for StageIt';
+
+	/** Install messages live in the .sys.ini under this prefix. */
+	private const MSG = 'PLG_SYSTEM_CSMCPFORJSTAGEIT_POSTINSTALL_';
+
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
 	public function uninstall(InstallerAdapter $adapter): bool { return true; }
@@ -27,19 +33,13 @@ class PlgSystemCsmcpforjstageitInstallerScript implements InstallerScriptInterfa
 			return true;
 		}
 
-		// MCP for Joomla is what gives this add-on somewhere to register its
-		// tools. Without it there is nothing to add on TO, so do not switch the
-		// plugin on — Joomla installs plugins disabled, and we simply leave it
-		// that way and explain. See coreInstalled().
+		$app = Factory::getApplication();
+		$this->loadLanguage();
+
+		// Without MCP for J there is nothing to add tools TO. Joomla installs
+		// plugins disabled; leave it that way and explain.
 		if (!$this->coreInstalled()) {
-			Factory::getApplication()->enqueueMessage(
-				'MCP add-on for StageIt was installed but has been left DISABLED, because '
-				. 'the CS MCP for J extension is not on this site. This add-on only adds tools '
-				. 'to MCP for J - on its own it does nothing. Install CS MCP for J first, '
-				. 'then enable this plugin in System -> Plugins. Nothing is broken and the site is '
-				. 'unaffected.',
-				'warning'
-			);
+			$app->enqueueMessage(Text::sprintf(self::MSG . 'NO_CORE', self::LABEL), 'warning');
 
 			$this->clearCaches();
 
@@ -47,7 +47,7 @@ class PlgSystemCsmcpforjstageitInstallerScript implements InstallerScriptInterfa
 		}
 
 		try {
-			$db = Factory::getContainer()->get(DatabaseInterface::class);
+			$db    = Factory::getContainer()->get(DatabaseInterface::class);
 			$query = $db->getQuery(true)
 				->update($db->quoteName('#__extensions'))
 				->set($db->quoteName('enabled') . ' = 1')
@@ -56,27 +56,35 @@ class PlgSystemCsmcpforjstageitInstallerScript implements InstallerScriptInterfa
 				->where($db->quoteName('element') . ' = ' . $db->quote('csmcpforjstageit'));
 			$db->setQuery($query)->execute();
 		} catch (\Throwable $e) {
-			Factory::getApplication()->enqueueMessage(
-				'csmcpforjstageit auto-enable failed: ' . $e->getMessage(),
+			$app->enqueueMessage(
+				Text::sprintf(self::MSG . 'AUTOENABLE_FAILED', self::LABEL, htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')),
 				'warning'
 			);
 		}
 
-		Factory::getApplication()->enqueueMessage(
-			'MCP add-on for StageIt installed and active. 11 new tools exposed to your connected MCP '
-			. 'clients: 3 status/inspection (status, prechecks, list backups) + 8 orchestration tools '
-			. 'covering the 4 long-running StageIt operations (deploy / sync / remove / restore-backup) '
-			. 'with a start / continue chunking pattern so each operation runs safely within your PHP '
-			. 'timeout budget. There is no separate admin UI for this plugin by design — tools appear '
-			. 'in your MCP client automatically.',
+		$app->enqueueMessage(Text::sprintf(self::MSG . 'OK', self::LABEL), 'message');
+
+		$app->enqueueMessage(
+			Text::sprintf(self::MSG . 'NEXT', 'index.php?option=com_csmcpforj', 'index.php?option=com_csmcpforj&amp;view=support'),
 			'message'
 		);
 
-		// A newly installed add-on's classes are invisible to a cached
-		// autoloader and a warm opcache. See clearCaches().
+		// A newly installed add-on's classes are invisible to a cached autoloader and a warm opcache.
 		$this->clearCaches();
 
 		return true;
+	}
+
+	/**
+	 * This add-on's .sys.ini, where the install messages are. On a first install
+	 * the plugin is not enabled yet, so Joomla has not loaded it: read it from the
+	 * install source, or from administrator/language on discover_install.
+	 */
+	private function loadLanguage(): void
+	{
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('plg_system_csmcpforjstageit.sys', __DIR__)
+			|| $lang->load('plg_system_csmcpforjstageit.sys', JPATH_ADMINISTRATOR);
 	}
 
 	/**
