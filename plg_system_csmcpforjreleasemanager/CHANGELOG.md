@@ -1,5 +1,9 @@
 # MCP for Cybersalt Release Manager — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.
+
 ## 🚀 Version 1.14.0 (November 19, 2026)
 
 - ✨ **The version tools can read and set a version's security level.** `create_release_manager_package_version` and `update_release_manager_package_version` take `security`, with the same choices as Release Manager's "Security release" list: 0 for none, 1 Low, 2 Medium, 3 High or 4 Critical. Anything else is refused. Left out of an update, the stored level is kept, and 0 clears it. `get_release_manager_package_version` and `list_release_manager_package_versions` return it with its name. Release Manager sends the level in the update XML, so Joomla shows a security badge on its Update screen. Needs Release Manager 1.17.0 or later.

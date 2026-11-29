@@ -17,6 +17,7 @@
 	<scriptfile>script.php</scriptfile>
 
 	<files>
+		<filename>integrity.json</filename>
 		<filename>script.php</filename>
 		<filename>LICENSE.txt</filename>
 		<folder plugin="csmcpforjacymailingfree">services</folder>

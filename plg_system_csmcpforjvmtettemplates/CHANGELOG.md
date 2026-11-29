@@ -1,5 +1,9 @@
 # MCP for VMT + ET Templates — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.
+
 ## 🚀 Version 1.0.4 (November 27, 2026)
 
 - 🆓 **Free, and now says so everywhere.** This add-on is a free download for anyone running a VMT or ET template: buying the template is what pays for it. A note in the plugin's source still called it a paid add-on that needed a Cybersalt Pro membership. That note is corrected.

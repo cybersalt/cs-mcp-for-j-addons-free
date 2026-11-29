@@ -17,6 +17,7 @@
 	<scriptfile>script.php</scriptfile>
 
 	<files>
+		<filename>integrity.json</filename>
 		<filename>script.php</filename>
 		<folder plugin="csmcpforjpageprotector">services</folder>
 		<folder>src</folder>

@@ -17,6 +17,7 @@
 	<scriptfile>script.php</scriptfile>
 
 	<files>
+		<filename>integrity.json</filename>
 		<filename>LICENSE.txt</filename>
 		<filename>script.php</filename>
 		<folder plugin="csmcpforjcommunitybuilder">services</folder>

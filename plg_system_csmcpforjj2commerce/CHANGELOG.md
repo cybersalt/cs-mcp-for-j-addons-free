@@ -4,6 +4,7 @@
 
 - 🔧 **`query_j2commerce_table` now counts as a read.** It shows up, and works, when MCP for J is in read-only mode.
 - 🔧 **Runs on PHP 8.1 too.** It no longer needs PHP 8.2, so it works on every PHP version Joomla 5 supports.
+- 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.
 
 ## 🚀 Version 1.0.3 (November 12, 2026)
 

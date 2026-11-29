@@ -1,5 +1,9 @@
 # MCP for StageIt — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.
+
 ## 🚀 Version 1.1.2 (November 24, 2026)
 
 - 🔒 **Tidier error messages.** When a build, push, restore or remove stops with an error, the message no longer shows the server's folder path, and database error details are shown only to Super Users. StageIt's own log still has the full text.

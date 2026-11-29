@@ -1,5 +1,9 @@
 # MCP for DPCalendar — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.
+
 ## 🚀 Version 1.0.4 (November 20, 2026)
 
 - 📝 **Uses the core extension's current name.** The core installs as "CS MCP for J" (its Joomla Extensions Directory listing name) and shows as "MCP for J" in the Components menu; it was "MCP for Joomla". The install and update messages, and the plugin description where it names the core, now say so. No tool behaves differently.

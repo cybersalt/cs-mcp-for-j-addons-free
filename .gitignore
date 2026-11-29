@@ -1,6 +1,8 @@
 # Build output
 *.zip
 .build-staging/
+# Written by build.ps1 (Joomla-Brain New-IntegrityList.ps1) just before zipping
+integrity.json
 
 # Editor / OS
 .idea/

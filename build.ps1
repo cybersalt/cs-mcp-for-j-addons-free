@@ -37,6 +37,20 @@ if (-not (Test-Path $sevenZip)) {
 
 $timestamp = Get-Date -Format 'yyyyMMdd_HHmm'
 
+# Joomla-Brain's integrity list writer: every add-on ships an integrity.json
+# (size + SHA-256 of each file), which MCP for J's Dashboard checks, so an
+# update that leaves a tool file missing or at 0 bytes is reported instead of
+# silently costing the site that add-on's tools. Uses the submodule when
+# present, else the sibling checkout (the same lookup as core's build.ps1).
+$integrityTool = @(
+    (Join-Path $root '.joomla-brain\tools\integrity\New-IntegrityList.ps1'),
+    (Join-Path (Split-Path $root -Parent) 'Joomla-Brain\tools\integrity\New-IntegrityList.ps1')
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+
+if (-not $integrityTool) {
+    throw 'Joomla-Brain tools/integrity/New-IntegrityList.ps1 not found (.joomla-brain submodule or ..\Joomla-Brain). Run: git submodule update --init'
+}
+
 # Auto-discover every add-on subfolder. Convention: each is a Joomla system
 # plugin folder named `plg_system_csmcpforj<something>` with a manifest XML at
 # `<folder>/csmcpforj<something>.xml` (Joomla's per-plugin manifest pattern).
@@ -108,6 +122,11 @@ foreach ($folder in $addonFolders) {
     if (Test-Path $outZip) { Remove-Item $outZip -Force }
 
     Write-Host "  building $folderName v$version" -ForegroundColor Cyan
+
+    # Written after the source-unchanged check, so it never makes an
+    # unchanged add-on look changed. Stops the build if the manifest doesn't
+    # list <filename>integrity.json</filename>.
+    & $integrityTool -ExtensionDir $srcPath
 
     Push-Location $srcPath
     try {
