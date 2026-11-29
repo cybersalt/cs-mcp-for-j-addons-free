@@ -123,6 +123,7 @@ final class UpdatePostTool extends AbstractTool
 	}
 
 	public function getRequiredPermission(): string { return 'write'; }
+	public function getMcpAnnotations(): array { return ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]; }
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{

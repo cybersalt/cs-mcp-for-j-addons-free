@@ -50,6 +50,7 @@ final class GetFormSubmissionsSummaryTool extends AbstractTool
 	}
 
 	public function getRequiredPermission(): string { return 'use'; }
+	public function getMcpAnnotations(): array { return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]; }
 
 	/**
 	 * Cap on rows pulled into PHP for the per-field analysis. The answers live in

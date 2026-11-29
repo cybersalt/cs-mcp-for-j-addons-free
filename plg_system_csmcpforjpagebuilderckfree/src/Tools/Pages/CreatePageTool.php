@@ -113,6 +113,7 @@ final class CreatePageTool extends AbstractTool
 	}
 
 	public function getRequiredPermission(): string { return 'write'; }
+	public function getMcpAnnotations(): array { return ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false]; }
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{

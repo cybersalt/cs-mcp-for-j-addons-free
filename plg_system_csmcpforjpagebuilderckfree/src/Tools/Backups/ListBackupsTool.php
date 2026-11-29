@@ -132,6 +132,7 @@ final class ListBackupsTool extends AbstractTool
 	}
 
 	public function getRequiredPermission(): string { return 'read'; }
+	public function getMcpAnnotations(): array { return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]; }
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{

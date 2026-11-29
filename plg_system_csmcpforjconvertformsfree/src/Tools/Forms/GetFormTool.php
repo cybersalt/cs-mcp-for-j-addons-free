@@ -52,6 +52,7 @@ final class GetFormTool extends AbstractTool
 	}
 
 	public function getRequiredPermission(): string { return 'use'; }
+	public function getMcpAnnotations(): array { return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]; }
 
 	/**
 	 * Params keys that belong to the Design tab. Everything not in here and not
