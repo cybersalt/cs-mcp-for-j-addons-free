@@ -74,7 +74,7 @@ use Joomla\Registry\Registry;
 trait JcommentsBootTrait
 {
 	/** Short names after `#__jcomments`. */
-	private const JC_TABLES = [
+	private static $JC_TABLES = [
 		'comments'       => '',
 		'objects'        => '_objects',
 		'subscriptions'  => '_subscriptions',
@@ -95,7 +95,7 @@ trait JcommentsBootTrait
 	 *                       hashes that publish/delete/ban a comment by URL
 	 *   mailq.session_id    a live Joomla session id while a send is in progress
 	 */
-	private const JC_REDACTED = [
+	private static $JC_REDACTED = [
 		'_subscriptions' => ['hash'],
 		'_mailq'         => ['body', 'session_id'],
 	];
@@ -658,7 +658,7 @@ trait JcommentsBootTrait
 	/** Mask a value that must not be shown. */
 	protected function jcRedact(string $suffix, array $row): array
 	{
-		foreach (self::JC_REDACTED[$suffix] ?? [] as $col) {
+		foreach (self::$JC_REDACTED[$suffix] ?? [] as $col) {
 			if (\array_key_exists($col, $row) && $row[$col] !== null && $row[$col] !== '') {
 				$row[$col] = '[redacted]';
 			}

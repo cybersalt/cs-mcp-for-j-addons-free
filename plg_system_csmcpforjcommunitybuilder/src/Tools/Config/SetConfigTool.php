@@ -87,7 +87,7 @@ final class SetConfigTool extends AbstractTool
 		foreach ($values as $key => $value) {
 			$key = (string) $key;
 
-			if (\in_array($key, self::CB_SECRET_CONFIG_KEYS, true)) {
+			if (\in_array($key, self::$cbSecretConfigKeys, true)) {
 				$errors[] = ['key' => $key, 'error' => 'This is a Joomlapolis membership credential for Install from web. It is never written through MCP.'];
 				continue;
 			}
@@ -179,7 +179,7 @@ final class SetConfigTool extends AbstractTool
 			if (\in_array($key, $changeKeys, true)) {
 				$verified[$key] = $a === $changes[$key]['after'];
 			} elseif ($b !== $a) {
-				$unexpected[$key] = \in_array($key, self::CB_SECRET_CONFIG_KEYS, true)
+				$unexpected[$key] = \in_array($key, self::$cbSecretConfigKeys, true)
 					? ['before' => '[redacted]', 'after' => '[redacted]']
 					: ['before' => $b, 'after' => $a];
 			}

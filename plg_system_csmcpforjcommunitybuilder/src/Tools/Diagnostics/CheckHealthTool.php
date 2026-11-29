@@ -182,7 +182,7 @@ final class CheckHealthTool extends AbstractTool
 			$vals = $db->setQuery('SELECT ' . $colQ . ' AS v, COUNT(*) AS n FROM ' . $c . ' WHERE ' . $colQ . ' IS NOT NULL AND ' . $colQ . ' <> \'\' GROUP BY ' . $colQ, 0, 500)->loadAssocList() ?: [];
 
 			foreach ($vals as $v) {
-				foreach (explode(self::CB_MULTI_SEPARATOR, (string) $v['v']) as $part) {
+				foreach (explode(self::$cbMultiSeparator, (string) $v['v']) as $part) {
 					if ($part !== '' && !\in_array($part, $options, true)) {
 						$staleValues[] = $f['name'] . ' = "' . mb_substr($part, 0, 60) . '" (' . (int) $v['n'] . ' member(s))';
 					}

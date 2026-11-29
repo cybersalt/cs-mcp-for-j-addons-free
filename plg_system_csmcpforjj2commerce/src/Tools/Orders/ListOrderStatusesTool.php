@@ -98,7 +98,7 @@ final class ListOrderStatusesTool extends AbstractTool
 				'enabled'        => $s['enabled'],
 				'orders'         => $counts[$id] ?? 0,
 				'holds_stock'    => $holds,
-				'counts_as_paid' => \in_array((string) $type, self::J2_FINALIZED_TYPES, true),
+				'counts_as_paid' => \in_array((string) $type, self::$J2_FINALIZED_TYPES, true),
 			];
 
 			if ($type === null) {

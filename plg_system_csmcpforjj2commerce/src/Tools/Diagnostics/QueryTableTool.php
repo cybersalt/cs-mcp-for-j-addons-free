@@ -119,6 +119,12 @@ final class QueryTableTool extends AbstractTool
 
 	public function getRequiredPermission(): string { return 'use'; }
 
+	/** A read: without this the verb isn't recognised and the tool would be hidden in read-only mode. */
+	public function getMcpAnnotations(): array
+	{
+		return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false];
+	}
+
 	protected function run(array $arguments, User $actor): ToolResult
 	{
 		if (!$this->j2Installed()) {
@@ -137,7 +143,7 @@ final class QueryTableTool extends AbstractTool
 			$short = 'j2commerce_' . $short;
 		}
 
-		if (\in_array($short, self::J2_READ_DENYLIST, true)) {
+		if (\in_array($short, self::$J2_READ_DENYLIST, true)) {
 			return ToolResult::json([
 				'ok'    => false,
 				'error' => '#__' . $short . ' is not readable through this tool. Carts hold live session-bound '
@@ -164,7 +170,7 @@ final class QueryTableTool extends AbstractTool
 			throw new \RuntimeException('Could not read the column list for ' . $table . '.');
 		}
 
-		$redacted = array_values(array_intersect(self::J2_REDACTED_COLUMNS, $columns));
+		$redacted = array_values(array_intersect(self::$J2_REDACTED_COLUMNS, $columns));
 		$wanted   = array_values(array_filter(array_map('strval', (array) ($arguments['columns'] ?? []))));
 
 		if ($wanted !== [] && ($unknown = array_values(array_diff($wanted, $columns))) !== []) {
@@ -198,7 +204,7 @@ final class QueryTableTool extends AbstractTool
 				], true);
 			}
 
-			if (\in_array($column, self::J2_REDACTED_COLUMNS, true) || ($short === 'j2commerce_orderdiscounts' && $column === 'discount_code')) {
+			if (\in_array($column, self::$J2_REDACTED_COLUMNS, true) || ($short === 'j2commerce_orderdiscounts' && $column === 'discount_code')) {
 				return ToolResult::json([
 					'ok'    => false,
 					'error' => 'Refusing to filter on "' . $column . '": it is redacted, and filtering on it would '
@@ -260,7 +266,7 @@ final class QueryTableTool extends AbstractTool
 				], true);
 			}
 
-			if (\in_array($orderBy, self::J2_REDACTED_COLUMNS, true) || ($short === 'j2commerce_orderdiscounts' && $orderBy === 'discount_code')) {
+			if (\in_array($orderBy, self::$J2_REDACTED_COLUMNS, true) || ($short === 'j2commerce_orderdiscounts' && $orderBy === 'discount_code')) {
 				return ToolResult::json([
 					'ok'    => false,
 					'error' => 'Refusing to sort on "' . $orderBy . '": sorting on a redacted column leaks its ordering.',

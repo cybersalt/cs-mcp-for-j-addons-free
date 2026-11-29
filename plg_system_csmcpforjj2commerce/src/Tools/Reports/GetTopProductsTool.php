@@ -69,7 +69,7 @@ final class GetTopProductsTool extends AbstractTool
 			}
 		}
 
-		$types = (string) ($arguments['scope'] ?? 'paid') === 'placed' ? [...self::J2_FINALIZED_TYPES, 'open'] : self::J2_FINALIZED_TYPES;
+		$types = (string) ($arguments['scope'] ?? 'paid') === 'placed' ? [...self::$J2_FINALIZED_TYPES, 'open'] : self::$J2_FINALIZED_TYPES;
 		$ids   = array_keys(array_filter($this->j2StatusMap(), static fn (array $s): bool => \in_array((string) $s['type'], $types, true)));
 
 		if ($ids === []) {

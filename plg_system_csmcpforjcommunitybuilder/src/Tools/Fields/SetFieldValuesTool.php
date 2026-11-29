@@ -79,8 +79,8 @@ final class SetFieldValuesTool extends AbstractTool
 			throw new \InvalidArgumentException('Give field_id or name of an existing CB field.');
 		}
 
-		if (!\in_array((string) $field['type'], self::CB_OPTION_TYPES, true)) {
-			throw new \InvalidArgumentException($field['name'] . ' is a "' . $field['type'] . '" field; options exist only on ' . implode(', ', self::CB_OPTION_TYPES) . '.');
+		if (!\in_array((string) $field['type'], self::$cbOptionTypes, true)) {
+			throw new \InvalidArgumentException($field['name'] . ' is a "' . $field['type'] . '" field; options exist only on ' . implode(', ', self::$cbOptionTypes) . '.');
 		}
 
 		$options = $arguments['options'] ?? null;

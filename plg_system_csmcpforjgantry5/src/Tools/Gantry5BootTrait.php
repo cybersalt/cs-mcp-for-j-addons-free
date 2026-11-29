@@ -82,14 +82,14 @@ trait Gantry5BootTrait
 	use Gantry5LayoutTrait;
 
 	/** The four outlines Gantry adds to every theme (OutlineCollection::addDefaults()). */
-	private const G5_SYSTEM_OUTLINES = [
+	private static $G5_SYSTEM_OUTLINES = [
 		'default'    => 'Base Outline',
 		'_body_only' => 'Body Only',
 		'_error'     => 'Error',
 		'_offline'   => 'Offline',
 	];
 
-	private const G5_EXTENSIONS = [
+	private static $G5_EXTENSIONS = [
 		'package'   => ['type' => 'package', 'element' => 'pkg_gantry5', 'folder' => ''],
 		'library'   => ['type' => 'library', 'element' => 'gantry5', 'folder' => ''],
 		'component' => ['type' => 'component', 'element' => 'com_gantry5', 'folder' => ''],
@@ -142,7 +142,7 @@ trait Gantry5BootTrait
 	{
 		$out = [];
 
-		foreach (self::G5_EXTENSIONS as $label => $ext) {
+		foreach (self::$G5_EXTENSIONS as $label => $ext) {
 			$query = $this->db->getQuery(true)
 				->select(['extension_id', 'enabled', 'manifest_cache'])
 				->from($this->db->quoteName('#__extensions'))
@@ -491,7 +491,7 @@ trait Gantry5BootTrait
 	{
 		$out = [];
 
-		foreach (self::G5_SYSTEM_OUTLINES as $id => $title) {
+		foreach (self::$G5_SYSTEM_OUTLINES as $id => $title) {
 			$out[$id] = ['id' => $id, 'title' => $title, 'kind' => $id === 'default' ? 'base' : 'system', 'style' => null];
 		}
 

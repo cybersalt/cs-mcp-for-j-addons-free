@@ -48,7 +48,7 @@ final class ListTablesTool extends AbstractTool
 		$this->cbRequireAccess($actor, 'core.manage', 'com_comprofiler.tools');
 
 		$prefix  = $this->db->getPrefix();
-		$known   = array_merge(self::CB_CORE_TABLES, self::CB_CORE_PLUGIN_TABLES);
+		$known   = array_merge(self::$cbCoreTables, self::$cbCorePluginTables);
 		$tables  = [];
 		$addons  = [];
 		$present = [];
@@ -76,16 +76,16 @@ final class ListTablesTool extends AbstractTool
 			$entry = [
 				'table'    => '#__' . $short,
 				'rows'     => $rows,
-				'origin'   => \in_array($short, self::CB_CORE_TABLES, true) ? 'cb_core' : 'cb_core_plugin',
-				'readable' => !isset(self::CB_READ_DENYLIST[$short]),
+				'origin'   => \in_array($short, self::$cbCoreTables, true) ? 'cb_core' : 'cb_core_plugin',
+				'readable' => !isset(self::$cbReadDenylist[$short]),
 			];
 
-			if (isset(self::CB_READ_DENYLIST[$short])) {
-				$entry['why_not'] = self::CB_READ_DENYLIST[$short];
+			if (isset(self::$cbReadDenylist[$short])) {
+				$entry['why_not'] = self::$cbReadDenylist[$short];
 			}
 
-			if (isset(self::CB_REDACTED_COLUMNS[$short])) {
-				$entry['redacted_columns'] = self::CB_REDACTED_COLUMNS[$short];
+			if (isset(self::$cbRedactedColumns[$short])) {
+				$entry['redacted_columns'] = self::$cbRedactedColumns[$short];
 			}
 
 			$tables[]  = $entry;
@@ -98,7 +98,7 @@ final class ListTablesTool extends AbstractTool
 			'tables' => $tables,
 		];
 
-		$missing = array_values(array_diff(self::CB_CORE_TABLES, $present));
+		$missing = array_values(array_diff(self::$cbCoreTables, $present));
 
 		if ($missing !== []) {
 			$response['missing_core_tables'] = array_map(static fn (string $t): string => '#__' . $t, $missing);

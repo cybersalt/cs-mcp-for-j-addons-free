@@ -117,7 +117,7 @@ trait J2commerceBootTrait
 	 * holds the code spends the balance (`src/Model/VoucherModel.php:909-936`); the
 	 * voucher tools mask it and reveal it only on an explicit request.
 	 */
-	private const J2_REDACTED_COLUMNS = [
+	private static $J2_REDACTED_COLUMNS = [
 		'voucher_code',
 		'token',
 		'transaction_details',
@@ -140,7 +140,7 @@ trait J2commerceBootTrait
 	 * hash; `uploads` maps customer files to orders. None has a use over MCP that
 	 * the purpose-built tools do not cover better.
 	 */
-	private const J2_READ_DENYLIST = [
+	private static $J2_READ_DENYLIST = [
 		'j2commerce_carts',
 		'j2commerce_cartitems',
 		'j2commerce_paymentprofiles',
@@ -161,13 +161,13 @@ trait J2commerceBootTrait
 	 * in cleartext (`api/.../Controller/ConfigController.php:32-48` strips only
 	 * `id`). We do not.
 	 */
-	private const J2_SECRET_CONFIG_KEYS = [
+	private static $J2_SECRET_CONFIG_KEYS = [
 		'queue_key',
 		'downloadid',
 	];
 
 	/** The names these permissions have in J2Commerce -> Options -> Permissions. */
-	private const J2_ACTION_LABELS = [
+	private static $J2_ACTION_LABELS = [
 		'core.manage'            => 'Access Administration Interface',
 		'core.create'            => 'Create',
 		'core.edit'              => 'Edit',
@@ -183,7 +183,7 @@ trait J2commerceBootTrait
 	];
 
 	/** Seeded order statuses (`sql/install.mysql.utf8.sql:923-931`). */
-	private const J2_CORE_STATUSES = [
+	private static $J2_CORE_STATUSES = [
 		1 => 'Confirmed',
 		2 => 'Processed',
 		3 => 'Failed',
@@ -199,13 +199,13 @@ trait J2commerceBootTrait
 	 * (`InventoryHelper::NON_HOLDING_STATUSES`). Only a fallback: j2StatusHoldsStock()
 	 * asks J2Commerce, which decides by lifecycle type from 6.6.6.
 	 */
-	private const J2_STOCK_RELEASING_STATUSES = [3, 5, 6];
+	private static $J2_STOCK_RELEASING_STATUSES = [3, 5, 6];
 
 	/** `orderstatus_type` values that count as paid (`src/Helper/OrderStatusHelper.php:69-74`). */
-	private const J2_FINALIZED_TYPES = ['complete', 'approved', 'shipped', 'delivered'];
+	private static $J2_FINALIZED_TYPES = ['complete', 'approved', 'shipped', 'delivered'];
 
 	/** The only coupon value types the discount maths recognises (`forms/coupon.xml:33-43`). */
-	private const J2_COUPON_VALUE_TYPES = ['fixed_cart', 'fixed_product', 'percentage_cart', 'percentage_product'];
+	private static $J2_COUPON_VALUE_TYPES = ['fixed_cart', 'fixed_product', 'percentage_cart', 'percentage_product'];
 
 	private static ?bool $j2InstalledCache = null;
 
@@ -319,7 +319,7 @@ trait J2commerceBootTrait
 			return (bool) $helper::statusHoldsStock($statusId);
 		}
 
-		return !\in_array($statusId, self::J2_STOCK_RELEASING_STATUSES, true);
+		return !\in_array($statusId, self::$J2_STOCK_RELEASING_STATUSES, true);
 	}
 
 	/** One line on which statuses release stock, worded for the installed version. */
@@ -460,7 +460,7 @@ trait J2commerceBootTrait
 	protected function j2Refuse(string $action): never
 	{
 		throw new \RuntimeException(
-			'Refused: the Joomla account this AI app acts for does not have J2Commerce\'s "' . (self::J2_ACTION_LABELS[$action] ?? $action)
+			'Refused: the Joomla account this AI app acts for does not have J2Commerce\'s "' . (self::$J2_ACTION_LABELS[$action] ?? $action)
 			. '" permission (' . $action . '). MCP for J never lets the AI do more than that account could do in J2Commerce itself. '
 			. 'A Super User can grant it in J2Commerce\'s Options, on the Permissions tab.'
 		);
@@ -583,7 +583,7 @@ trait J2commerceBootTrait
 	/** Redact secret columns in one row. */
 	protected function j2Redact(array $row): array
 	{
-		foreach (self::J2_REDACTED_COLUMNS as $column) {
+		foreach (self::$J2_REDACTED_COLUMNS as $column) {
 			if (\array_key_exists($column, $row) && $row[$column] !== null && $row[$column] !== '') {
 				$row[$column] = '[redacted]';
 			}

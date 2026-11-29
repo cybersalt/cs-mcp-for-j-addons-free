@@ -35,7 +35,7 @@ trait CouponWriteTrait
 			'name'              => ['type' => 'string', 'description' => 'Internal name.'],
 			'code'              => ['type' => 'string', 'description' => 'What shoppers type. Stored uppercased, unique.'],
 			'value'             => ['type' => 'number', 'description' => 'Amount, or percentage for the percentage types.'],
-			'value_type'        => ['type' => 'string', 'enum' => self::J2_COUPON_VALUE_TYPES, 'description' => 'fixed_cart: amount off the cart. fixed_product: amount off each qualifying item. percentage_cart / percentage_product: percent off.'],
+			'value_type'        => ['type' => 'string', 'enum' => self::$J2_COUPON_VALUE_TYPES, 'description' => 'fixed_cart: amount off the cart. fixed_product: amount off each qualifying item. percentage_cart / percentage_product: percent off.'],
 			'max_value'         => ['type' => 'number', 'description' => 'Cap on the discount a percentage coupon can give. 0 = no cap.'],
 			'free_shipping'     => ['type' => 'boolean'],
 			'enabled'           => ['type' => 'boolean'],
@@ -94,8 +94,8 @@ trait CouponWriteTrait
 
 		$type = \array_key_exists('value_type', $a) ? (string) $a['value_type'] : ($existing['value_type'] ?? null);
 
-		if (\array_key_exists('value_type', $a) && !\in_array($type, self::J2_COUPON_VALUE_TYPES, true)) {
-			throw new \InvalidArgumentException('value_type must be one of ' . implode(', ', self::J2_COUPON_VALUE_TYPES) . '.');
+		if (\array_key_exists('value_type', $a) && !\in_array($type, self::$J2_COUPON_VALUE_TYPES, true)) {
+			throw new \InvalidArgumentException('value_type must be one of ' . implode(', ', self::$J2_COUPON_VALUE_TYPES) . '.');
 		}
 
 		if (\array_key_exists('value_type', $a)) {

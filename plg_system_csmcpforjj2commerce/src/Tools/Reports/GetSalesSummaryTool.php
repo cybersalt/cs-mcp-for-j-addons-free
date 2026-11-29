@@ -66,9 +66,9 @@ final class GetSalesSummaryTool extends AbstractTool
 		$scope    = (string) ($arguments['scope'] ?? 'paid');
 		$statuses = $this->j2StatusMap();
 		$types    = match ($scope) {
-			'placed' => [...self::J2_FINALIZED_TYPES, 'open'],
+			'placed' => [...self::$J2_FINALIZED_TYPES, 'open'],
 			'all'    => null,
-			default  => self::J2_FINALIZED_TYPES,
+			default  => self::$J2_FINALIZED_TYPES,
 		};
 
 		if ($types === null) {

@@ -77,7 +77,7 @@ final class ListCustomersTool extends AbstractTool
 		$orders = $db->quoteName($this->j2Table('orders'));
 		$addr   = $db->quoteName($this->j2Table('addresses'));
 
-		$paidIds = array_keys(array_filter($this->j2StatusMap(), static fn (array $s): bool => \in_array((string) $s['type'], self::J2_FINALIZED_TYPES, true)));
+		$paidIds = array_keys(array_filter($this->j2StatusMap(), static fn (array $s): bool => \in_array((string) $s['type'], self::$J2_FINALIZED_TYPES, true)));
 		$paidIn  = $paidIds === [] ? '0' : implode(',', $paidIds);
 
 		$emails = 'SELECT LOWER(TRIM(email)) AS em FROM ' . $addr . ' WHERE email <> ' . $db->quote('')
@@ -195,7 +195,7 @@ final class ListCustomersTool extends AbstractTool
 			'showing'   => \count($out),
 			'customers' => $out,
 			'note'      => 'Emails are compared case-insensitively. lifetime_value sums PAID orders only (status types '
-				. implode(', ', self::J2_FINALIZED_TYPES) . '). saved_address false means the customer has no saved '
+				. implode(', ', self::$J2_FINALIZED_TYPES) . '). saved_address false means the customer has no saved '
 				. 'address row — normal for guest checkout, which saves none — and J2Commerce\'s own Customers screen, '
 				. 'which starts from saved addresses, does not list them.',
 		]);

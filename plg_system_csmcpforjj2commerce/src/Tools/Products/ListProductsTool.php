@@ -172,7 +172,7 @@ final class ListProductsTool extends AbstractTool
 				'modified_on'     => (string) $r['modified_on'],
 			];
 
-			if (\in_array($type, self::VARIANT_TYPES, true)) {
+			if (\in_array($type, self::$VARIANT_TYPES, true)) {
 				$entry['variant_count'] = $counts[$id] ?? 0;
 				$entry['price_range']   = $ranges[$id] ?? null;
 				$entry['price_note']    = 'Variable-type product: shoppers buy a child variant. The master '

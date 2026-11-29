@@ -29,13 +29,13 @@ namespace Cybersalt\Plugin\System\Csmcpforjj2commerce\Tools\Products;
 trait ProductSupportTrait
 {
 	/** Product types the core registers a behaviour for (`src/Service/ProductService.php:91-98`). */
-	private const CORE_PRODUCT_TYPES = ['simple', 'configurable', 'downloadable', 'variable', 'flexivariable'];
+	private static $CORE_PRODUCT_TYPES = ['simple', 'configurable', 'downloadable', 'variable', 'flexivariable'];
 
 	/** Types whose price and stock live on CHILD variants (`src/Helper/ProductTypeHelper.php:51-60`). */
-	private const VARIANT_TYPES = ['variable', 'flexivariable'];
+	private static $VARIANT_TYPES = ['variable', 'flexivariable'];
 
 	/** `allow_backorder`: 0 no, 1 yes, 2 yes and tell the shopper. */
-	private const BACKORDER_LABELS = [0 => 'no', 1 => 'allow', 2 => 'allow_and_notify'];
+	private static $BACKORDER_LABELS = [0 => 'no', 1 => 'allow', 2 => 'allow_and_notify'];
 
 	protected function productRow(int $productId): ?array
 	{
@@ -119,7 +119,7 @@ trait ProductSupportTrait
 				'on_hold'           => $r['on_hold'] !== null ? (int) $r['on_hold'] : null,
 				'sold'              => round((float) $r['sold'], 4),
 				'availability'      => (int) $r['availability'] === 1 ? 'in_stock' : 'out_of_stock',
-				'allow_backorder'   => self::BACKORDER_LABELS[(int) $r['allow_backorder']] ?? (string) $r['allow_backorder'],
+				'allow_backorder'   => self::$BACKORDER_LABELS[(int) $r['allow_backorder']] ?? (string) $r['allow_backorder'],
 				'has_stock_row'     => $r['j2commerce_productquantity_id'] !== null,
 			],
 			'sale_limits'       => [
@@ -176,7 +176,7 @@ trait ProductSupportTrait
 	 */
 	protected function rebuildPriceIndex(int $productId, string $productType): ?array
 	{
-		if (!\in_array($productType, self::VARIANT_TYPES, true) || !$this->j2TableExists('productprice_index')) {
+		if (!\in_array($productType, self::$VARIANT_TYPES, true) || !$this->j2TableExists('productprice_index')) {
 			return null;
 		}
 

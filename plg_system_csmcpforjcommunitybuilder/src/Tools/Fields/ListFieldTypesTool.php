@@ -54,8 +54,8 @@ final class ListFieldTypesTool extends AbstractTool
 				'type'          => $type,
 				'label'         => $info['label'],
 				'creatable'     => !$info['unique'],
-				'value_writable_by_update_cb_user_fields' => isset(self::CB_WRITABLE_TYPES[$type]) && $type !== 'predefined',
-				'has_options'   => \in_array($type, self::CB_OPTION_TYPES, true),
+				'value_writable_by_update_cb_user_fields' => isset(self::$cbWritableTypes[$type]) && $type !== 'predefined',
+				'has_options'   => \in_array($type, self::$cbOptionTypes, true),
 				'plugin_id'     => $info['plugin_id'],
 			];
 		}

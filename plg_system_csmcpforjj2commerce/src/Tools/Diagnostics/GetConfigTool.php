@@ -119,14 +119,14 @@ final class GetConfigTool extends AbstractTool
 				continue;
 			}
 
-			if (\in_array($def['type'], self::NON_SETTING_TYPES, true)) {
+			if (\in_array($def['type'], self::$NON_SETTING_TYPES, true)) {
 				continue;
 			}
 
 			$stored = \array_key_exists($name, $params);
 			$value  = $stored ? $params[$name] : null;
 
-			if (\in_array($name, self::J2_SECRET_CONFIG_KEYS, true)) {
+			if (\in_array($name, self::$J2_SECRET_CONFIG_KEYS, true)) {
 				$groups[$def['fieldset']][$name] = [
 					'value'  => '[withheld]',
 					'is_set' => $stored && (string) (\is_scalar($value) ? $value : json_encode($value)) !== '',
@@ -142,11 +142,11 @@ final class GetConfigTool extends AbstractTool
 				'type'       => $def['type'],
 			];
 
-			if ($def['options'] !== [] && \in_array($def['type'], self::STATIC_OPTION_TYPES, true)) {
+			if ($def['options'] !== [] && \in_array($def['type'], self::$STATIC_OPTION_TYPES, true)) {
 				$entry['options'] = $def['options'];
 			}
 
-			if (\in_array($def['type'], self::BOOKKEEPING_TYPES, true)) {
+			if (\in_array($def['type'], self::$BOOKKEEPING_TYPES, true)) {
 				$bookkeeping[$name] = $value;
 				continue;
 			}
@@ -159,7 +159,7 @@ final class GetConfigTool extends AbstractTool
 		if ($wantKeys === [] && $wantSet === '') {
 			foreach ($params as $key => $value) {
 				if (!isset($schema[$key])) {
-					$unknownStored[$key] = \in_array($key, self::J2_SECRET_CONFIG_KEYS, true) ? '[withheld]' : $value;
+					$unknownStored[$key] = \in_array($key, self::$J2_SECRET_CONFIG_KEYS, true) ? '[withheld]' : $value;
 				}
 			}
 		} else {

@@ -41,7 +41,7 @@ trait SpamSupportTrait
 	 * a site's own vocabulary belongs in JComments' censor list ("badwords"),
 	 * which the badwords rule reads too.
 	 */
-	private const JC_SPAM_PATTERNS = [
+	private static $JC_SPAM_PATTERNS = [
 		'pharma'   => '/\b(viagra|cialis|levitra|tramadol|xanax|valium|phentermine|kamagra|pharmacy online|online pharmacy|no prescription)\b/iu',
 		'gambling' => '/\b(online casino|casino bonus|free spins|sports? betting|betting tips|slot machines?|poker online|bitcoin casino)\b/iu',
 		'finance'  => '/\b(payday loans?|cash advance|bad credit loans?|forex signals|binary options|crypto (?:investment|signals)|double your bitcoin)\b/iu',
@@ -51,13 +51,13 @@ trait SpamSupportTrait
 	];
 
 	/** Disposable-address domains. A signal, not proof: real people use them too. */
-	private const JC_DISPOSABLE_DOMAINS = [
+	private static $JC_DISPOSABLE_DOMAINS = [
 		'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', '10minutemail.com', 'temp-mail.org',
 		'yopmail.com', 'trashmail.com', 'sharklasers.com', 'getnada.com', 'dispostable.com', 'maildrop.cc',
 	];
 
 	/** URL-ish things in stored JComments text: bare links, www., [url] BBCode, and HTML anchors that slipped in. */
-	private const JC_LINK_REGEX = '~(?:https?://|ftp://|\bwww\.)[^\s<>"\'\[\]]+|\[url(?:=[^\]]*)?\]|<a\s[^>]*href~iu';
+	private static $JC_LINK_REGEX = '~(?:https?://|ftp://|\bwww\.)[^\s<>"\'\[\]]+|\[url(?:=[^\]]*)?\]|<a\s[^>]*href~iu';
 
 	/**
 	 * Rules that need only the comment's own fields.
@@ -74,7 +74,7 @@ trait SpamSupportTrait
 		$guest = (int) ($row['userid'] ?? 0) === 0;
 
 		// Links.
-		$links = preg_match_all(self::JC_LINK_REGEX, $raw, $m) ?: 0;
+		$links = preg_match_all(self::$JC_LINK_REGEX, $raw, $m) ?: 0;
 
 		if ($links > 0) {
 			$domains = [];
@@ -93,7 +93,7 @@ trait SpamSupportTrait
 					. ($domains !== [] ? ' (' . implode(', ', array_keys($domains)) . ')' : ''),
 			];
 
-			$withoutLinks = trim(preg_replace(self::JC_LINK_REGEX, '', $text) ?? '');
+			$withoutLinks = trim(preg_replace(self::$JC_LINK_REGEX, '', $text) ?? '');
 			$withoutLinks = trim(preg_replace('~\[/?url[^\]]*\]~iu', '', $withoutLinks) ?? '');
 
 			if (mb_strlen($withoutLinks) < 20) {
@@ -102,7 +102,7 @@ trait SpamSupportTrait
 		}
 
 		// Known spam phrases.
-		foreach (self::JC_SPAM_PATTERNS as $family => $regex) {
+		foreach (self::$JC_SPAM_PATTERNS as $family => $regex) {
 			if (preg_match($regex, $text, $pm)) {
 				$flags[] = ['rule' => 'known_pattern', 'weight' => 3, 'why' => $family . ' phrase "' . $pm[0] . '"'];
 			}
@@ -140,7 +140,7 @@ trait SpamSupportTrait
 		$email  = strtolower(trim((string) ($row['email'] ?? '')));
 		$domain = str_contains($email, '@') ? substr($email, strrpos($email, '@') + 1) : '';
 
-		if ($domain !== '' && \in_array($domain, self::JC_DISPOSABLE_DOMAINS, true)) {
+		if ($domain !== '' && \in_array($domain, self::$JC_DISPOSABLE_DOMAINS, true)) {
 			$flags[] = ['rule' => 'disposable_email', 'weight' => 1, 'why' => 'email is at the disposable-address domain ' . $domain];
 		}
 

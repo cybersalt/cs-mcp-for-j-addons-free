@@ -126,13 +126,13 @@ final class GetProductTool extends AbstractTool
 			'variants'        => $variants,
 		];
 
-		if (!\in_array($type, self::CORE_PRODUCT_TYPES, true)) {
+		if (!\in_array($type, self::$CORE_PRODUCT_TYPES, true)) {
 			$response['type_note'] = 'product_type "' . $type . '" is not a core J2Commerce type. An app supplies '
 				. 'its behaviour through onJ2CommerceGetProductBehavior; with that app missing J2Commerce falls '
 				. 'back to treating it as simple (src/Service/ProductService.php:320-332).';
 		}
 
-		if (\in_array($type, self::VARIANT_TYPES, true)) {
+		if (\in_array($type, self::$VARIANT_TYPES, true)) {
 			$response['variant_note'] = 'Shoppers buy a child variant. Edit price, SKU and stock on the child '
 				. 'variants, not the master.';
 		}
@@ -201,7 +201,7 @@ final class GetProductTool extends AbstractTool
 			$response['filters'] = $filters;
 		}
 
-		if (\in_array($type, self::VARIANT_TYPES, true) && $this->j2TableExists('productprice_index')) {
+		if (\in_array($type, self::$VARIANT_TYPES, true) && $this->j2TableExists('productprice_index')) {
 			$index = $db->setQuery(
 				'SELECT min_price, max_price FROM ' . $db->quoteName($this->j2Table('productprice_index')) . ' WHERE product_id = ' . $productId
 			)->loadAssoc();

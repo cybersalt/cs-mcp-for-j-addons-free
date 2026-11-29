@@ -152,7 +152,7 @@ final class ListUsersTool extends AbstractTool
 
 		$total = (int) $db->setQuery('SELECT COUNT(*)' . $from . $wSql)->loadResult();
 
-		$cols = array_map(static fn (string $c): string => 'u.' . $c, self::CB_USERS_COLUMNS);
+		$cols = array_map(static fn (string $c): string => 'u.' . $c, self::$cbUsersColumns);
 
 		$rows = $db->setQuery(
 			// c.* first so the #__users columns (u.id included) win on name clashes.

@@ -111,7 +111,7 @@ final class ListTablesTool extends AbstractTool
 			$entry = [
 				'table'    => '#__' . $short,
 				'rows'     => $rows,
-				'readable' => !\in_array($short, self::J2_READ_DENYLIST, true),
+				'readable' => !\in_array($short, self::$J2_READ_DENYLIST, true),
 			];
 
 			if (!\in_array($bare, self::INSTALL_TABLES, true) && !isset(self::ADDED_TABLES[$bare])) {

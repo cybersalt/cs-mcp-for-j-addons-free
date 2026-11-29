@@ -99,7 +99,7 @@ final class ListFieldsTool extends AbstractTool
 			$tabTitle            = isset($tabs[(int) $f['tabid']]) ? (string) $tabs[(int) $f['tabid']]['title'] : null;
 			$summary['tab']      = $tabTitle === null ? '(missing tab)' : ($translate ? $this->cbText($tabTitle) : $tabTitle);
 
-			if (\in_array((string) $f['type'], self::CB_OPTION_TYPES, true)) {
+			if (\in_array((string) $f['type'], self::$cbOptionTypes, true)) {
 				$summary['option_count'] = (int) ($counts[$f['fieldid']]['n'] ?? 0);
 			}
 

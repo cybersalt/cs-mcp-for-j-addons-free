@@ -21,20 +21,20 @@ namespace Cybersalt\Plugin\System\Csmcpforjj2commerce\Tools\Diagnostics;
 trait ConfigSchemaTrait
 {
 	/** Field types that carry no setting. */
-	private const NON_SETTING_TYPES = ['spacer', 'note', 'rules', 'subform'];
+	private static $NON_SETTING_TYPES = ['spacer', 'note', 'rules', 'subform'];
 
 	/**
 	 * Fields that are bookkeeping rather than settings: hidden markers the
 	 * vendor declares only so a com_config save does not wipe them
 	 * (`config.xml:646-660`), plus the vendor's own runtime timestamps.
 	 */
-	private const BOOKKEEPING_TYPES = ['hidden', 'cronlasthit'];
+	private static $BOOKKEEPING_TYPES = ['hidden', 'cronlasthit'];
 
 	/** Field types whose <option> children are the complete set of legal values. */
-	private const STATIC_OPTION_TYPES = ['list', 'radio'];
+	private static $STATIC_OPTION_TYPES = ['list', 'radio'];
 
 	/** Keys no tool here will write. Secrets, and timestamps owned by vendor code. */
-	private const WRITE_REFUSED_KEYS = [
+	private static $WRITE_REFUSED_KEYS = [
 		'queue_key'          => 'It is the cron endpoint secret AND the HMAC key for payment return hashes (src/Library/Plugins/Payment.php:204-218). Changing it invalidates every payment currently in flight. Regenerate it from the J2Commerce Options screen if it must change.',
 		'downloadid'         => 'It is the merchant\'s J2Commerce licence for paid-app updates. Enter it in J2Commerce -> Options -> Updates.',
 		'cron_last_trigger'  => 'It is a runtime timestamp written by J2Commerce\'s own cron handler.',
@@ -99,7 +99,7 @@ trait ConfigSchemaTrait
 
 	protected function isSettingField(array $def): bool
 	{
-		return !\in_array($def['type'], self::NON_SETTING_TYPES, true)
-			&& !\in_array($def['type'], self::BOOKKEEPING_TYPES, true);
+		return !\in_array($def['type'], self::$NON_SETTING_TYPES, true)
+			&& !\in_array($def['type'], self::$BOOKKEEPING_TYPES, true);
 	}
 }

@@ -66,7 +66,7 @@ trait OrderSupportTrait
 			'type'         => $status['type'] ?? null,
 			'exists'       => $status !== null,
 			'holds_stock'  => $this->j2StatusHoldsStock($statusId),
-			'counts_as_paid' => $status !== null && \in_array((string) $status['type'], self::J2_FINALIZED_TYPES, true),
+			'counts_as_paid' => $status !== null && \in_array((string) $status['type'], self::$J2_FINALIZED_TYPES, true),
 		];
 	}
 

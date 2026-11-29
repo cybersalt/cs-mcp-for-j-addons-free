@@ -38,7 +38,7 @@ trait CouponSupportTrait
 			return $states;
 		}
 
-		$placed = [...self::J2_FINALIZED_TYPES, 'open'];
+		$placed = [...self::$J2_FINALIZED_TYPES, 'open'];
 
 		return array_keys(array_filter($this->j2StatusMap(), static fn (array $s): bool => \in_array((string) $s['type'], $placed, true)));
 	}
@@ -84,7 +84,7 @@ trait CouponSupportTrait
 			$reasons[] = 'disabled';
 		}
 
-		if (!\in_array($type, self::J2_COUPON_VALUE_TYPES, true)) {
+		if (!\in_array($type, self::$J2_COUPON_VALUE_TYPES, true)) {
 			$reasons[] = 'value_type "' . $type . '" is not one J2Commerce applies, so it discounts nothing';
 		}
 

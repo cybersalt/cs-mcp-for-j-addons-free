@@ -1,5 +1,10 @@
 # MCP for JComments — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🔧 **Runs on PHP 8.1 too.** It no longer needs PHP 8.2, so it works on every PHP version Joomla 5 supports. No tool behaves differently.
+- 🔧 **`query_jcomments_table` now counts as a read.** It shows up, and works, when MCP for J is in read-only mode.
+
 ## 🚀 Version 1.0.2 (November 12, 2026)
 
 - 🔒 **Security hardening.** Blacklist reasons and notes written by `mark_jcomments_spam` follow the same

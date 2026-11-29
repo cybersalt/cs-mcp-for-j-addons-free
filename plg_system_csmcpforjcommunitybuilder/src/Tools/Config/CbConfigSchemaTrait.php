@@ -24,7 +24,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjcommunitybuilder\Tools\Config;
 trait CbConfigSchemaTrait
 {
 	/** Param types that hold no stored value, or are rendered/managed by CB itself. */
-	private const CB_UNWRITABLE_PARAM_TYPES = ['custom', 'group', 'icon', 'private', 'httprequest', 'hidden', 'spacer'];
+	private static array $cbUnwritableParamTypes = ['custom', 'group', 'icon', 'private', 'httprequest', 'hidden', 'spacer'];
 
 	private static ?array $cbConfigSchemaCache = null;
 
@@ -118,7 +118,7 @@ trait CbConfigSchemaTrait
 	/** True when a schema entry is something a caller may write. */
 	protected function cbConfigWritable(array $entry): bool
 	{
-		return !\in_array($entry['type'], self::CB_UNWRITABLE_PARAM_TYPES, true);
+		return !\in_array($entry['type'], self::$cbUnwritableParamTypes, true);
 	}
 
 	/**

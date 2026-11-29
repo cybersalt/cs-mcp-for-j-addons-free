@@ -47,7 +47,7 @@ final class QueryTableTool extends AbstractTool
 		return [
 			'type'       => 'object',
 			'properties' => [
-				'table'   => ['type' => 'string', 'enum' => array_keys(self::JC_TABLES)],
+				'table'   => ['type' => 'string', 'enum' => array_keys(self::$JC_TABLES)],
 				'columns' => ['type' => 'array', 'items' => ['type' => 'string']],
 				'filters' => [
 					'type'  => 'array',
@@ -73,6 +73,12 @@ final class QueryTableTool extends AbstractTool
 
 	public function getRequiredPermission(): string { return 'use'; }
 
+	/** A read: without this the verb isn't recognised and the tool would be hidden in read-only mode. */
+	public function getMcpAnnotations(): array
+	{
+		return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false];
+	}
+
 	protected function run(array $arguments, User $actor): ToolResult
 	{
 		if (!$this->jcInstalled()) {
@@ -83,11 +89,11 @@ final class QueryTableTool extends AbstractTool
 
 		$label = (string) ($arguments['table'] ?? '');
 
-		if (!\array_key_exists($label, self::JC_TABLES)) {
-			throw new \InvalidArgumentException('table must be one of: ' . implode(', ', array_keys(self::JC_TABLES)) . '.');
+		if (!\array_key_exists($label, self::$JC_TABLES)) {
+			throw new \InvalidArgumentException('table must be one of: ' . implode(', ', array_keys(self::$JC_TABLES)) . '.');
 		}
 
-		$suffix = self::JC_TABLES[$label];
+		$suffix = self::$JC_TABLES[$label];
 
 		if (!$this->jcTableExists($suffix)) {
 			return ToolResult::json(['ok' => false, 'error' => 'Table ' . $this->jcTable($suffix) . ' does not exist on this site.'], true);
@@ -96,7 +102,7 @@ final class QueryTableTool extends AbstractTool
 		$table   = $this->jcTable($suffix);
 		$db      = $this->db;
 		$columns = array_keys($db->getTableColumns($table) ?: []);
-		$secret  = self::JC_REDACTED[$suffix] ?? [];
+		$secret  = self::$JC_REDACTED[$suffix] ?? [];
 
 		$wanted = array_values(array_filter(array_map('strval', (array) ($arguments['columns'] ?? []))));
 

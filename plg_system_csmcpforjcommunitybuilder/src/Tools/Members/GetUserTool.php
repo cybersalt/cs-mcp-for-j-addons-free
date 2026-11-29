@@ -179,7 +179,7 @@ final class GetUserTool extends AbstractTool
 
 		$account = [];
 
-		foreach (self::CB_USERS_COLUMNS as $c) {
+		foreach (self::$cbUsersColumns as $c) {
 			$account[$c] = $row[$c] ?? null;
 		}
 

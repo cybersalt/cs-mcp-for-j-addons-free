@@ -21,10 +21,10 @@ namespace Cybersalt\Plugin\System\Csmcpforjcommunitybuilder\Tools\Fields;
 trait FieldSupportTrait
 {
 	/** `field_display` — used by profile, registration and edit. */
-	private const CB_DISPLAY_VALUES = [0, 1, 2, 3, 4];
+	private static array $cbDisplayValues = [0, 1, 2, 3, 4];
 
 	/** Writable field columns, with the type of value they take. */
-	private const CB_FIELD_PROPS = [
+	private static array $cbFieldProps = [
 		'title'        => 'string',
 		'description'  => 'string',
 		'tab_id'       => 'tab',
@@ -73,7 +73,7 @@ trait FieldSupportTrait
 	{
 		$out = [];
 
-		foreach (self::CB_FIELD_PROPS as $prop => $kind) {
+		foreach (self::$cbFieldProps as $prop => $kind) {
 			if (!\array_key_exists($prop, $arguments)) {
 				continue;
 			}
@@ -111,7 +111,7 @@ trait FieldSupportTrait
 						$v = $v ? 1 : 0;
 					}
 
-					if (!\in_array((int) $v, self::CB_DISPLAY_VALUES, true) || !is_numeric($v)) {
+					if (!\in_array((int) $v, self::$cbDisplayValues, true) || !is_numeric($v)) {
 						throw new \InvalidArgumentException($prop . ' takes 0 (not displayed), 1 (1 line with title), 2 (2 lines with title), 3 (1 line, empty title) or 4 (1 line without title).');
 					}
 
@@ -237,7 +237,7 @@ trait FieldSupportTrait
 				throw new \InvalidArgumentException('Option groups exist only on drop-down and tag fields.');
 			}
 
-			if (str_contains($value, self::CB_MULTI_SEPARATOR)) {
+			if (str_contains($value, self::$cbMultiSeparator)) {
 				throw new \InvalidArgumentException('Option "' . $value . '" contains CB\'s separator "|*|".');
 			}
 
@@ -274,7 +274,7 @@ trait FieldSupportTrait
 
 		$c   = $this->db->quoteName($cols[0]);
 		$q   = $this->db->quote($value);
-		$sep = self::CB_MULTI_SEPARATOR;
+		$sep = self::$cbMultiSeparator;
 
 		return (int) $this->db->setQuery(
 			'SELECT COUNT(*) FROM ' . $this->db->quoteName('#__comprofiler') . ' WHERE ' . $c . ' = ' . $q

@@ -81,6 +81,22 @@ final class QueryTableTool extends AbstractTool
 
 	public function getRequiredPermission(): string { return 'use'; }
 
+	/**
+	 * Read-only. Core classifies tools by verb, and this verb is not one it knows,
+	 * so without this the tool would count as a write and vanish in read-only mode.
+	 *
+	 * @return array<string, bool|string>
+	 */
+	public function getMcpAnnotations(): array
+	{
+		return [
+			'readOnlyHint'    => true,
+			'destructiveHint' => false,
+			'idempotentHint'  => true,
+			'openWorldHint'   => false,
+		];
+	}
+
 	protected function run(array $arguments, User $actor): ToolResult
 	{
 		if (!$this->cbInstalled()) {
@@ -101,14 +117,14 @@ final class QueryTableTool extends AbstractTool
 			$short = 'comprofiler_' . $short;
 		}
 
-		if (isset(self::CB_READ_DENYLIST[$short])) {
+		if (isset(self::$cbReadDenylist[$short])) {
 			return ToolResult::json([
 				'ok'    => false,
-				'error' => '#__' . $short . ' is not readable through this tool: it holds ' . self::CB_READ_DENYLIST[$short],
+				'error' => '#__' . $short . ' is not readable through this tool: it holds ' . self::$cbReadDenylist[$short],
 			], true);
 		}
 
-		if (!\in_array($short, array_merge(self::CB_CORE_TABLES, self::CB_CORE_PLUGIN_TABLES), true)) {
+		if (!\in_array($short, array_merge(self::$cbCoreTables, self::$cbCorePluginTables), true)) {
 			return ToolResult::json([
 				'ok'    => false,
 				'error' => '#__' . $short . ' is not a Community Builder core table. Tables created by CB add-ons are out of scope; list_cb_tables shows what is readable.',
@@ -121,7 +137,7 @@ final class QueryTableTool extends AbstractTool
 
 		$table   = '#__' . $short;
 		$columns = array_keys($this->db->getTableColumns($table) ?: []);
-		$secret  = self::CB_REDACTED_COLUMNS[$short] ?? [];
+		$secret  = self::$cbRedactedColumns[$short] ?? [];
 
 		if ($short === 'comprofiler') {
 			$secret = array_merge($secret, $this->cbSecretProfileColumns());

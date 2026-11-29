@@ -171,7 +171,7 @@ final class CreateProductTool extends AbstractTool
 
 		$hasQty      = \array_key_exists('quantity', $arguments);
 		$manageStock = \array_key_exists('manage_stock', $arguments) ? (bool) $arguments['manage_stock'] : $hasQty;
-		$backorder   = array_search((string) ($arguments['allow_backorder'] ?? 'no'), self::BACKORDER_LABELS, true);
+		$backorder   = array_search((string) ($arguments['allow_backorder'] ?? 'no'), self::$BACKORDER_LABELS, true);
 		$shipping    = \array_key_exists('shipping', $arguments) ? (bool) $arguments['shipping'] : $type !== 'downloadable';
 		$now         = $this->j2Now();
 		$uid         = (int) $actor->id;

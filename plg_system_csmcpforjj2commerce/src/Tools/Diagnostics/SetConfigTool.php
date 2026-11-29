@@ -107,8 +107,8 @@ final class SetConfigTool extends AbstractTool
 		foreach ($settings as $name => $value) {
 			$name = (string) $name;
 
-			if (isset(self::WRITE_REFUSED_KEYS[$name])) {
-				$errors[$name] = 'Refused. ' . self::WRITE_REFUSED_KEYS[$name];
+			if (isset(self::$WRITE_REFUSED_KEYS[$name])) {
+				$errors[$name] = 'Refused. ' . self::$WRITE_REFUSED_KEYS[$name];
 				continue;
 			}
 
@@ -127,7 +127,7 @@ final class SetConfigTool extends AbstractTool
 
 			if (!$this->isSettingField($def)) {
 				$errors[$name] = 'Refused. "' . $name . '" is a ' . $def['type'] . ' field — '
-					. (\in_array($def['type'], self::BOOKKEEPING_TYPES, true)
+					. (\in_array($def['type'], self::$BOOKKEEPING_TYPES, true)
 						? 'a marker J2Commerce maintains itself, not a setting.'
 						: 'it stores nothing.');
 				continue;
@@ -154,7 +154,7 @@ final class SetConfigTool extends AbstractTool
 			// Only list and radio fields have a closed option set. Custom types such
 			// as country, zone, currencies or Orderstatus declare a placeholder
 			// <option value=""> and fill the real choices at render time.
-			if (\in_array($def['type'], self::STATIC_OPTION_TYPES, true) && $def['options'] !== []
+			if (\in_array($def['type'], self::$STATIC_OPTION_TYPES, true) && $def['options'] !== []
 				&& !\is_array($value) && !\in_array($value, $def['options'], true)) {
 				$errors[$name] = 'Value "' . $value . '" is not one of this field\'s options: '
 					. implode(', ', array_map(static fn ($o) => '"' . $o . '"', $def['options'])) . '.';

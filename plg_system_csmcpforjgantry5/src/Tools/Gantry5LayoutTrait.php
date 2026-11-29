@@ -45,9 +45,9 @@ namespace Cybersalt\Plugin\System\Csmcpforjgantry5\Tools;
 trait Gantry5LayoutTrait
 {
 	/** Format2::$sections and $structures. */
-	private const G5_SECTION_TYPES = ['wrapper', 'container', 'section', 'grid', 'block', 'offcanvas'];
+	private static $G5_SECTION_TYPES = ['wrapper', 'container', 'section', 'grid', 'block', 'offcanvas'];
 
-	private const G5_STRUCTURE_TAGS = ['div', 'section', 'aside', 'nav', 'article', 'header', 'footer', 'main'];
+	private static $G5_STRUCTURE_TAGS = ['div', 'section', 'aside', 'nav', 'article', 'header', 'footer', 'main'];
 
 	private int $g5Seq = 0;
 
@@ -300,10 +300,10 @@ trait Gantry5LayoutTrait
 
 		$list    = explode('-', $sectionId, 2);
 		$section = (string) reset($list);
-		$type    = \in_array($section, self::G5_SECTION_TYPES, true) ? $section : 'section';
-		$subtype = ($type !== 'section' || \in_array($section, self::G5_STRUCTURE_TAGS, true)) ? $section : 'section';
+		$type    = \in_array($section, self::$G5_SECTION_TYPES, true) ? $section : 'section';
+		$subtype = ($type !== 'section' || \in_array($section, self::$G5_STRUCTURE_TAGS, true)) ? $section : 'section';
 
-		$id = ($type === 'section' && \in_array($section, self::G5_STRUCTURE_TAGS, true)) ? array_pop($list) : $sectionId;
+		$id = ($type === 'section' && \in_array($section, self::$G5_STRUCTURE_TAGS, true)) ? array_pop($list) : $sectionId;
 
 		return [$type, $subtype, (string) $id, $size, $sectionId, $boxed];
 	}
@@ -345,7 +345,7 @@ trait Gantry5LayoutTrait
 	/** Format2::getTitle(). */
 	protected function g5Title(string $type, string $subtype, ?string $id): ?string
 	{
-		if (\in_array($type, self::G5_SECTION_TYPES, true)) {
+		if (\in_array($type, self::$G5_SECTION_TYPES, true)) {
 			if ($type === 'offcanvas') {
 				return 'Offcanvas';
 			}
@@ -444,7 +444,7 @@ trait Gantry5LayoutTrait
 					$node['inherit_broken'] = ['outline' => $from, 'id' => $sourceId];
 
 					if (\in_array('attributes', $include, true)) {
-						$node['attributes'] = !\in_array($node['type'], self::G5_SECTION_TYPES, true) ? ['enabled' => 1] : [];
+						$node['attributes'] = !\in_array($node['type'], self::$G5_SECTION_TYPES, true) ? ['enabled' => 1] : [];
 					}
 				} else {
 					$node['inherited_from'] = ['outline' => $from, 'id' => $sourceId, 'include' => array_values($include)];
@@ -483,7 +483,7 @@ trait Gantry5LayoutTrait
 		foreach ($children as &$child) {
 			unset($child['inherit']);
 
-			if (!\in_array($child['type'], self::G5_SECTION_TYPES, true) && empty($child['layout'])) {
+			if (!\in_array($child['type'], self::$G5_SECTION_TYPES, true) && empty($child['layout'])) {
 				$sourceId = (string) $child['id'];
 				$newId    = array_search($sourceId, $map, true);
 
@@ -541,7 +541,7 @@ trait Gantry5LayoutTrait
 		$out = [];
 
 		foreach ($nodes as $node) {
-			$isLayout = !empty($node['layout']) || \in_array($node['type'], self::G5_SECTION_TYPES, true);
+			$isLayout = !empty($node['layout']) || \in_array($node['type'], self::$G5_SECTION_TYPES, true);
 
 			if (!$isLayout) {
 				$out[] = [

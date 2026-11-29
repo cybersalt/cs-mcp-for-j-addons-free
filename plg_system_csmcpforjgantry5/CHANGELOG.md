@@ -1,5 +1,9 @@
 # MCP for Gantry 5 — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🔧 **Runs on PHP 8.1 too.** It no longer needs PHP 8.2, so it works on every PHP version Joomla 5 supports. No tool behaves differently.
+
 ## 🚀 Version 1.0.1 (November 12, 2026)
 
 - 🔒 **Security hardening.** The Twig safeguard on `update_gantry5_particle_module` now takes the outline's

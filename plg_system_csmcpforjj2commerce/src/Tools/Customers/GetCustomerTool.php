@@ -131,7 +131,7 @@ final class GetCustomerTool extends AbstractTool
 		foreach ($orders as $o) {
 			$sid  = (int) $o['order_state_id'];
 			$type = $statuses[$sid]['type'] ?? null;
-			$paid = \in_array((string) $type, self::J2_FINALIZED_TYPES, true);
+			$paid = \in_array((string) $type, self::$J2_FINALIZED_TYPES, true);
 
 			if ($paid) {
 				$paidCount++;

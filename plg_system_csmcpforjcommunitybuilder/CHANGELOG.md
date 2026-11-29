@@ -3,6 +3,8 @@
 ## 📝 Unreleased (ships with this add-on's next release)
 
 - 🔧 **Joomla's Changelog button now works for this add-on.** On System → Manage → Extensions it shows this add-on's release notes.
+- 🐛 **Works on PHP 8.1.** The add-on no longer fails to load on PHP 8.1.
+- 🐛 **`query_cb_table` stays available in read-only mode.** It only reads, and is now marked that way.
 
 ## 🚀 Version 1.0.3 (November 5, 2026)
 

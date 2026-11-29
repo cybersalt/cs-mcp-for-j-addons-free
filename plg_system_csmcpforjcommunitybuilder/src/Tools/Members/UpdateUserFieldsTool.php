@@ -118,7 +118,7 @@ final class UpdateUserFieldsTool extends AbstractTool
 
 				$store[$col] = $v;
 
-				if (\in_array((string) $field['type'], self::CB_TEXT_TYPES, true)) {
+				if (\in_array((string) $field['type'], self::$cbTextTypes, true)) {
 					$textFields[$col] = ['name' => (string) $name, 'type' => (string) $field['type']];
 				}
 			}

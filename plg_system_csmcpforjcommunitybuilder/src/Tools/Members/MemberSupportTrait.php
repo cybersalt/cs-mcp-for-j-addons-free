@@ -62,9 +62,9 @@ trait MemberSupportTrait
 		$main = $values[$cols[0]] ?? null;
 		$out  = ['value' => \count($cols) === 1 ? $main : $values];
 
-		if (\in_array($type, self::CB_OPTION_TYPES, true) && $main !== null && $main !== '') {
+		if (\in_array($type, self::$cbOptionTypes, true) && $main !== null && $main !== '') {
 			$map   = $this->cbOptionMap((int) $field['fieldid']);
-			$parts = $type === 'select' || $type === 'radio' ? [(string) $main] : explode(self::CB_MULTI_SEPARATOR, (string) $main);
+			$parts = $type === 'select' || $type === 'radio' ? [(string) $main] : explode(self::$cbMultiSeparator, (string) $main);
 
 			$out['value']   = $type === 'select' || $type === 'radio' ? (string) $main : $parts;
 			$out['display'] = array_map(static fn (string $p): string => $map[$p] ?? $p, $parts);
@@ -101,11 +101,11 @@ trait MemberSupportTrait
 			throw new \InvalidArgumentException($name . ' is stored on ' . $field['table'] . ', not on #__comprofiler. Username, email, password and the Joomla name belong to the core Joomla user tools (update_user).');
 		}
 
-		if (!isset(self::CB_WRITABLE_TYPES[$type])) {
+		if (!isset(self::$cbWritableTypes[$type])) {
 			throw new \InvalidArgumentException($name . ' is a "' . $type . '" field. This tool writes plain value fields only; files, images, passwords, terms, ratings, points and computed fields are managed by CB itself.');
 		}
 
-		$isSystemName = \in_array($name, self::CB_WRITABLE_SYSTEM_FIELDS, true);
+		$isSystemName = \in_array($name, self::$cbWritableSystemFields, true);
 
 		if (((int) $field['sys'] === 1 || (int) $field['calculated'] === 1) && !$isSystemName) {
 			throw new \InvalidArgumentException($name . ' is a CB system or calculated field; CB computes it.');
@@ -120,7 +120,7 @@ trait MemberSupportTrait
 		}
 
 		$col  = $cols[0];
-		$kind = self::CB_WRITABLE_TYPES[$type];
+		$kind = self::$cbWritableTypes[$type];
 
 		if ($value === null) {
 			if (!\in_array($kind, ['string', 'email', 'option', 'options', 'tags'], true)) {
@@ -245,12 +245,12 @@ trait MemberSupportTrait
 				}
 
 				foreach ($list as $v) {
-					if (str_contains($v, self::CB_MULTI_SEPARATOR)) {
+					if (str_contains($v, self::$cbMultiSeparator)) {
 						throw new \InvalidArgumentException($name . ': values may not contain CB\'s separator "|*|".');
 					}
 				}
 
-				return [$col => implode(self::CB_MULTI_SEPARATOR, array_values(array_unique($list)))];
+				return [$col => implode(self::$cbMultiSeparator, array_values(array_unique($list)))];
 		}
 
 		throw new \InvalidArgumentException($name . ': unsupported field type ' . $type . '.');

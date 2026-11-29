@@ -145,8 +145,8 @@ final class CreateFieldTool extends AbstractTool
 				throw new \InvalidArgumentException('options must be an array.');
 			}
 
-			if (!\in_array($type, self::CB_OPTION_TYPES, true)) {
-				throw new \InvalidArgumentException('options apply only to ' . implode(', ', self::CB_OPTION_TYPES) . ' fields.');
+			if (!\in_array($type, self::$cbOptionTypes, true)) {
+				throw new \InvalidArgumentException('options apply only to ' . implode(', ', self::$cbOptionTypes) . ' fields.');
 			}
 
 			$data['_fieldvalues'] = $this->cbBuildOptionRows(['fieldid' => 0, 'type' => $type], $options);

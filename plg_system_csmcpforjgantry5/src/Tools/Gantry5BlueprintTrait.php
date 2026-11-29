@@ -32,13 +32,13 @@ namespace Cybersalt\Plugin\System\Csmcpforjgantry5\Tools;
 trait Gantry5BlueprintTrait
 {
 	/** Field types that store booleans as '1'/'0' (Gantry posts and saves them as strings). */
-	private const G5_BOOL_TYPES = ['input.checkbox', 'enable.enable', 'checkbox', 'input.toggle'];
+	private static $G5_BOOL_TYPES = ['input.checkbox', 'enable.enable', 'checkbox', 'input.toggle'];
 
 	/** Field types whose stored value must be one of the blueprint's options. */
-	private const G5_STRICT_OPTION_TYPES = ['select.select', 'input.radios'];
+	private static $G5_STRICT_OPTION_TYPES = ['select.select', 'input.radios'];
 
 	/** CSS Color Module 4 named colours, plus transparent. */
-	private const G5_CSS_COLOUR_NAMES = ['transparent', 'aliceblue', 'antiquewhite', 'aqua', 'aquamarine', 'azure', 'beige', 'bisque', 'black',
+	private static $G5_CSS_COLOUR_NAMES = ['transparent', 'aliceblue', 'antiquewhite', 'aqua', 'aquamarine', 'azure', 'beige', 'bisque', 'black',
 		'blanchedalmond', 'blue', 'blueviolet', 'brown', 'burlywood', 'cadetblue', 'chartreuse', 'chocolate', 'coral', 'cornflowerblue',
 		'cornsilk', 'crimson', 'cyan', 'darkblue', 'darkcyan', 'darkgoldenrod', 'darkgray', 'darkgreen', 'darkgrey', 'darkkhaki',
 		'darkmagenta', 'darkolivegreen', 'darkorange', 'darkorchid', 'darkred', 'darksalmon', 'darkseagreen', 'darkslateblue',
@@ -428,7 +428,7 @@ trait Gantry5BlueprintTrait
 			throw new \InvalidArgumentException($key . ' (' . $type . ') takes a single value, not an object or array.');
 		}
 
-		if (\in_array($type, self::G5_BOOL_TYPES, true)) {
+		if (\in_array($type, self::$G5_BOOL_TYPES, true)) {
 			$v = \is_string($value) ? strtolower(trim($value)) : $value;
 
 			if (\in_array($v, [true, 1, '1', 'true', 'yes', 'on'], true)) {
@@ -444,7 +444,7 @@ trait Gantry5BlueprintTrait
 
 		$string = \is_bool($value) ? ($value ? '1' : '0') : (string) $value;
 
-		if (\in_array($type, self::G5_STRICT_OPTION_TYPES, true) && \is_array($field['options']) && $field['options'] !== []) {
+		if (\in_array($type, self::$G5_STRICT_OPTION_TYPES, true) && \is_array($field['options']) && $field['options'] !== []) {
 			$allowed = array_map('strval', array_keys($field['options']));
 
 			if (!\in_array($string, $allowed, true)) {
@@ -506,7 +506,7 @@ trait Gantry5BlueprintTrait
 			return true;
 		}
 
-		return \in_array($v, self::G5_CSS_COLOUR_NAMES, true);
+		return \in_array($v, self::$G5_CSS_COLOUR_NAMES, true);
 	}
 
 	/** Keyvalue and collection item values: nested arrays of strings only. */

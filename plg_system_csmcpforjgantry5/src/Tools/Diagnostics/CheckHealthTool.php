@@ -86,7 +86,7 @@ final class CheckHealthTool extends AbstractTool
 
 		foreach (['library', 'plugin', 'nucleus'] as $part) {
 			if ($versions[$part]['extension_id'] === null) {
-				$add('error', 'missing_' . $part, 'The Gantry ' . $part . ' (' . self::G5_EXTENSIONS[$part]['element'] . ') is not registered in #__extensions; the package install is incomplete.');
+				$add('error', 'missing_' . $part, 'The Gantry ' . $part . ' (' . self::$G5_EXTENSIONS[$part]['element'] . ') is not registered in #__extensions; the package install is incomplete.');
 			}
 		}
 

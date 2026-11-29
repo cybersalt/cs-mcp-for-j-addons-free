@@ -97,19 +97,19 @@ use Joomla\CMS\User\User;
 trait CommunitybuilderBootTrait
 {
 	/** Tables `administrator/components/com_comprofiler/database/database.cbcore.xml` creates. */
-	private const CB_CORE_TABLES = [
+	private static array $cbCoreTables = [
 		'comprofiler', 'comprofiler_field_values', 'comprofiler_fields', 'comprofiler_lists',
 		'comprofiler_members', 'comprofiler_plugin', 'comprofiler_tabs', 'comprofiler_userreports',
 		'comprofiler_views', 'comprofiler_sessions', 'comprofiler_ratings',
 	];
 
 	/** Tables created by the core CB plugins shipped inside the CB package (CB Blogs, the PMS). */
-	private const CB_CORE_PLUGIN_TABLES = [
+	private static array $cbCorePluginTables = [
 		'comprofiler_plugin_blogs', 'comprofiler_plugin_messages', 'comprofiler_plugin_messages_read',
 	];
 
 	/** Tables the generic reader refuses outright, with the reason. */
-	private const CB_READ_DENYLIST = [
+	private static array $cbReadDenylist = [
 		'comprofiler_sessions'             => 'CB\'s own session store: session ids, serialized session data and IP addresses.',
 		'comprofiler_plugin_messages'      => 'private messages between members (the CB private message system).',
 		'comprofiler_plugin_messages_read' => 'read receipts for private messages between members.',
@@ -127,7 +127,7 @@ trait CommunitybuilderBootTrait
 	 * for row 1, the Joomlapolis install-from-web key); get_cb_config is the
 	 * place to read the core configuration, with the secrets masked.
 	 */
-	private const CB_REDACTED_COLUMNS = [
+	private static array $cbRedactedColumns = [
 		'comprofiler'        => ['cbactivation', 'registeripaddr'],
 		'comprofiler_plugin' => ['params'],
 		'comprofiler_views'  => ['lastip'],
@@ -135,10 +135,10 @@ trait CommunitybuilderBootTrait
 	];
 
 	/** CB configuration keys that are secrets: the Joomlapolis membership key and token for "Install from web". */
-	private const CB_SECRET_CONFIG_KEYS = ['installFromWebKey', 'installFromWebToken'];
+	private static array $cbSecretConfigKeys = ['installFromWebKey', 'installFromWebToken'];
 
 	/** `#__users` columns we return. Never password, otpKey, otep, activation. */
-	private const CB_USERS_COLUMNS = [
+	private static array $cbUsersColumns = [
 		'id', 'name', 'username', 'email', 'block', 'sendEmail', 'registerDate', 'lastvisitDate',
 		'lastResetTime', 'resetCount', 'requireReset',
 	];
@@ -150,7 +150,7 @@ trait CommunitybuilderBootTrait
 	 * userparams, delimiter, primaryemailaddress, joomla) either owns files, is
 	 * computed, or belongs to `#__users` and Joomla's own user tools.
 	 */
-	private const CB_WRITABLE_TYPES = [
+	private static array $cbWritableTypes = [
 		'text'          => 'string',
 		'textarea'      => 'string',
 		'editorta'      => 'string',
@@ -172,16 +172,16 @@ trait CommunitybuilderBootTrait
 	];
 
 	/** System `predefined` fields that live on `#__comprofiler` and are plain names. */
-	private const CB_WRITABLE_SYSTEM_FIELDS = ['firstname', 'middlename', 'lastname'];
+	private static array $cbWritableSystemFields = ['firstname', 'middlename', 'lastname'];
 
 	/** Field types that store option text from `#__comprofiler_field_values`. */
-	private const CB_OPTION_TYPES = ['select', 'radio', 'multiselect', 'multicheckbox', 'tag'];
+	private static array $cbOptionTypes = ['select', 'radio', 'multiselect', 'multicheckbox', 'tag'];
 
 	/** CB's multi-value separator. */
-	private const CB_MULTI_SEPARATOR = '|*|';
+	private static string $cbMultiSeparator = '|*|';
 
 	/** Field types that hold free text, which CB's save filters. */
-	private const CB_TEXT_TYPES = ['text', 'textarea', 'editorta', 'webaddress', 'color', 'predefined', 'tag'];
+	private static array $cbTextTypes = ['text', 'textarea', 'editorta', 'webaddress', 'color', 'predefined', 'tag'];
 
 	private static ?bool $cbInstalledCache = null;
 
@@ -606,7 +606,7 @@ trait CommunitybuilderBootTrait
 	/** Mask secret configuration keys in a config array. */
 	protected function cbMaskConfig(array $config): array
 	{
-		foreach (self::CB_SECRET_CONFIG_KEYS as $key) {
+		foreach (self::$cbSecretConfigKeys as $key) {
 			if (\array_key_exists($key, $config) && (string) $config[$key] !== '') {
 				$config[$key] = '[redacted]';
 			}
@@ -701,7 +701,7 @@ trait CommunitybuilderBootTrait
 	/** Redact one row of a CB table. $short like 'comprofiler'. */
 	protected function cbRedact(string $short, array $row): array
 	{
-		$redact = self::CB_REDACTED_COLUMNS[$short] ?? [];
+		$redact = self::$cbRedactedColumns[$short] ?? [];
 
 		if ($short === 'comprofiler') {
 			$redact = array_merge($redact, $this->cbSecretProfileColumns());
@@ -786,7 +786,7 @@ trait CommunitybuilderBootTrait
 	/** One member's joined row, raw. */
 	protected function cbUserRow(int $userId): ?array
 	{
-		$cols = array_map(fn (string $c): string => 'u.' . $this->db->quoteName($c), self::CB_USERS_COLUMNS);
+		$cols = array_map(fn (string $c): string => 'u.' . $this->db->quoteName($c), self::$cbUsersColumns);
 
 		$row = $this->db->setQuery(
 			'SELECT ' . implode(', ', $cols) . ', c.*, c.id AS cb_id'

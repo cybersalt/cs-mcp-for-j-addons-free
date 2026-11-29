@@ -100,7 +100,7 @@ final class UpdateVariantTool extends AbstractTool
 		} elseif (!empty($arguments['product_id'])) {
 			$product = $this->requireProduct((int) $arguments['product_id']);
 
-			if (\in_array((string) $product['product_type'], self::VARIANT_TYPES, true)) {
+			if (\in_array((string) $product['product_type'], self::$VARIANT_TYPES, true)) {
 				return ToolResult::json([
 					'ok'    => false,
 					'error' => 'Product ' . (int) $arguments['product_id'] . ' is ' . $product['product_type']
@@ -181,7 +181,7 @@ final class UpdateVariantTool extends AbstractTool
 		}
 
 		if (\array_key_exists('allow_backorder', $arguments)) {
-			$code = array_search((string) $arguments['allow_backorder'], self::BACKORDER_LABELS, true);
+			$code = array_search((string) $arguments['allow_backorder'], self::$BACKORDER_LABELS, true);
 
 			if ($code === false) {
 				throw new \InvalidArgumentException('allow_backorder must be no, allow or allow_and_notify.');

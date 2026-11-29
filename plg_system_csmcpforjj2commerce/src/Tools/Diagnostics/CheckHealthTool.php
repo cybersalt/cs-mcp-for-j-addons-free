@@ -260,7 +260,7 @@ final class CheckHealthTool extends AbstractTool
 
 		// 5. Coupons with a value_type the discount maths ignores.
 		if ($this->j2TableExists('coupons')) {
-			$valid = implode(',', array_map([$db, 'quote'], self::J2_COUPON_VALUE_TYPES));
+			$valid = implode(',', array_map([$db, 'quote'], self::$J2_COUPON_VALUE_TYPES));
 
 			$out[] = $this->sqlCheck(
 				'coupon_invalid_value_type',
@@ -269,7 +269,7 @@ final class CheckHealthTool extends AbstractTool
 				. ' WHERE value_type IS NULL OR value_type NOT IN (' . $valid . ')',
 				'CouponTable::check() defaults value_type to "percentage", which CouponModel::getDiscountAmount '
 				. 'does not recognise, so the coupon validates at checkout and discounts nothing. Fix with '
-				. 'update_j2commerce_coupon value_type (one of ' . implode(', ', self::J2_COUPON_VALUE_TYPES) . ').'
+				. 'update_j2commerce_coupon value_type (one of ' . implode(', ', self::$J2_COUPON_VALUE_TYPES) . ').'
 			);
 		}
 
