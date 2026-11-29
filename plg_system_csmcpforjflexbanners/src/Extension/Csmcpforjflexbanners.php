@@ -127,11 +127,6 @@ final class Csmcpforjflexbanners extends CMSPlugin implements SubscriberInterfac
 		$registry = $event->getRegistry();
 		$db       = $this->getDatabase();
 
-		// Some hosts run serialize_precision=17, which prints CTR floats with 17 digits.
-		if ((string) ini_get('serialize_precision') !== '-1') {
-			@ini_set('serialize_precision', '-1');
-		}
-
 		foreach (self::TOOLS as $toolClass) {
 			$registry->register(new $toolClass($db));
 		}

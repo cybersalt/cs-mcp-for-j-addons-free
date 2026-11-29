@@ -144,6 +144,13 @@ trait FlexbannersBootTrait
 
 	protected function fbInstalled(): bool
 	{
+		// Some hosts run serialize_precision=17, which prints CTR floats with 17
+		// digits. Every tool calls this first in run(), so it is set only when one
+		// of this add-on's tools runs, not in the listener (MCP for J 2.15.0).
+		if ((string) ini_get('serialize_precision') !== '-1') {
+			@ini_set('serialize_precision', '-1');
+		}
+
 		if (self::$fbInstalledCache !== null) {
 			return self::$fbInstalledCache;
 		}

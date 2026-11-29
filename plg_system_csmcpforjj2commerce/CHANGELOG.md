@@ -8,6 +8,7 @@
 - 📝 **Clearer install messages.** They can now be translated, no longer quote a tool count that goes out of date, and end with links to MCP for J and its Support screen.
 - 🌍 **Translations for 16 more languages:** Chinese (Simplified), Czech, Dutch, French, German, Greek, Italian, Japanese, Norwegian (Bokmål and Nynorsk), Polish, Portuguese (Brazil), Russian, Spanish, Swedish and Turkish.
 - 🔧 **Every tool now says whether it only reads, deletes or can be safely repeated,** instead of leaving AI apps and MCP for J to guess from its name. Read-only mode keeps the same tools as before.
+- 🔧 **Number formatting is set when a tool runs, not when the tools are listed.** Prices and weights still come back without long float tails (like 0.40000000000000002), and the add-on no longer changes that PHP setting for MCP for J's other tools on a request that never uses this add-on.
 
 ## 🚀 Version 1.0.3 (November 12, 2026)
 

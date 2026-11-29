@@ -179,16 +179,6 @@ final class Csmcpforjj2commerce extends CMSPlugin implements SubscriberInterface
 		$registry = $event->getRegistry();
 		$db       = $this->getDatabase();
 
-		/*
-		 * Money and weights. Some hosts set serialize_precision to 17, and then
-		 * json_encode(0.4) emits 0.40000000000000002220446… in every tool result.
-		 * -1 is PHP's own default (shortest round-trip representation). This event
-		 * fires only inside an MCP request, so nothing else on the site is affected.
-		 */
-		if ((string) ini_get('serialize_precision') !== '-1') {
-			@ini_set('serialize_precision', '-1');
-		}
-
 		foreach (self::TOOLS as $toolClass) {
 			$registry->register(new $toolClass($db));
 		}

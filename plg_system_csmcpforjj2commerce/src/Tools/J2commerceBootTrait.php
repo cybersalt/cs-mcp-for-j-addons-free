@@ -229,6 +229,18 @@ trait J2commerceBootTrait
 
 	protected function j2Installed(): bool
 	{
+		/*
+		 * Money and weights. Some hosts set serialize_precision to 17, and then
+		 * json_encode(0.4) emits 0.40000000000000002220446… in every tool result.
+		 * -1 is PHP's own default (shortest round-trip representation). Every
+		 * tool calls this first in run(), so it is set only when one of this
+		 * add-on's tools runs, not in the listener (MCP for J 2.15.0: the
+		 * listener only constructs tools).
+		 */
+		if ((string) ini_get('serialize_precision') !== '-1') {
+			@ini_set('serialize_precision', '-1');
+		}
+
 		if (self::$j2InstalledCache !== null) {
 			return self::$j2InstalledCache;
 		}
