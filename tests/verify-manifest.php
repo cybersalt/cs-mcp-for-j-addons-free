@@ -9,7 +9,9 @@
  * hand, so this checks them before a build:
  *
  *   1. The manifest is well-formed XML and is a system plugin.
- *   2. Every <filename>, <folder> and <scriptfile> it names exists.
+ *   2. Every <filename>, <folder> and <scriptfile> it names exists, except
+ *      integrity.json, which build.ps1 writes just before zipping. A manifest
+ *      that doesn't list integrity.json gets a warning.
  *   3. Every <language> file it names exists, and every .ini under language/
  *      is named (an unlisted translation never installs). Every .ini parses,
  *      and every translation has every en-GB key (Joomla shows the raw
@@ -84,7 +86,8 @@ foreach (['name', 'version', 'description', 'namespace'] as $tag) {
 }
 
 // ------------------------------------------------------ 2. files named exist
-$named = 0;
+$named           = 0;
+$integrityListed = false;
 
 if (!isset($xml->files)) {
     $failures[] = 'MISSING no <files> block';
@@ -93,6 +96,12 @@ if (!isset($xml->files)) {
 foreach (isset($xml->files) ? $xml->files->children() : [] as $node) {
     $path = trim((string) $node);
     $named++;
+
+    // integrity.json is written by build.ps1 just before zipping (git ignores it).
+    if ($node->getName() === 'filename' && $path === 'integrity.json') {
+        $integrityListed = true;
+        continue;
+    }
 
     if ($node->getName() === 'filename' && !is_file($root . '/' . $path)) {
         $failures[] = "MISSING <filename>{$path}</filename> is not on disk";
@@ -105,6 +114,11 @@ foreach (isset($xml->files) ? $xml->files->children() : [] as $node) {
     if (isset($node['plugin']) && (string) $node['plugin'] !== $element) {
         $failures[] = "ELEMENT plugin=\"{$node['plugin']}\" should be \"{$element}\"";
     }
+}
+
+// A warning, not a failure, until every add-on in both repos lists it.
+if (!$integrityListed) {
+    $warnings[] = 'INTEGRITY no <filename>integrity.json</filename> in <files>, so MCP for J cannot check this add-on\'s files after an update';
 }
 
 $script = trim((string) $xml->scriptfile);
