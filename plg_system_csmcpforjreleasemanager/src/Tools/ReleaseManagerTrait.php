@@ -780,4 +780,18 @@ trait ReleaseManagerTrait
 				->where($db->quoteName('id') . ' = ' . $versionId)
 		)->loadResult();
 	}
+
+	/**
+	 * This add-on's own tool areas: "releasemanager_" + the folder under Tools\
+	 * (installations, packages...). The activity-log tool sits directly in
+	 * Tools\, where MCP for J would use its class name as the category.
+	 */
+	public function getCategory(): string
+	{
+		if (str_ends_with(static::class, '\\Tools\\ListReleaseManagerActivityLogTool')) {
+			return 'releasemanager_activity_log';
+		}
+
+		return 'releasemanager_' . parent::getCategory();
+	}
 }

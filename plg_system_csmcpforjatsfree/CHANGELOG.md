@@ -5,6 +5,7 @@
 - 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.
 - 📝 **Clearer install messages.** They now show as text on a first install too (before, they could show as raw language keys), use the same wording as the other add-ons, and end with links to MCP for J and its Support screen.
 - 🔧 **Every tool now says whether it only reads, deletes or can be safely repeated,** instead of leaving AI apps and MCP for J to guess from its name. Read-only mode keeps the same tools as before.
+- 🔧 **This add-on's tool areas now start with `ats_`** (for example `ats_config`), so MCP for J's Tool access and `?categories=` no longer mix them up with other add-ons' areas of the same name. A Tool access rule or `?categories=` filter that used an old name needs the new one.
 
 ## 🚀 Version 1.0.3 (November 24, 2026)
 

@@ -1018,4 +1018,14 @@ trait ConvertFormsBootTrait
 	{
 		return max(0, (int) ($arguments['offset'] ?? 0));
 	}
+
+	/**
+	 * This add-on's own tool area: "convertforms_" + the folder under Tools\ (forms, submissions...).
+	 * MCP for J's Tool access matches categories by name across every add-on,
+	 * so a bare "reports" would also cover other add-ons' reports tools.
+	 */
+	public function getCategory(): string
+	{
+		return 'convertforms_' . parent::getCategory();
+	}
 }

@@ -596,4 +596,14 @@ trait DPCalendarBootTrait
 			default              => null,
 		};
 	}
+
+	/**
+	 * This add-on's own tool area: "dpcalendar_" + the folder under Tools\ (events, bookings...).
+	 * MCP for J's Tool access matches categories by name across every add-on,
+	 * so a bare "reports" would also cover other add-ons' reports tools.
+	 */
+	public function getCategory(): string
+	{
+		return 'dpcalendar_' . parent::getCategory();
+	}
 }

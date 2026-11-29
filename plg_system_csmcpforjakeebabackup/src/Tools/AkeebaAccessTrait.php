@@ -163,4 +163,14 @@ trait AkeebaAccessTrait
 
 		return \defined('JPATH_ROOT') ? str_replace(JPATH_ROOT, '[site root]', $e->getMessage()) : $e->getMessage();
 	}
+
+	/**
+	 * This add-on's own tool area: "akeebabackup_" + the folder under Tools\ (backups, profiles).
+	 * MCP for J's Tool access matches categories by name across every add-on,
+	 * so a bare "backups" would also cover other add-ons' backups tools.
+	 */
+	public function getCategory(): string
+	{
+		return 'akeebabackup_' . parent::getCategory();
+	}
 }

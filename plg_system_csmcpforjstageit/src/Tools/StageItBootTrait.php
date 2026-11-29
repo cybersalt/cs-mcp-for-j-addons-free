@@ -392,4 +392,14 @@ trait StageItBootTrait
 
 		return max(15, min($safeMax, 25));
 	}
+
+	/**
+	 * This add-on's own tool area: "stageit_" + the folder under Tools\ (operations, status).
+	 * MCP for J's Tool access matches categories by name across every add-on,
+	 * so a bare "status" would also cover other add-ons' status tools.
+	 */
+	public function getCategory(): string
+	{
+		return 'stageit_' . parent::getCategory();
+	}
 }

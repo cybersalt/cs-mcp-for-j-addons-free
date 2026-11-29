@@ -570,4 +570,14 @@ trait ATSBootTrait
 
 		return 'Site-defined status "' . $status . '".';
 	}
+
+	/**
+	 * This add-on's own tool area: "ats_" + the folder under Tools\ (tickets, posts, config...).
+	 * MCP for J's Tool access matches categories by name across every add-on,
+	 * so a bare "config" would also cover other add-ons' config tools.
+	 */
+	public function getCategory(): string
+	{
+		return 'ats_' . parent::getCategory();
+	}
 }
