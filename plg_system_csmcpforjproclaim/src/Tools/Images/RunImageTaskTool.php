@@ -1,0 +1,242 @@
+<?php
+/**
+ * @package     MCP for Proclaim
+ * @copyright   Copyright (C) 2026 Cybersalt Consulting Ltd.
+ * @license     GNU General Public License version 2 or later; see LICENSE.txt
+ */
+
+declare(strict_types=1);
+
+namespace Cybersalt\Plugin\System\Csmcpforjproclaim\Tools\Images;
+
+\defined('_JEXEC') or die;
+
+use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
+use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
+use Cybersalt\Plugin\System\Csmcpforjproclaim\Tools\Maintenance\MaintenanceSupport;
+use Cybersalt\Plugin\System\Csmcpforjproclaim\Tools\ProclaimBootTrait;
+use CWM\Component\Proclaim\Administrator\Helper\CwmImageCleanup;
+use CWM\Component\Proclaim\Administrator\Helper\CwmImageMigration;
+use Joomla\CMS\User\User;
+
+/**
+ * Admin Center → Images, the action buttons. One batch per call, the same
+ * batch the admin screen's JavaScript asks for, through the same helper:
+ *
+ *   migrate                  getMigrationBatchXHR + migrateRecordXHR
+ *   webp                     migrateToWebPXHR       regenerate_thumbs  regenerateThumbsXHR
+ *   recover                  recoverBareIdFoldersXHR relink            relinkBatchXHR
+ *   clear_unresolvable       clearUnresolvableXHR
+ *   delete_orphaned_folders  deleteOrphanedFoldersXHR (after a fresh findOrphanedFolders())
+ *   delete_legacy_folders    deleteLegacyFoldersXHR   (after a fresh getLegacyFolderReport())
+ */
+final class RunImageTaskTool extends AbstractTool
+{
+	use ProclaimBootTrait;
+	use MaintenanceSupport;
+
+	private const TASKS = ['migrate', 'webp', 'regenerate_thumbs', 'delete_orphaned_folders', 'recover', 'relink', 'clear_unresolvable', 'delete_legacy_folders'];
+	private const TYPES = ['studies', 'teachers', 'series'];
+
+	public function getName(): string { return 'run_proclaim_image_task'; }
+
+	public function getDescription(): string
+	{
+		return 'Run one of Proclaim\'s image tools (Administration → Images), one batch per call. Batched tasks (migrate, '
+			. 'webp, regenerate_thumbs, recover, relink) work on type studies, teachers or series and return remaining: call '
+			. 'again until it is 0 (regenerate_thumbs: pass the returned next_offset). delete_orphaned_folders and '
+			. 'delete_legacy_folders delete files, clear_unresolvable blanks the image field of records whose file is missing '
+			. '(logged to a CSV, see get_proclaim_image_status cleared_log); these three re-scan first and only act on what that '
+			. 'fresh scan finds (optionally narrowed by paths). Without confirm every task only previews; confirm: true runs it. '
+			. 'Check counts with get_proclaim_image_status. Super Users only.';
+	}
+
+	public function getInputSchema(): array
+	{
+		return [
+			'type'                 => 'object',
+			'properties'           => [
+				'task'    => ['type' => 'string', 'enum' => self::TASKS],
+				'type'    => ['type' => 'string', 'enum' => self::TYPES, 'description' => 'Batched tasks: which records. Required for them.'],
+				'limit'   => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'default' => 10, 'description' => 'Batched tasks: records per call (Proclaim uses 10).'],
+				'offset'  => ['type' => 'integer', 'minimum' => 0, 'default' => 0, 'description' => 'regenerate_thumbs: where to resume.'],
+				'size'    => ['type' => 'integer', 'minimum' => 0, 'maximum' => 2000, 'default' => 0, 'description' => 'regenerate_thumbs: thumbnail width override in px (0 = Proclaim\'s setting).'],
+				'paths'   => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'delete_* tasks: only these relative folder paths (as get_proclaim_image_status lists them). Default: everything the fresh scan finds.'],
+				'confirm' => $this->mtConfirmProperty('run the task'),
+			],
+			'required'             => ['task'],
+			'additionalProperties' => false,
+		];
+	}
+
+	public function getRequiredPermission(): string { return 'write'; }
+
+	public function getMcpAnnotations(): array
+	{
+		return ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => false, 'openWorldHint' => false];
+	}
+
+	protected function run(array $arguments, User $actor): ToolResult
+	{
+		if (!$this->pcInstalled()) {
+			return $this->pcNotInstalledError();
+		}
+
+		$this->refuseUnknownArguments($arguments);
+		// The image tools are CwmadminController tasks (global core.admin); several delete files.
+		$this->pcRequireSuperUser($actor, 'Proclaim\'s image tools');
+
+		$task = (string) ($arguments['task'] ?? '');
+
+		if (!\in_array($task, self::TASKS, true)) {
+			throw new \InvalidArgumentException('task must be one of ' . implode(', ', self::TASKS) . '.');
+		}
+
+		$batched = \in_array($task, ['migrate', 'webp', 'regenerate_thumbs', 'recover', 'relink'], true);
+		$type    = (string) ($arguments['type'] ?? '');
+		$limit   = max(1, min(50, (int) ($arguments['limit'] ?? 10)));
+
+		if ($batched && !\in_array($type, self::TYPES, true)) {
+			throw new \InvalidArgumentException($task . ' needs type: studies, teachers or series.');
+		}
+
+		$confirmed = $this->mtConfirmed($arguments);
+
+		$result = match ($task) {
+			'migrate'                 => $this->migrate($type, $limit, $confirmed),
+			'webp'                    => $confirmed ? CwmImageMigration::migrateToWebP($type, $limit) : ['would_convert' => CwmImageMigration::getWebPMigrationCounts()[$type] ?? 0],
+			'regenerate_thumbs'       => $confirmed
+				? CwmImageMigration::regenerateThumbnails($type, $limit, max(0, (int) ($arguments['offset'] ?? 0)), max(0, (int) ($arguments['size'] ?? 0)))
+				: ['would_regenerate' => CwmImageMigration::getThumbRegenerationCounts()[$type] ?? 0],
+			'recover'                 => $confirmed ? CwmImageMigration::recoverBareIdFolders($type, $limit) : ['would_recover' => CwmImageMigration::getRecoveryCounts()[$type] ?? 0],
+			'relink'                  => $confirmed ? CwmImageMigration::relinkBatch($type, $limit) : ['would_relink' => CwmImageMigration::getRelinkCounts()[$type] ?? 0],
+			'clear_unresolvable'      => $this->clearUnresolvable($confirmed),
+			'delete_orphaned_folders' => $this->deleteOrphans((array) ($arguments['paths'] ?? []), $confirmed),
+			'delete_legacy_folders'   => $this->deleteLegacy((array) ($arguments['paths'] ?? []), $confirmed),
+		};
+
+		if ($task === 'regenerate_thumbs' && $confirmed) {
+			$processed             = (int) ($result['processed'] ?? 0) + (int) ($result['errors'] ?? 0);
+			$result['next_offset'] = ((int) ($result['remaining'] ?? 0)) > 0 ? max(0, (int) ($arguments['offset'] ?? 0)) + $processed : null;
+		}
+
+		if (!$confirmed) {
+			$result = ['preview' => true] + $result + ['note' => 'Nothing was changed. Call again with confirm: true to run this batch.'];
+		} else {
+			$this->mtLog('image task ' . $task . ($type !== '' ? ' (' . $type . ')' : ''));
+		}
+
+		return ToolResult::json($this->mtRelativeAll(['task' => $task] + ($type !== '' ? ['type' => $type] : []) + $result));
+	}
+
+	/** getMigrationBatchXHR + one migrateRecordXHR per record (CwmImageMigration::migrateRecordById()). */
+	private function migrate(string $type, int $limit, bool $confirmed): array
+	{
+		$batch = CwmImageMigration::getBatch($type, $limit);
+		$items = [];
+
+		foreach ((array) $batch['records'] as $record) {
+			$record = (array) $record;
+			$items[] = ['id' => (int) ($record['id'] ?? 0), 'image' => (string) ($record['image_path'] ?? $record['original_path'] ?? '')];
+		}
+
+		if (!$confirmed) {
+			return ['would_migrate' => \count($items) + (int) $batch['remaining'], 'this_batch' => $items];
+		}
+
+		$done   = 0;
+		$failed = [];
+
+		foreach ($items as $item) {
+			$r = CwmImageMigration::migrateRecordById($type, $item['id']);
+
+			if (!empty($r['success'])) {
+				$done++;
+			} else {
+				$failed[] = ['id' => $item['id'], 'error' => (string) ($r['error'] ?? 'failed')];
+			}
+		}
+
+		return [
+			'migrated'  => $done,
+			'failed'    => $failed,
+			'remaining' => (int) (CwmImageMigration::getMigrationCounts()[$type] ?? 0),
+			'note'      => $failed !== [] ? 'Records that fail stay in the list; Proclaim\'s screen skips them on the next batch. Missing source files can be cleared with clear_unresolvable.' : '',
+		];
+	}
+
+	private function clearUnresolvable(bool $confirmed): array
+	{
+		$found = CwmImageMigration::getUnresolvableRecords();
+
+		if (!$confirmed) {
+			return ['would_clear' => (int) ($found['count'] ?? 0), 'records' => \array_slice((array) ($found['records'] ?? []), 0, 100)];
+		}
+
+		$result = CwmImageMigration::clearUnresolvableImages();
+
+		return ['cleared' => (int) ($result['cleared'] ?? 0), 'log' => $this->mtRelative(CwmImageMigration::getClearedLogPath()), 'still_unresolvable' => (int) (CwmImageMigration::getUnresolvableRecords()['count'] ?? 0)];
+	}
+
+	/** Only folders the fresh scan reports as orphaned, narrowed by $paths when given. */
+	private function deleteOrphans(array $paths, bool $confirmed): array
+	{
+		$found = [];
+
+		foreach (CwmImageCleanup::findOrphanedFolders() as $orphans) {
+			foreach ((array) $orphans as $orphan) {
+				$found[(string) $orphan['path']] = $orphan;
+			}
+		}
+
+		[$target, $notFound] = $this->narrow($found, $paths);
+
+		if (!$confirmed || $target === []) {
+			return ['would_delete' => array_values(array_intersect_key($found, array_flip($target))), 'not_in_fresh_scan' => $notFound];
+		}
+
+		$result = CwmImageCleanup::deleteOrphans($target);
+		$left   = [];
+
+		foreach (CwmImageCleanup::findOrphanedFolders() as $orphans) {
+			foreach ((array) $orphans as $orphan) {
+				if (\in_array($orphan['path'], $target, true)) {
+					$left[] = $orphan['path'];
+				}
+			}
+		}
+
+		return ['deleted' => (int) ($result['deleted'] ?? 0), 'errors' => (array) ($result['errors'] ?? []), 'still_there' => $left, 'not_in_fresh_scan' => $notFound];
+	}
+
+	/** Only folders the fresh legacy report lists, narrowed by $paths when given. */
+	private function deleteLegacy(array $paths, bool $confirmed): array
+	{
+		$found = [];
+
+		foreach ((array) (CwmImageMigration::getLegacyFolderReport()['folders'] ?? []) as $folder) {
+			$found[(string) $folder['path']] = ['path' => $folder['path'], 'files' => $folder['files'] ?? null, 'size' => $folder['size'] ?? null];
+		}
+
+		[$target, $notFound] = $this->narrow($found, $paths);
+
+		if (!$confirmed || $target === []) {
+			return ['would_delete_files_in' => array_values(array_intersect_key($found, array_flip($target))), 'not_in_fresh_scan' => $notFound, 'note_on_scope' => 'Only image files directly in each folder are deleted, not sub-folders.'];
+		}
+
+		$result = CwmImageMigration::deleteLegacyFiles($target);
+
+		return ['deleted_files' => (int) ($result['deleted'] ?? 0), 'errors' => (array) ($result['errors'] ?? []), 'not_in_fresh_scan' => $notFound];
+	}
+
+	private function narrow(array $found, array $paths): array
+	{
+		if ($paths === []) {
+			return [array_keys($found), []];
+		}
+
+		$paths = array_values(array_unique(array_map(static fn ($p): string => trim(str_replace('\\', '/', (string) $p), '/'), $paths)));
+
+		return [array_values(array_intersect($paths, array_keys($found))), array_values(array_diff($paths, array_keys($found)))];
+	}
+}
