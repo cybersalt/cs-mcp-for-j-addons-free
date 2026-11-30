@@ -59,7 +59,7 @@ final class GetAnalyticsTool extends AbstractTool
 				'date_end'    => ['type' => 'string', 'description' => 'YYYY-MM-DD, with preset custom.'],
 				'location_id' => ['type' => 'integer', 'description' => 'One campus (location).'],
 				'id'          => ['type' => 'integer', 'description' => 'Series id (view series) or message id (view message).'],
-				'status'      => ['type' => 'string', 'enum' => ['', 'published', 'archived'], 'description' => 'series / messages views.'],
+				'status'      => ['type' => 'string', 'enum' => ['all', 'published', 'archived'], 'default' => 'all', 'description' => 'series / messages views.'],
 				'search'      => ['type' => 'string', 'description' => 'messages view: title search.'],
 				'limit'       => ['type' => 'integer', 'minimum' => 1, 'maximum' => 500, 'description' => 'messages (default 25) and export (default 200) views.'],
 				'offset'      => ['type' => 'integer', 'minimum' => 0],
@@ -115,7 +115,7 @@ final class GetAnalyticsTool extends AbstractTool
 					$out['series']   = $model->getSeriesInfo($id);
 					$out['messages'] = $model->getSeriesMessages($id, $s, $e);
 				} else {
-					$out['series'] = $model->getSeriesList($s, $e, $l, (string) ($arguments['status'] ?? ''));
+					$out['series'] = $model->getSeriesList($s, $e, $l, $this->statusFilter($arguments));
 				}
 
 				break;
@@ -124,7 +124,7 @@ final class GetAnalyticsTool extends AbstractTool
 				$limit  = max(1, min(500, (int) ($arguments['limit'] ?? 25)));
 				$offset = $this->pcOffset($arguments);
 				$search = trim((string) ($arguments['search'] ?? ''));
-				$status = (string) ($arguments['status'] ?? '');
+				$status = $this->statusFilter($arguments);
 
 				$out['total']    = $model->getMessagesCount($s, $e, $l, $search, $status);
 				$out['offset']   = $offset;
@@ -210,6 +210,14 @@ final class GetAnalyticsTool extends AbstractTool
 		}
 
 		return ToolResult::json($out);
+	}
+
+	/** "all" is Proclaim's empty status filter (no empty enum member: Gemini rejects the whole tool list over one). */
+	private function statusFilter(array $arguments): string
+	{
+		$status = (string) ($arguments['status'] ?? 'all');
+
+		return $status === 'all' ? '' : $status;
 	}
 
 	/** The screen's presets (Cwmanalytics HtmlView::display()). */
