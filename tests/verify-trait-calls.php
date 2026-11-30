@@ -39,6 +39,9 @@ const BASE_METHODS = [
     'app', 'bootComponent', 'getModel', 'requireString', 'requirePositiveInt',
     'requireItemOrArticleId', 'requireSafeAssetName', 'requireCanEditTargetUser',
     'saveAdminModel',
+    // AbstractTool, later additions (all in MCP for J 2.15.0)
+    'exceptionTextForClient', 'refuseUnknownArguments', 'resolveTags', 'itemTags',
+    'mergeJsonPatch',
 
     // Joomla-provided, via CMSPlugin and the Aware traits the Extension classes
     // use. Listed rather than reflected because this script runs with no CMS
