@@ -1,7 +1,15 @@
 # MCP for Cybersalt Release Manager — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.15.0 (December 1, 2026)
 
+- ✨ **Covers the rest of Release Manager's admin: 11 new tools (28 in all).**
+  - **Blacklist:** `list_release_manager_blacklist`, `get_release_manager_blacklist_entry`, `create_release_manager_blacklist_entry`, `update_release_manager_blacklist_entry` and `delete_release_manager_blacklist_entry` add, change, switch off and remove the domains and IP addresses Release Manager refuses. A domain must be a plain domain name (it also blocks its subdomains) and an IP a real address, so an entry that could never match isn't saved.
+  - **Email templates:** `list_release_manager_email_templates`, `get_release_manager_email_template` and `update_release_manager_email_template` read and edit the notices Release Manager sends. The body is cleaned like its editor cleans it, the reply lists the `{placeholders}` a change removed, and, as in Release Manager, templates can't be added or deleted.
+  - **Dashboard:** `get_release_manager_dashboard` returns the Dashboard's counts, the recent activity and whether your Release Manager is linked to its Cybersalt account. `set_release_manager_account_link` links, re-checks or unlinks that account, as the Dashboard's "Link your account" panel does.
+  - **Client kit:** `build_release_manager_client_kit` builds a package's client kit (the files a developer adds to an extension so customers can link it to your store), returned as text instead of a zip. Nothing is saved.
+  - **Safeguards:** the blacklist refuses top-level domains, public suffixes such as `co.uk` and private or reserved IP addresses (behind a proxy every customer can look like one of those), and asks for `confirm:true` before an entry blocks more than one existing site. Switching an email notice off and unlinking the account also need `confirm:true`, and a blank email body is refused.
+  - They check Release Manager's own permissions like the rest: Create, Edit, Edit State and Delete for the blacklist and the templates, and "Configure ACL & Options" for the account link and the client kit, as on their screens. Release Manager's Options and Permissions are covered by MCP for J's own `get_component_params`, `set_component_params` and `set_component_permission`.
+- 🏷️ **Renamed to "System - MCP for Release Manager"** in Extensions → Plugins (was "System - MCP for Cybersalt Release Manager"), the name on its product page and the Joomla Extensions Directory's length limit. The plugin's element and update channel are the same, so updates keep working.
 - 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.
 - 📝 **Clearer install messages.** They can now be translated, no longer quote a tool count that goes out of date, and end with links to MCP for J and its Support screen.
 - 🌍 **Translations for 16 more languages:** Chinese (Simplified), Czech, Dutch, French, German, Greek, Italian, Japanese, Norwegian (Bokmål and Nynorsk), Polish, Portuguese (Brazil), Russian, Spanish, Swedish and Turkish.

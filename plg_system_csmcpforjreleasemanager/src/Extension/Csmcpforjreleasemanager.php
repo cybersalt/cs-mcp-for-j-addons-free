@@ -67,6 +67,25 @@ final class Csmcpforjreleasemanager extends CMSPlugin implements SubscriberInter
 		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\RateLimits\ListReleaseManagerRateLimitBypassesTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\RateLimits\SetReleaseManagerRateLimitBypassTool::class,
 
+		// Blacklist (domains and IPs refused updates, downloads and site links)
+		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\Blacklist\ListReleaseManagerBlacklistTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\Blacklist\GetReleaseManagerBlacklistEntryTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\Blacklist\CreateReleaseManagerBlacklistEntryTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\Blacklist\UpdateReleaseManagerBlacklistEntryTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\Blacklist\DeleteReleaseManagerBlacklistEntryTool::class,
+
+		// Email templates (Release Manager's fixed set of notices: edit only, as in its admin)
+		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\EmailTemplates\ListReleaseManagerEmailTemplatesTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\EmailTemplates\GetReleaseManagerEmailTemplateTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\EmailTemplates\UpdateReleaseManagerEmailTemplateTool::class,
+
+		// Dashboard (counts, recent activity, the "Link your account" panel)
+		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\Dashboard\GetReleaseManagerDashboardTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\Dashboard\SetReleaseManagerAccountLinkTool::class,
+
+		// Client kit (the account-link files a developer adds to the extension a package sells)
+		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\Kit\BuildReleaseManagerClientKitTool::class,
+
 		// Read-only operational data
 		\Cybersalt\Plugin\System\Csmcpforjreleasemanager\Tools\ListReleaseManagerActivityLogTool::class,
 	];

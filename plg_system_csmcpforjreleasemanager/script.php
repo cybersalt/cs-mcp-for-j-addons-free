@@ -17,7 +17,7 @@ use Joomla\Database\DatabaseInterface;
 
 class PlgSystemCsmcpforjreleasemanagerInstallerScript implements InstallerScriptInterface
 {
-	private const LABEL = 'MCP for Cybersalt Release Manager';
+	private const LABEL = 'MCP for Release Manager';
 
 	/** Install messages live in the .sys.ini under this prefix. */
 	private const MSG = 'PLG_SYSTEM_CSMCPFORJRELEASEMANAGER_POSTINSTALL_';

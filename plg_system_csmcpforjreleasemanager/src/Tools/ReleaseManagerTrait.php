@@ -47,6 +47,7 @@ trait ReleaseManagerTrait
 			'core.edit'       => 'Edit',
 			'core.edit.state' => 'Edit State',
 			'core.delete'     => 'Delete',
+			'core.admin'      => 'Configure ACL & Options',
 		];
 
 		foreach (array_unique(array_merge(['core.manage'], array_filter($actions))) as $required) {
@@ -214,6 +215,180 @@ trait ReleaseManagerTrait
 		}
 
 		return null;
+	}
+
+	/**
+	 * A blacklist value as Release Manager matches it: BlacklistHelper compares
+	 * a domain in lower case (and its parent domains), an IP exactly. The admin
+	 * form takes any text, so an entry that can never match goes unnoticed;
+	 * the tools only accept a plain host name or an IP address.
+	 *
+	 * @return array{value: string, error: ?string}
+	 */
+	private function csrmBlacklistValue(string $type, mixed $value): array
+	{
+		// Checked as sent, not cleaned first: "<b>x</b>.com" is refused rather than saved as "x.com".
+		$value = trim((string) $value);
+
+		if ($type === 'ip') {
+			if (filter_var($value, FILTER_VALIDATE_IP) === false) {
+				return ['value' => $value, 'error' => 'value must be an IPv4 or IPv6 address for type "ip", got "' . $this->csrmCleanText($value) . '".'];
+			}
+
+			// A private, loopback or reserved address is usually this server's own proxy or
+			// load balancer as Release Manager sees it: blocking it would block every customer.
+			if (filter_var($value, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+				return ['value' => $value, 'error' => $value . ' is a private, loopback or reserved address. Behind a proxy or load balancer that is how every customer looks to Release Manager, so it is refused. Block it in Release Manager\'s own Blacklist screen if you really mean it.'];
+			}
+
+			// Release Manager compares the visitor's address exactly, in PHP's short form,
+			// so an IPv6 address typed in full would be listed as active and never match.
+			return ['value' => (string) inet_ntop((string) inet_pton($value)), 'error' => null];
+		}
+
+		$value = strtolower(rtrim($value, '.'));
+
+		// The last label (the top-level domain) needs a letter, so an IP address can't pass as a domain.
+		if (mb_strlen($value) > 253 || !preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $value)) {
+			return ['value' => $value, 'error' => 'value must be a plain domain name for type "domain", such as "example.com" (no http://, path or port), got "' . $this->csrmCleanText($value) . '". '
+				. 'A domain also blocks its subdomains.'];
+		}
+
+		// Release Manager also blocks every subdomain, so "com" or "co.uk" would block whole countries of customers.
+		$labels = explode('.', $value);
+
+		// Two labels under a country code ("co.uk", "com.au") are a public suffix; "me.com" is a site.
+		if (\count($labels) < 2 || (\count($labels) === 2 && \strlen($labels[1]) === 2 && \in_array($labels[0], ['co', 'com', 'net', 'org', 'gov', 'edu', 'ac', 'or', 'ne', 'go', 'gob', 'nic', 'mil', 'ltd', 'plc', 'me', 'biz', 'info', 'nom', 'sch'], true))) {
+			return ['value' => $value, 'error' => '"' . $value . '" is a top-level domain or a public suffix. Release Manager blocks every domain under it, so it is refused: give a single site\'s domain, such as "example.com".'];
+		}
+
+		return ['value' => $value, 'error' => null];
+	}
+
+	/**
+	 * How many installations an active blacklist entry would shut out: the
+	 * domain and its subdomains, or every installation last seen from the IP.
+	 */
+	private function csrmBlacklistReach(string $type, string $value): int
+	{
+		$q = $this->db->getQuery(true)->select('COUNT(*)')->from($this->db->quoteName('#__csrm_installations'));
+
+		if ($type === 'ip') {
+			$q->where($this->db->quoteName('ip_address') . ' = ' . $this->db->quote($value));
+		} else {
+			$q->where('(' . $this->db->quoteName('domain') . ' = ' . $this->db->quote($value)
+				. ' OR ' . $this->db->quoteName('domain') . ' LIKE ' . $this->db->quote('%.' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value)) . ')');
+		}
+
+		return (int) $this->db->setQuery($q)->loadResult();
+	}
+
+	/** A model's error text for the client: server paths and the real table prefix hidden, as MCP for J does for its own errors. */
+	private function csrmModelError(mixed $error): string
+	{
+		$text  = (string) ($error ?: 'unknown error');
+		$class = '\\Cybersalt\\Component\\Csmcpforj\\Administrator\\MCP\\ErrorText';
+
+		return method_exists($class, 'clean') ? $class::clean($text) : $text;
+	}
+
+	/** One blacklist row as the tools return it. */
+	private function csrmBlacklistRow(int $id): ?array
+	{
+		$row = $this->db->setQuery(
+			$this->db->getQuery(true)
+				->select($this->db->quoteName(['id', 'type', 'value', 'reason', 'state', 'created', 'created_by']))
+				->from($this->db->quoteName('#__csrm_blacklist'))
+				->where($this->db->quoteName('id') . ' = ' . $id)
+		)->loadAssoc();
+
+		if (!$row) {
+			return null;
+		}
+
+		$row['id']         = (int) $row['id'];
+		$row['state']      = (int) $row['state'];
+		$row['created_by'] = (int) $row['created_by'];
+		$row['active']     = $row['state'] === 1;
+
+		return $row;
+	}
+
+	/** Release Manager's AccountLinkHelper class name, or null on a Release Manager without the "Link your account" panel. */
+	private function csrmAccountLinkHelper(): ?string
+	{
+		\Joomla\CMS\Factory::getApplication()->bootComponent('com_csreleasemanager');
+
+		$helper = '\\Cybersalt\\Component\\CsReleaseManager\\Administrator\\Helper\\AccountLinkHelper';
+
+		return method_exists($helper, 'read') && method_exists($helper, 'link') ? $helper : null;
+	}
+
+	/**
+	 * The "Link your account" panel's state as the Dashboard shows it. The
+	 * installation id and email hash are never returned: together they are
+	 * this store's download key for Release Manager's own updates.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function csrmAccountLinkState(): array
+	{
+		$helper = $this->csrmAccountLinkHelper();
+
+		if ($helper === null) {
+			return ['available' => false, 'note' => 'This Release Manager has no "Link your account" panel yet: update Release Manager.'];
+		}
+
+		$account = $helper::read();
+		$linked  = $account['installation_id'] !== '' && $account['email_hash'] !== '';
+		// The message, title and links are the store's own text: plain text and http(s) links only.
+		$url     = fn (string $u): string => $this->csrmUrlError('url', $u) === null ? $u : '';
+
+		return [
+			'available'         => true,
+			'linked'            => $linked,
+			'status'            => $linked ? ($account['status'] ?: 'denied') : 'unlinked',
+			'email'             => $account['email'],
+			'message'           => $this->csrmCleanText($account['message']),
+			'package_title'     => $this->csrmCleanText($account['package_title']),
+			'renewal_url'       => $url($account['renewal_url']),
+			'signup_url'        => $url($account['signup_url']),
+			'last_verified_utc' => $account['last_verified'] > 0 ? gmdate('Y-m-d H:i:s', $account['last_verified']) : null,
+		];
+	}
+
+	/**
+	 * One email template, picked by id or template_key, or the error to show.
+	 *
+	 * @return array<string,mixed>|string
+	 */
+	private function csrmEmailTemplate(array $arguments): array|string
+	{
+		$q = $this->db->getQuery(true)
+			->select($this->db->quoteName(['id', 'template_key', 'subject', 'body_html', 'state', 'created', 'modified']))
+			->from($this->db->quoteName('#__csrm_email_templates'));
+
+		if (!empty($arguments['id'])) {
+			$q->where($this->db->quoteName('id') . ' = ' . (int) $arguments['id']);
+			$which = 'id ' . (int) $arguments['id'];
+		} elseif (trim((string) ($arguments['template_key'] ?? '')) !== '') {
+			$q->where($this->db->quoteName('template_key') . ' = ' . $this->db->quote(trim((string) $arguments['template_key'])));
+			$which = 'key "' . trim((string) $arguments['template_key']) . '"';
+		} else {
+			return 'Give id or template_key (list_release_manager_email_templates lists them).';
+		}
+
+		$row = $this->db->setQuery($q)->loadAssoc();
+
+		if (!$row) {
+			return 'No email template with ' . $which . '.';
+		}
+
+		$row['id']        = (int) $row['id'];
+		$row['state']     = (int) $row['state'];
+		$row['body_html'] = (string) $row['body_html'];
+
+		return $row;
 	}
 
 	/**
