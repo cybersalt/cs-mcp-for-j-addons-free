@@ -244,11 +244,21 @@ trait ServerToolTrait
 		return rtrim(Uri::root(), '/') . '/administrator/index.php?option=com_proclaim&' . $query;
 	}
 
-	/** Full server output: params without credentials, credential status, capabilities, YouTube connection. */
-	protected function svDecorate(array $shape, array $row): array
+	/**
+	 * Full server output: params without credentials, credential status, capabilities, YouTube connection.
+	 * An account without Access Administration Interface (read rule "api") gets what Proclaim's REST
+	 * API shows of a server (ServersController withholds params), so none of that.
+	 */
+	protected function svDecorate(array $shape, array $row, User $actor): array
 	{
 		$id   = (int) $row['id'];
 		$type = strtolower((string) ($row['type'] ?? ''));
+
+		if (!$this->pcSeesAllStates($actor)) {
+			unset($shape['params'], $shape['media']);
+
+			return $shape;
+		}
 
 		$params          = $this->svDecode($row['params'] ?? '');
 		$shape['params'] = $this->svSafeParams($params, $type);

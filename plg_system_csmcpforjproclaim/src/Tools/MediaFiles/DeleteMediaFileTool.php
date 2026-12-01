@@ -74,7 +74,7 @@ final class DeleteMediaFileTool extends DeleteRecordBase
 
 			if (($arguments['delete_physical_files'] ?? false) === true) {
 				foreach ($files as $file) {
-					$this->mfRequireSafeFilename((string) ($file['filename'] ?? ''), 'The stored file');
+					$this->mfRequireSafeFilename((string) ($file['filename'] ?? ''), 'The stored file', true);
 				}
 			}
 		}

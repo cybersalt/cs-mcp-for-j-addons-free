@@ -78,6 +78,26 @@ trait RecordWriteTrait
 
 			$params = $fields['params'];
 			unset($fields['params']);
+
+			// Only the params keys the form defines, as Proclaim's admin and REST API
+			// keep them. A free-form params field (media files, servers) takes any key there too.
+			if ($known !== [] && !\in_array('params', $known, true)) {
+				$formKeys = array_map(static fn (string $k): string => substr($k, 7), array_filter($known, static fn (string $k): bool => str_starts_with($k, 'params.')));
+				$stored   = $row !== null ? (json_decode((string) ($row['params'] ?? ''), true) ?: []) : [];
+				$extra    = [];
+
+				foreach ($params as $key => $value) {
+					if (!\in_array((string) $key, $formKeys, true) && (!\array_key_exists($key, $stored) || $stored[$key] !== $value)) {
+						$extra[] = (string) $key;
+					}
+				}
+
+				if ($extra !== []) {
+					throw new McpException(-32602, 'Nothing was saved. Proclaim\'s ' . $t['label'] . ' form '
+						. ($formKeys === [] ? 'has no params options' : 'has no params option named ' . implode(', ', $extra))
+						. '. Call list_proclaim_fields with type "' . $this->type() . '" for the names.');
+				}
+			}
 		}
 
 		$unknown = [];
@@ -102,7 +122,8 @@ trait RecordWriteTrait
 		if ($row !== null) {
 			// PATCH: every stored column the caller didn't pass keeps its value.
 			foreach ($row as $col => $value) {
-				if (!\array_key_exists($col, $data)) {
+				// A zero date ("not set") fails Proclaim's calendar fields; left out, the stored value stays.
+				if (!\array_key_exists($col, $data) && !(\is_string($value) && str_starts_with($value, '0000-00-00'))) {
 					$data[$col] = $value;
 				}
 			}
@@ -128,10 +149,22 @@ trait RecordWriteTrait
 			throw new \RuntimeException('Permission denied: setting created_by (creating on behalf of someone) needs Configure ACL & Options on Proclaim, as in Proclaim\'s REST API. Nothing was saved.');
 		}
 
-		$pending = false;
+		$pending  = false;
+		$canState = $this->canEditStateFor($actor, (int) ($row['id'] ?? 0));
+
+		// Proclaim's publish task publishes any unpublished message or series whose
+		// publish_up has passed, so a scheduled date is publishing (ArticleModel drops these too).
+		if (!$canState) {
+			foreach (['publish_up', 'publish_down', 'featured'] as $key) {
+				if (\array_key_exists($key, $fields) && (string) $fields[$key] !== (string) ($row[$key] ?? '')) {
+					throw new \RuntimeException('Permission denied: ' . $key . ' (scheduled or featured publishing) needs Edit State on Proclaim\'s ' . $t['label']
+						. ' permissions. Leave it out: the ' . $t['label'] . ' will be saved unpublished and waiting for review. Nothing was saved.');
+				}
+			}
+		}
 
 		// On create always: a create that leaves published out gets the form's default (1).
-		if (($row === null || \array_key_exists('published', $data)) && !$this->canEditStateFor($actor, (int) ($row['id'] ?? 0))) {
+		if (($row === null || \array_key_exists('published', $data)) && !$canState) {
 			if (\array_key_exists('published', $fields) && (int) $fields['published'] !== 0) {
 				throw new \RuntimeException('Permission denied: publishing needs Edit State on Proclaim\'s ' . $t['label'] . ' permissions. Leave published out: the '
 					. $t['label'] . ' will be saved unpublished and waiting for review. Nothing was saved.');
@@ -149,6 +182,19 @@ trait RecordWriteTrait
 
 		$data = $this->preprocessData($data, $row, $actor);
 		$this->checkData($data, $row, $actor);
+
+		// Proclaim's forms filter names and titles with "trim" only, and its front end prints
+		// several unescaped (topic_text on the landing page, studytitle on the message pages).
+		// A name is plain text, so HTML goes. Template code's "title" is its file name.
+		$titleCol = $t['title'];
+
+		if ($titleCol !== '' && $this->type() !== 'templatecode' && \array_key_exists($titleCol, $fields)) {
+			$data[$titleCol] = trim(strip_tags(html_entity_decode((string) $data[$titleCol], ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+
+			if ($data[$titleCol] === '') {
+				throw new McpException(-32602, $titleCol . ' is empty once HTML is removed. A ' . $t['label'] . '\'s name is plain text. Nothing was saved.');
+			}
+		}
 
 		$this->app()->getInput()->set('jform', $data);
 
@@ -220,6 +266,16 @@ trait RecordWriteTrait
 				$model->checkin($id);
 			}
 		} catch (\Throwable) {
+		}
+
+		// Waiting for review: clear the schedule so the publish task can't publish it unreviewed.
+		if ($pending && $id > 0 && \array_key_exists('publish_up', $this->pcRow($t['table'], $id) ?? [])) {
+			$this->db->setQuery(
+				$this->db->getQuery(true)
+					->update($this->db->quoteName($t['table']))
+					->set($this->db->quoteName('publish_up') . ' = ' . $this->db->quote($this->db->getNullDate()))
+					->where($this->db->quoteName('id') . ' = ' . (int) $id)
+			)->execute();
 		}
 
 		$saved = $this->pcRow($t['table'], $id) ?? [];

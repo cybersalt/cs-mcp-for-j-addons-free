@@ -120,7 +120,7 @@ final class CreateBackupTool extends AbstractTool
 
 		$this->mtLog('backup created: ' . $name);
 
-		return ToolResult::json([
+		$out = [
 			'file'              => $name,
 			'path'              => $this->mtRelative($after[$name]['path']),
 			'size_bytes'        => $after[$name]['size'],
@@ -129,6 +129,17 @@ final class CreateBackupTool extends AbstractTool
 			'deleted_old'       => array_values(array_diff(array_keys($existing), array_keys($after))),
 			'backups_now'       => array_keys($after),
 			'next'              => 'list_proclaim_backups lists them; restore_proclaim_backup restores one.',
-		]);
+		];
+
+		// The backup holds Proclaim's stored keys, and only .htaccess / web.config keep the folder private.
+		$software = strtolower((string) ($_SERVER['SERVER_SOFTWARE'] ?? ''));
+
+		if (!preg_match('/apache|litespeed|microsoft-iis/', $software)) {
+			$out['warning'] = 'This web server (' . ($software !== '' ? $software : 'unknown') . ') may not obey the .htaccess / web.config that keep '
+				. 'media/com_proclaim/backup private, and the backup holds Proclaim\'s stored API keys. Block that folder in the server\'s own '
+				. 'configuration (for nginx: location ^~ /media/com_proclaim/backup/ { deny all; }), or move the file somewhere safe and delete it here.';
+		}
+
+		return ToolResult::json($out);
 	}
 }

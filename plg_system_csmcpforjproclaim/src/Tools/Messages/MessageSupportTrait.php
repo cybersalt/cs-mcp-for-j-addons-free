@@ -268,7 +268,7 @@ trait MessageSupportTrait
 			->from($db->quoteName('#__bsms_mediafiles', 'm'))
 			->join('LEFT', $db->quoteName('#__bsms_servers', 's'), $db->quoteName('s.id') . ' = ' . $db->quoteName('m.server_id'))
 			->where($db->quoteName('m.study_id') . ' = :sid')
-			->whereIn($db->quoteName('m.published'), [0, 1, 2])
+			->whereIn($db->quoteName('m.published'), $this->pcSeesAllStates($actor) ? [0, 1, 2] : [1, 2])
 			->bind(':sid', $id, ParameterType::INTEGER)
 			->order($db->quoteName('m.ordering') . ' ASC, ' . $db->quoteName('m.createdate') . ' DESC');
 

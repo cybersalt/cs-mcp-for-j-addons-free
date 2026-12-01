@@ -47,6 +47,6 @@ final class UpdateServerTool extends UpdateRecordBase
 
 	protected function decorateItem(array $shape, array $row, User $actor): array
 	{
-		return $this->svDecorate(parent::decorateItem($shape, $row, $actor), $row);
+		return $this->svDecorate(parent::decorateItem($shape, $row, $actor), $row, $actor);
 	}
 }

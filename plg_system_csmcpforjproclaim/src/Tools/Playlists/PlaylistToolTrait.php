@@ -46,6 +46,9 @@ trait PlaylistToolTrait
 
 			if (\is_array($value)) {
 				$data['default_settings'] = $this->mergeJsonPatch($row['default_settings'] ?? '', $value);
+			} elseif ($value === null) {
+				// A playlist saved without default settings stores NULL; an update that leaves them out keeps none.
+				$data['default_settings'] = [];
 			} elseif (\is_string($value)) {
 				$decoded                  = $value !== '' ? json_decode($value, true) : [];
 				$data['default_settings'] = \is_array($decoded) ? $decoded : [];

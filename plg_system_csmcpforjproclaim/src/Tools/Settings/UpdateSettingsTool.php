@@ -107,7 +107,8 @@ final class UpdateSettingsTool extends AbstractTool
 		$data = ['id' => 1, 'params' => []];
 
 		foreach ($fields as $name => [$field, $isColumn]) {
-			if (\array_key_exists($name, $named)) {
+			// get_proclaim_settings shows secrets as "[set, hidden]"; sent back, that means "keep the stored value".
+			if (\array_key_exists($name, $named) && $named[$name] !== '[set, hidden]') {
 				$value = $named[$name];
 			} else {
 				$value = $before[$name] ?? null;

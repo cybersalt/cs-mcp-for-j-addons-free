@@ -54,7 +54,7 @@ final class CheckHealthTool extends AbstractTool
 			'properties'           => [
 				// HealthGroup's values, spelled out: the schema is built on every request, Proclaim or not.
 				'group'          => ['type' => 'string', 'enum' => ['environment', 'database', 'filesystem', 'dependencies', 'scheduled', 'external', 'security', 'content', 'configuration'], 'description' => 'Only this group.'],
-				'check'          => ['type' => 'string', 'description' => 'Run only this check (id from the report, e.g. "filesystem.templatecode-files" or "external.server-connection-3").'],
+				'check'          => ['type' => 'string', 'description' => 'Run only this check (id from the report, e.g. "filesystem.templatecode-files"). Server connection checks run through test_proclaim_server_connection.'],
 				'only_problems'  => ['type' => 'boolean', 'default' => false, 'description' => 'Leave out checks that are ok.'],
 			],
 			'additionalProperties' => false,
@@ -63,7 +63,7 @@ final class CheckHealthTool extends AbstractTool
 
 	public function getRequiredPermission(): string { return 'use'; }
 
-	/** A named server connection check calls the outside service. */
+	/** Read-only: the one check that calls an outside service (server connection) is refused here. */
 	public function getMcpAnnotations(): array
 	{
 		return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => true];
@@ -77,6 +77,12 @@ final class CheckHealthTool extends AbstractTool
 
 		$this->refuseUnknownArguments($arguments);
 		$this->pcRequireAdmin($actor, 'Proclaim\'s System Health');
+
+		// The active connection test spends platform quota; that is test_proclaim_server_connection's job (not read-only).
+		if (str_starts_with(trim((string) ($arguments['check'] ?? '')), 'external.server-connection')) {
+			throw new \InvalidArgumentException('Running a server connection check calls the platform and spends its quota, so it is not part of this read-only report. '
+				. 'Use test_proclaim_server_connection with the server id instead. Nothing was run.');
+		}
 
 		$checks = HealthRegistry::checks();
 		$one    = trim((string) ($arguments['check'] ?? ''));

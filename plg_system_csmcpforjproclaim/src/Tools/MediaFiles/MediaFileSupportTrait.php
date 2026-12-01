@@ -127,6 +127,15 @@ trait MediaFileSupportTrait
 			$this->mfRequireSafeFilename($newName, 'params.filename');
 		}
 
+		// Set only by Proclaim's protected-storage move; unprotect moves the file back to it.
+		$newPre = \is_array($data['params'] ?? null) ? ($data['params']['preprotect_filename'] ?? null) : null;
+		$oldPre = $row !== null ? $this->mfParams($row)->get('preprotect_filename') : null;
+
+		if ($newPre !== null && (string) $newPre !== (string) $oldPre) {
+			throw new \InvalidArgumentException('params.preprotect_filename is set by Proclaim when a file is protected and cannot be changed here. '
+				. 'Use set_proclaim_media_file_protection to protect or unprotect a file. Nothing was changed.');
+		}
+
 		if (\array_key_exists('playlist_id', $data)) {
 			$this->mfPlaylists = array_values(array_map('intval', (array) $data['playlist_id']));
 		} elseif ($row !== null) {
@@ -156,6 +165,11 @@ trait MediaFileSupportTrait
 		$server = $this->pcRow('#__bsms_servers', (int) $row['server_id']);
 		$study  = $this->pcRow('#__bsms_studies', (int) $row['study_id']);
 
+		// Without Access Administration Interface only published and archived messages are visible (as in the REST API).
+		if ($study !== null && !$this->pcSeesAllStates($actor) && !\in_array((int) $study['published'], [1, 2], true)) {
+			$study = null;
+		}
+
 		$shape['server_name']   = $server['server_name'] ?? null;
 		$shape['server_type']   = $server['type'] ?? null;
 		$shape['message_title'] = $study['studytitle'] ?? null;
@@ -178,22 +192,40 @@ trait MediaFileSupportTrait
 	 * (CwmmediaStreamer::resolveLocalPath, CwmprotectedStorage::moveInto,
 	 * CWMAddonLocal::deleteFile only check "inside the site"), so a
 	 * filename of configuration.php would publish, move or delete that file.
-	 * URLs (http://, https://, //host) are left to Proclaim.
+	 * URLs must be http(s) to a public address; one on the site's own host is
+	 * streamed from disk by CwmmediaStreamer, so its path gets the local rules.
+	 * $localOnly (physical deletion): only a plain relative path passes.
 	 */
-	protected function mfRequireSafeFilename(string $filename, string $what): void
+	protected function mfRequireSafeFilename(string $filename, string $what, bool $localOnly = false): void
 	{
 		$name = trim(str_replace('\\', '/', $filename));
 
-		if ($name === '' || preg_match('#^([a-z][a-z0-9+.\-]*:)?//#i', $name) === 1) {
+		if ($name === '') {
 			return;
 		}
 
 		$refuse = static function (string $why) use ($what, $filename): never {
 			throw new \InvalidArgumentException($what . ' "' . $filename . '" is refused: ' . $why
-				. ' Point it at a media or document file in images/ or media/ (or your server\'s media folder), or use a URL. Nothing was changed.');
+				. ' Point it at a media or document file in images/ or media/ (or your server\'s media folder), or use an http(s) URL. Nothing was changed.');
 		};
 
-		if (preg_match('#^[a-z]:/#i', $name) === 1 || str_contains($name, "\0")) {
+		if (str_contains($name, "\0") || preg_match('#%(2e|2f|5c|00)#i', $name) === 1) {
+			$refuse('encoded dots, slashes and null bytes are not allowed.');
+		}
+
+		if (preg_match('#^([a-z][a-z0-9+.\-]*:)?//#i', $name) === 1) {
+			if ($localOnly) {
+				$refuse('only a file on this server can be deleted, and this is a URL.');
+			}
+
+			$name = $this->mfLocalPathOfUrl($name, $refuse);
+
+			if ($name === null) {
+				return;
+			}
+		}
+
+		if (preg_match('#^[a-z]:/#i', $name) === 1) {
 			$refuse('use a path relative to the site root.');
 		}
 
@@ -234,6 +266,62 @@ trait MediaFileSupportTrait
 				$refuse('it resolves outside the site (through a link).');
 			}
 		}
+	}
+
+	/**
+	 * A media URL: http(s) only, no protocol-relative "//", no address inside the
+	 * network (Proclaim fetches media URLs for podcast repair, ffprobe and the
+	 * streamer). The site's own host returns the path below the site root, which
+	 * the caller then checks as a local file; any other host returns null.
+	 */
+	private function mfLocalPathOfUrl(string $url, callable $refuse): ?string
+	{
+		if (str_starts_with($url, '//')) {
+			$refuse('write the URL with http:// or https://.');
+		}
+
+		$parts  = parse_url($url);
+		$scheme = strtolower((string) ($parts['scheme'] ?? ''));
+		$host   = strtolower(trim((string) ($parts['host'] ?? ''), '[]'));
+
+		if (!\in_array($scheme, ['http', 'https'], true) || $host === '' || isset($parts['user']) || isset($parts['pass'])) {
+			$refuse('only plain http:// and https:// URLs are allowed.');
+		}
+
+		$path = rawurldecode((string) ($parts['path'] ?? ''));
+
+		foreach (explode('/', $path) as $segment) {
+			if ($segment === '..' || $segment === '.') {
+				$refuse('"." and ".." are not allowed in a URL path.');
+			}
+		}
+
+		$own = strtolower((string) Uri::getInstance(Uri::root())->getHost());
+
+		if (preg_replace('#^www\.#', '', $host) === preg_replace('#^www\.#', '', $own)) {
+			$base = rtrim(Uri::root(true), '/');
+
+			if ($base !== '' && str_starts_with($path, $base . '/')) {
+				$path = substr($path, \strlen($base));
+			}
+
+			return ltrim($path, '/');
+		}
+
+		$flags = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
+		$ips   = filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : (gethostbynamel($host) ?: []);
+
+		if ($host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+			$refuse('addresses inside the server\'s own network are not media URLs.');
+		}
+
+		foreach ($ips as $ip) {
+			if (filter_var($ip, FILTER_VALIDATE_IP, $flags) === false) {
+				$refuse('addresses inside the server\'s own network are not media URLs.');
+			}
+		}
+
+		return null;
 	}
 
 	/** Where CwmprotectedStorage says the file is (delivery is keyed on that, not on a flag). */

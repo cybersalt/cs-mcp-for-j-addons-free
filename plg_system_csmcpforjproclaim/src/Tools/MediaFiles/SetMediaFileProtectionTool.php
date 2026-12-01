@@ -116,6 +116,9 @@ final class SetMediaFileProtectionTool extends AbstractTool
 
 			if ($into) {
 				$this->mfRequireSafeFilename($entry['filename_before'], 'Media file ' . $id . '\'s file');
+			} else {
+				// moveOut() puts the file back in dirname() of this stored key, so it gets the same rules.
+				$this->mfRequireSafeFilename((string) $params->get('preprotect_filename', ''), 'Media file ' . $id . '\'s original location', true);
 			}
 
 			$result = $into ? CwmprotectedMove::moveIn($this->db, $id) : CwmprotectedMove::moveOut($this->db, $id);

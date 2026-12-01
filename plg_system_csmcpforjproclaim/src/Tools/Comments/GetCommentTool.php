@@ -31,7 +31,8 @@ final class GetCommentTool extends GetRecordBase
 	{
 		$study = $this->pcRow('#__bsms_studies', (int) $row['study_id']);
 
-		if ($study !== null) {
+		// Without Access Administration Interface only published and archived messages are visible (as in the REST API).
+		if ($study !== null && ($this->pcSeesAllStates($actor) || \in_array((int) $study['published'], [1, 2], true))) {
 			$shape['message'] = ['id' => (int) $study['id'], 'title' => (string) $study['studytitle']];
 		}
 

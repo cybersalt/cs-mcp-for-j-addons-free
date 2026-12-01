@@ -23,8 +23,8 @@ use Joomla\CMS\User\User;
  * Runs Proclaim's Setup Wizard with the answers given here, through
  * CwmsetupwizardModel::applyWizard(), after the same clean-up
  * CwmsetupwizardController::apply() gives the browser's answers (copied
- * field by field below). core.admin on Proclaim like that controller; any
- * API key or token among the answers needs a Super User.
+ * field by field below). Proclaim's controller asks core.admin on Proclaim;
+ * this needs a Super User, because the wizard writes outside Proclaim too.
  */
 final class ApplySetupWizardTool extends AbstractTool
 {
@@ -42,8 +42,8 @@ final class ApplySetupWizardTool extends AbstractTool
 			. 'for the chosen media type (only types not there yet), a default teacher and location when there are none, '
 			. 'optional sample content and podcast, the scheduled tasks, front-end menu items (only if Proclaim has none), turns '
 			. 'on campus filtering for multi_campus, and marks the wizard complete. dry_run: true shows the cleaned answers and '
-			. 'what is already there; confirm: true applies. Needs Configure ACL & Options (core.admin) on Proclaim; passing an '
-			. 'API key or token needs a Super User. multi_campus: run apply_proclaim_location_wizard next. Logged in Joomla\'s '
+			. 'what is already there; confirm: true applies. Super Users only (it also adds menu items and scheduled tasks). '
+			. 'multi_campus: run apply_proclaim_location_wizard next. Logged in Joomla\'s '
 			. 'action log.';
 	}
 
@@ -114,7 +114,15 @@ final class ApplySetupWizardTool extends AbstractTool
 		}
 
 		$this->refuseUnknownArguments($arguments);
-		$this->pcRequireAdmin($actor, 'Running the Setup Wizard');
+		// Proclaim asks only core.admin on Proclaim, but the wizard also adds Joomla menu items and scheduled
+		// tasks and changes Administration settings, which these tools keep for Super Users.
+		$this->pcRequireSuperUser($actor, 'Running the Setup Wizard (it adds menu items and scheduled tasks and changes Administration settings)');
+
+		foreach (self::SECRETS as $key) {
+			if (($arguments[$key] ?? null) === '[set, hidden]') {
+				throw new \InvalidArgumentException($key . ' is "[set, hidden]", the placeholder get_proclaim_settings shows. Pass the real value, or leave it out. Nothing was changed.');
+			}
+		}
 
 		$data      = $arguments;
 		$sanitized = $this->sanitize($data);

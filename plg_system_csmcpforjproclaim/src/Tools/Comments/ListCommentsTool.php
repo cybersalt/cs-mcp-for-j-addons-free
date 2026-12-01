@@ -51,7 +51,9 @@ final class ListCommentsTool extends ListRecordsBase
 		$shape = parent::shapeItem($row, $actor, $full);
 
 		if (isset($row['studytitle'])) {
-			$shape['message_title'] = (string) $row['studytitle'];
+			$visible = $this->pcSeesAllStates($actor)
+				|| \in_array((int) ($this->pcRow('#__bsms_studies', (int) ($row['study_id'] ?? 0))['published'] ?? -1), [1, 2], true);
+			$shape['message_title'] = $visible ? (string) $row['studytitle'] : null;
 		}
 
 		return $this->labelVisitorText($shape);

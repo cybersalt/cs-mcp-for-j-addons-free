@@ -74,7 +74,8 @@ final class GenerateMessageAiTextTool extends AbstractTool
 
 	public function getMcpAnnotations(): array
 	{
-		return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => true];
+		// Spends the site's paid AI quota and sends the message text to the provider, so not read-only (like test_proclaim_server_connection).
+		return ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => true];
 	}
 
 	protected function run(array $arguments, User $actor): ToolResult

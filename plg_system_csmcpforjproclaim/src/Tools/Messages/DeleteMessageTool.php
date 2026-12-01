@@ -70,6 +70,20 @@ final class DeleteMessageTool extends DeleteRecordBase
 		if ($row !== null) {
 			$this->pcRequireCampusAccess($actor, $row, 'Message ' . $id);
 			$this->pcRequireDelete($actor, 'message', '#__bsms_studies', $id, 'message');
+
+			// CwmmessageTable::delete() takes every media file of the message with it, so each needs the same rights.
+			$mediaRows = $this->db->setQuery(
+				$this->db->getQuery(true)
+					->select($this->db->quoteName(['id', 'access']))
+					->from($this->db->quoteName('#__bsms_mediafiles'))
+					->where($this->db->quoteName('study_id') . ' = ' . $id)
+			)->loadAssocList() ?: [];
+
+			foreach ($mediaRows as $mediaRow) {
+				$this->pcRequireCampusAccess($actor, $mediaRow, 'Media file ' . (int) $mediaRow['id'] . ' of this message');
+				$this->pcRequireDelete($actor, 'mediafile', '#__bsms_mediafiles', (int) $mediaRow['id'], 'media file');
+			}
+
 			$files = CwmmediafilesHelper::findFilesForDelete($this->db, [$id], 'study_id');
 			$media = (int) $this->db->setQuery(
 				$this->db->getQuery(true)
@@ -86,7 +100,7 @@ final class DeleteMessageTool extends DeleteRecordBase
 
 			if (($arguments['delete_physical_files'] ?? false) === true) {
 				foreach ($files as $file) {
-					$this->mfRequireSafeFilename((string) ($file['filename'] ?? ''), 'A stored media file');
+					$this->mfRequireSafeFilename((string) ($file['filename'] ?? ''), 'A stored media file', true);
 				}
 			}
 		}
