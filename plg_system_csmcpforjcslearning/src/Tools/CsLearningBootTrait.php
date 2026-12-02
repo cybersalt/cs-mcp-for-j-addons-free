@@ -1,0 +1,713 @@
+<?php
+/**
+ * @package     MCP for CS Continuous Learning
+ * @copyright   Copyright (C) 2026 Cybersalt Consulting Ltd.
+ * @license     GNU General Public License version 2 or later; see LICENSE.txt
+ */
+
+declare(strict_types=1);
+
+namespace Cybersalt\Plugin\System\Csmcpforjcslearning\Tools;
+
+\defined('_JEXEC') or die;
+
+use CSLearning\Component\CSLearning\Administrator\Helper\FieldsHelper;
+use CSLearning\Component\CSLearning\Administrator\Helper\QuizHelper;
+use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
+use Joomla\CMS\Cache\CacheControllerFactoryInterface;
+use Joomla\CMS\Factory;
+use Joomla\CMS\User\User;
+use Joomla\CMS\User\UserFactoryInterface;
+use Joomla\Database\ParameterType;
+use Joomla\Registry\Registry;
+
+/**
+ * Shared orientation and safety rails for every CS Continuous Learning tool.
+ *
+ * Built against CS Continuous Learning 3.0.0 (2026-12-02).
+ *
+ * ---------------------------------------------------------------------------
+ * WHERE THE DATA LIVES
+ * ---------------------------------------------------------------------------
+ *
+ *   #__cslearning_topics          topics, their quiz settings and picked questions
+ *   #__cslearning_article_order   CS Learning's own article order
+ *   #__cslearning_attempts        saved quiz attempts (logged-in learners)
+ *   #__fields / #__fields_values  four com_content.article fields (FieldsHelper):
+ *       cslearning-topics              one row per topic id (multiple rows per article)
+ *       cslearning-show-quiz           "1" / "0"
+ *       cslearning-quiz-passing-score  "" (Options default) or a number
+ *       cslearning-quiz-questions      subform JSON {"cslearning-quiz-questions0": {...}, ...}
+ *
+ * ---------------------------------------------------------------------------
+ * PERMISSIONS
+ * ---------------------------------------------------------------------------
+ *
+ * No new ACL actions. `core.manage` on com_cslearning first (its dispatcher
+ * refuses the admin without it), then the extension's own split from
+ * PermissionHelper.php: `cslearning.view` for reads, `cslearning.write` for
+ * writes, plus the core action each admin screen checks (core.create,
+ * core.edit, core.edit.state, core.delete, core.options; core.admin for the
+ * setup wizard). Super Users pass every check through core.admin. Changing an
+ * article's topics or quiz also needs com_content's edit right on that
+ * article (PermissionHelper::canEditArticle), and correct answers are only
+ * shown to someone who may edit the article or holds cslearning.write.
+ */
+trait CsLearningBootTrait
+{
+	/** 3.0.0 added the attempts table, fixed question ids, server marking and the picker. */
+	private const CSL_MIN_VERSION = '3.0.0';
+
+	private const CSL_COMPONENT = 'com_cslearning';
+
+	private const CSL_TOPICS = '#__cslearning_topics';
+
+	private const CSL_ATTEMPTS = '#__cslearning_attempts';
+
+	private const CSL_ORDER = '#__cslearning_article_order';
+
+	/** The four article fields, by short name. */
+	private const CSL_FIELDS = [
+		'topics'    => 'cslearning-topics',
+		'show'      => 'cslearning-show-quiz',
+		'score'     => 'cslearning-quiz-passing-score',
+		'questions' => 'cslearning-quiz-questions',
+	];
+
+	/** Which ACL actions satisfy each level, any one being enough (PermissionHelper.php). */
+	private const CSL_ACL = [
+		'view'    => ['cslearning.view', 'core.admin'],
+		'write'   => ['cslearning.write', 'core.admin'],
+		'options' => ['core.options', 'core.admin'],
+		'admin'   => ['core.admin'],
+	];
+
+	/** Labels as Joomla's Permissions tab shows them. */
+	private const CSL_ACL_LABELS = [
+		'cslearning.view'  => 'View',
+		'cslearning.write' => 'Write',
+		'core.options'     => 'Options Only',
+		'core.admin'       => 'Configure ACL & Options',
+		'core.create'      => 'Create',
+		'core.edit'        => 'Edit',
+		'core.edit.state'  => 'Edit State',
+		'core.delete'      => 'Delete',
+	];
+
+	private static ?array $cslStateCache = null;
+
+	// -----------------------------------------------------------------------
+	// Identity
+	// -----------------------------------------------------------------------
+
+	/**
+	 * One category for every tool. Deriving it from the namespace would give
+	 * `topics`, `articles`, `options`, which collide with core MCP for J.
+	 */
+	public function getCategory(): string
+	{
+		return 'cs_learning';
+	}
+
+	// -----------------------------------------------------------------------
+	// Presence
+	// -----------------------------------------------------------------------
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	protected function cslState(): array
+	{
+		if (self::$cslStateCache !== null) {
+			return self::$cslStateCache;
+		}
+
+		$db   = $this->db;
+		$rows = $db->setQuery(
+			$db->createQuery()
+				->select($db->quoteName(['extension_id', 'type', 'element', 'folder', 'enabled', 'manifest_cache']))
+				->from($db->quoteName('#__extensions'))
+				->whereIn($db->quoteName('element'), ['com_cslearning', 'cslearning', 'cslearningtopics', 'pkg_cslearning'], ParameterType::STRING)
+		)->loadAssocList() ?: [];
+
+		$found = ['component' => null, 'system' => null, 'fields' => null, 'package' => null];
+
+		foreach ($rows as $row) {
+			if ($row['type'] === 'component') {
+				$found['component'] = $row;
+			} elseif ($row['type'] === 'package') {
+				$found['package'] = $row;
+			} elseif ($row['type'] === 'plugin' && $row['folder'] === 'system' && $row['element'] === 'cslearning') {
+				$found['system'] = $row;
+			} elseif ($row['type'] === 'plugin' && $row['folder'] === 'fields') {
+				$found['fields'] = $row;
+			}
+		}
+
+		$version = static function (?array $row): ?string {
+			$decoded = json_decode((string) ($row['manifest_cache'] ?? ''), true);
+
+			return \is_array($decoded) && !empty($decoded['version']) ? (string) $decoded['version'] : null;
+		};
+
+		$tables = $db->getTableList();
+		$has    = static fn (string $t): bool => \in_array($db->getPrefix() . $t, $tables, true);
+
+		return self::$cslStateCache = [
+			'installed'              => $found['component'] !== null && is_dir(JPATH_ADMINISTRATOR . '/components/com_cslearning') && $has('cslearning_topics'),
+			'extension_id'           => (int) ($found['component']['extension_id'] ?? 0),
+			'version'                => $version($found['component']),
+			'package_version'        => $version($found['package']),
+			'component_enabled'      => (int) ($found['component']['enabled'] ?? 0) === 1,
+			'system_plugin_version'  => $version($found['system']),
+			'system_plugin_enabled'  => (int) ($found['system']['enabled'] ?? 0) === 1,
+			'fields_plugin_version'  => $version($found['fields']),
+			'fields_plugin_enabled'  => (int) ($found['fields']['enabled'] ?? 0) === 1,
+			'tables'                 => [
+				'cslearning_topics'        => $has('cslearning_topics'),
+				'cslearning_attempts'      => $has('cslearning_attempts'),
+				'cslearning_article_order' => $has('cslearning_article_order'),
+			],
+			'helpers'                => class_exists(QuizHelper::class) && class_exists(FieldsHelper::class),
+		];
+	}
+
+	/**
+	 * Null when the tools can run, otherwise the error to return. Called first by
+	 * every tool, before any CS Continuous Learning class is touched.
+	 */
+	protected function cslCheck(): ?ToolResult
+	{
+		$state = $this->cslState();
+
+		if (!$state['installed']) {
+			return ToolResult::json([
+				'ok'    => false,
+				'error' => 'CS Continuous Learning (com_cslearning) is not installed on this site. Expected '
+					. 'administrator/components/com_cslearning, its #__extensions row and the #__cslearning_topics table.',
+				'note'  => 'CS Continuous Learning is free from cybersalt.com. These tools need version ' . self::CSL_MIN_VERSION . ' or later.',
+			], true);
+		}
+
+		if ($state['version'] !== null && version_compare($state['version'], self::CSL_MIN_VERSION, '<')) {
+			return ToolResult::json([
+				'ok'    => false,
+				'error' => 'CS Continuous Learning ' . $state['version'] . ' is installed, but these tools need '
+					. self::CSL_MIN_VERSION . ' or later (saved attempts, fixed question ids and server-side marking came in 3.0.0). Update it first.',
+			], true);
+		}
+
+		if (!$state['helpers']) {
+			return ToolResult::json([
+				'ok'    => false,
+				'error' => 'CS Continuous Learning is registered but its classes cannot be loaded '
+					. '(CSLearning\\Component\\CSLearning\\Administrator\\Helper\\QuizHelper). The install may be half-finished, '
+					. 'or Joomla\'s autoload map is stale: delete administrator/cache/autoload_psr4.php.',
+			], true);
+		}
+
+		$this->cslLoadLanguage();
+
+		return null;
+	}
+
+	/**
+	 * Refuse arguments the schema doesn't declare, so a near miss (topic_id for
+	 * topic_ids) can't quietly drop a filter and return everything. Argument-free
+	 * tools declare properties as an empty object, hence the cast (core's
+	 * refuseUnknownArguments() throws a TypeError on those).
+	 */
+	protected function cslRefuseUnknownArguments(array $arguments, bool $writes = false): void
+	{
+		$unknown = array_diff(array_keys($arguments), array_keys((array) ($this->getInputSchema()['properties'] ?? [])));
+
+		if ($unknown !== []) {
+			throw new \InvalidArgumentException(($writes ? 'Nothing was saved. ' : '') . $this->getName()
+				. ' has no argument named ' . implode(', ', $unknown) . '.');
+		}
+	}
+
+	/** Quiz labels (True / False) and admin messages come back as language strings. */
+	protected function cslLoadLanguage(): void
+	{
+		try {
+			$lang = Factory::getApplication()->getLanguage();
+			$lang->load('com_cslearning', JPATH_ADMINISTRATOR)
+				|| $lang->load('com_cslearning', JPATH_ADMINISTRATOR . '/components/com_cslearning');
+			$lang->load('com_cslearning', JPATH_SITE)
+				|| $lang->load('com_cslearning', JPATH_SITE . '/components/com_cslearning');
+		} catch (\Throwable $e) {
+			// Untranslated keys are still readable.
+		}
+	}
+
+	// -----------------------------------------------------------------------
+	// Access control
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Every requirement must pass. A requirement is a level (view, write,
+	 * options, admin; see CSL_ACL) or a core action on com_cslearning
+	 * (core.create, core.edit, core.edit.state, core.delete). core.admin
+	 * always passes, as in Joomla.
+	 */
+	protected function cslRequire(User $actor, string ...$needs): void
+	{
+		if ($actor->guest || (int) $actor->id === 0) {
+			throw new \RuntimeException('CS Continuous Learning tools require an authenticated user.');
+		}
+
+		$where = ' (the Permissions tab in CS Continuous Learning\'s Options, or System → Global Configuration → Permissions). Nothing was read or changed.';
+
+		if (!$actor->authorise('core.manage', self::CSL_COMPONENT)) {
+			throw new \RuntimeException('You need \'Access Administration Interface\' permission (core.manage) on CS Continuous Learning to do this' . $where);
+		}
+
+		foreach ($needs as $need) {
+			$actions = self::CSL_ACL[$need] ?? [$need, 'core.admin'];
+			$ok      = false;
+
+			foreach ($actions as $action) {
+				if ($actor->authorise($action, self::CSL_COMPONENT)) {
+					$ok = true;
+					break;
+				}
+			}
+
+			if (!$ok) {
+				throw new \RuntimeException(
+					'You need ' . implode(' or ', array_map(
+						static fn (string $a): string => '\'' . (self::CSL_ACL_LABELS[$a] ?? $a) . '\' (' . $a . ')',
+						array_unique($actions)
+					)) . ' permission on CS Continuous Learning to do this' . $where
+				);
+			}
+		}
+	}
+
+	/** May the actor read CS Learning's write-only data (the answer key) without per-article rights? */
+	protected function cslCanWrite(User $actor): bool
+	{
+		return $actor->authorise('cslearning.write', self::CSL_COMPONENT) || $actor->authorise('core.admin', self::CSL_COMPONENT);
+	}
+
+	/**
+	 * May the actor edit this core Joomla article? Mirrors com_content and
+	 * PermissionHelper::canEditArticle: core.edit on the article, or
+	 * core.edit.own when they created it.
+	 */
+	protected function cslCanEditArticle(User $actor, int $articleId, int $createdBy): bool
+	{
+		$asset = 'com_content.article.' . $articleId;
+
+		if ($actor->authorise('core.edit', $asset)) {
+			return true;
+		}
+
+		return $createdBy > 0 && $createdBy === (int) $actor->id && $actor->authorise('core.edit.own', $asset);
+	}
+
+	// -----------------------------------------------------------------------
+	// Articles
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Core articles by id, keyed by id (missing ids are left out).
+	 *
+	 * @param int[] $ids
+	 * @return array<int,array<string,mixed>>
+	 */
+	protected function cslArticles(array $ids): array
+	{
+		$ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0)));
+
+		if ($ids === []) {
+			return [];
+		}
+
+		$db   = $this->db;
+		$rows = $db->setQuery(
+			$db->createQuery()
+				->select($db->quoteName(['a.id', 'a.title', 'a.alias', 'a.state', 'a.catid', 'a.created_by', 'a.access', 'a.language']))
+				->select($db->quoteName('c.title', 'category_title'))
+				->from($db->quoteName('#__content', 'a'))
+				->join('LEFT', $db->quoteName('#__categories', 'c'), $db->quoteName('c.id') . ' = ' . $db->quoteName('a.catid'))
+				->whereIn($db->quoteName('a.id'), $ids)
+		)->loadAssocList('id') ?: [];
+
+		$out = [];
+
+		foreach ($rows as $id => $row) {
+			$out[(int) $id] = [
+				'id'             => (int) $row['id'],
+				'title'          => (string) $row['title'],
+				'alias'          => (string) $row['alias'],
+				'state'          => (int) $row['state'],
+				'catid'          => (int) $row['catid'],
+				'category_title' => (string) ($row['category_title'] ?? ''),
+				'created_by'     => (int) $row['created_by'],
+				'access'         => (int) $row['access'],
+				'language'       => (string) $row['language'],
+			];
+		}
+
+		return $out;
+	}
+
+	/**
+	 * One article the actor may edit, or an exception saying why not.
+	 *
+	 * @return array<string,mixed>
+	 */
+	protected function cslEditableArticle(User $actor, int $articleId): array
+	{
+		$article = $this->cslArticles([$articleId])[$articleId] ?? null;
+
+		if ($article === null) {
+			throw new \InvalidArgumentException('Article ' . $articleId . ' does not exist.');
+		}
+
+		if (!$this->cslCanEditArticle($actor, $articleId, $article['created_by'])) {
+			throw new \RuntimeException('You may not edit article ' . $articleId . ' ("' . $article['title'] . '") in Joomla\'s Articles '
+				. '(core.edit, or core.edit.own on your own article). CS Continuous Learning stores topics and quizzes on the article, '
+				. 'so changing them needs that right too. Nothing was changed.');
+		}
+
+		return $article;
+	}
+
+	// -----------------------------------------------------------------------
+	// Custom field values
+	// -----------------------------------------------------------------------
+
+	/** Id of one of the four article fields; 0 when it is missing and not required. */
+	protected function cslFieldId(string $short, bool $required = true): int
+	{
+		$id = FieldsHelper::getFieldId($this->db, self::CSL_FIELDS[$short]);
+
+		if ($id === 0 && $required) {
+			throw new \RuntimeException('The "' . self::CSL_FIELDS[$short] . '" custom field is missing from Content → Fields. '
+				. 'Run repair_cslearning_fields (the same repair CS Continuous Learning runs when the article editor opens).');
+		}
+
+		return $id;
+	}
+
+	protected function cslFieldValue(int $fieldId, int $itemId): ?string
+	{
+		$db   = $this->db;
+		$item = (string) $itemId;
+
+		$value = $db->setQuery(
+			$db->createQuery()
+				->select($db->quoteName('value'))
+				->from($db->quoteName('#__fields_values'))
+				->where($db->quoteName('field_id') . ' = :fid')
+				->where($db->quoteName('item_id') . ' = :item')
+				->bind(':fid', $fieldId, ParameterType::INTEGER)
+				->bind(':item', $item),
+			0,
+			1
+		)->loadResult();
+
+		return $value === null ? null : (string) $value;
+	}
+
+	/** Replace a single-value field; null removes it (the field's default then applies). */
+	protected function cslSetFieldValue(int $fieldId, int $itemId, ?string $value): void
+	{
+		$db   = $this->db;
+		$item = (string) $itemId;
+
+		$db->setQuery(
+			$db->createQuery()
+				->delete($db->quoteName('#__fields_values'))
+				->where($db->quoteName('field_id') . ' = :fid')
+				->where($db->quoteName('item_id') . ' = :item')
+				->bind(':fid', $fieldId, ParameterType::INTEGER)
+				->bind(':item', $item)
+		)->execute();
+
+		if ($value !== null) {
+			$row = (object) ['field_id' => $fieldId, 'item_id' => $item, 'value' => $value];
+			$db->insertObject('#__fields_values', $row);
+		}
+	}
+
+	/**
+	 * Topic ids assigned to each article, keyed by article id.
+	 *
+	 * @param int[] $articleIds
+	 * @return array<int,int[]>
+	 */
+	protected function cslArticleTopicIds(array $articleIds): array
+	{
+		$fieldId = $this->cslFieldId('topics', false);
+
+		if (!$fieldId || $articleIds === []) {
+			return [];
+		}
+
+		$db    = $this->db;
+		$items = array_map('strval', array_map('intval', $articleIds));
+		$query = $db->createQuery();
+
+		$query->select($db->quoteName(['item_id', 'value']))
+			->from($db->quoteName('#__fields_values'))
+			->where($db->quoteName('field_id') . ' = :fid')
+			->where($db->quoteName('item_id') . ' IN (' . implode(',', $query->bindArray($items, ParameterType::STRING)) . ')')
+			->bind(':fid', $fieldId, ParameterType::INTEGER);
+
+		$map = [];
+
+		foreach ($db->setQuery($query)->loadObjectList() as $row) {
+			if (is_numeric($row->value) && (int) $row->value > 0) {
+				$map[(int) $row->item_id][] = (int) $row->value;
+			}
+		}
+
+		return array_map(static fn (array $ids): array => array_values(array_unique($ids)), $map);
+	}
+
+	// -----------------------------------------------------------------------
+	// Topics
+	// -----------------------------------------------------------------------
+
+	/** @return array<string,mixed> the full topic row */
+	protected function cslTopic(int $topicId): array
+	{
+		$db  = $this->db;
+		$row = $db->setQuery(
+			$db->createQuery()
+				->select('*')
+				->from($db->quoteName(self::CSL_TOPICS))
+				->where($db->quoteName('id') . ' = :id')
+				->bind(':id', $topicId, ParameterType::INTEGER)
+		)->loadAssoc();
+
+		if (!$row) {
+			throw new \InvalidArgumentException('Topic ' . $topicId . ' does not exist. list_cslearning_topics lists them.');
+		}
+
+		return $row;
+	}
+
+	/**
+	 * @param int[] $ids
+	 * @return array<int,array{id:int,title:string,state:int}>
+	 */
+	protected function cslTopicsById(array $ids): array
+	{
+		$ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0)));
+
+		if ($ids === []) {
+			return [];
+		}
+
+		$db   = $this->db;
+		$rows = $db->setQuery(
+			$db->createQuery()
+				->select($db->quoteName(['id', 'title', 'state']))
+				->from($db->quoteName(self::CSL_TOPICS))
+				->whereIn($db->quoteName('id'), $ids)
+		)->loadAssocList('id') ?: [];
+
+		$out = [];
+
+		foreach ($rows as $id => $row) {
+			$out[(int) $id] = ['id' => (int) $id, 'title' => (string) $row['title'], 'state' => (int) $row['state']];
+		}
+
+		return $out;
+	}
+
+	/** The stored picks of a topic ("article id:question key"), the way the site model reads them. */
+	protected function cslPicks(?string $json): array
+	{
+		$list = json_decode((string) $json, true);
+
+		if (!\is_array($list)) {
+			return [];
+		}
+
+		return array_values(array_unique(array_filter(
+			array_map('strval', array_filter($list, 'is_scalar')),
+			static fn (string $ref): bool => (bool) preg_match('/^\d+:[A-Za-z0-9]{1,40}$/', $ref)
+		)));
+	}
+
+	/**
+	 * A front-end link for a topic, not routed: Route under the API application
+	 * has no site menu. Under the Topics menu item when there is one.
+	 */
+	protected function cslTopicLink(int $topicId): string
+	{
+		static $itemId = null;
+
+		if ($itemId === null) {
+			$db     = $this->db;
+			$itemId = (int) $db->setQuery(
+				$db->createQuery()
+					->select($db->quoteName('id'))
+					->from($db->quoteName('#__menu'))
+					->where($db->quoteName('client_id') . ' = 0')
+					->where($db->quoteName('published') . ' = 1')
+					->where($db->quoteName('link') . ' = ' . $db->quote('index.php?option=com_cslearning&view=topics'))
+					->order($db->quoteName('id') . ' ASC'),
+				0,
+				1
+			)->loadResult();
+
+			if (!$itemId) {
+				$itemId = (int) $this->cslStoredParams()->get('topics_menu_item_id', 0);
+			}
+		}
+
+		return 'index.php?option=com_cslearning&view=articles&topic_id=' . $topicId . ($itemId ? '&Itemid=' . $itemId : '');
+	}
+
+	// -----------------------------------------------------------------------
+	// Options storage
+	// -----------------------------------------------------------------------
+
+	/** The component params straight from #__extensions (never the _system cache). */
+	protected function cslStoredParams(): Registry
+	{
+		$db = $this->db;
+
+		return new Registry((string) $db->setQuery(
+			$db->createQuery()
+				->select($db->quoteName('params'))
+				->from($db->quoteName('#__extensions'))
+				->where($db->quoteName('type') . ' = ' . $db->quote('component'))
+				->where($db->quoteName('element') . ' = ' . $db->quote(self::CSL_COMPONENT))
+		)->loadResult());
+	}
+
+	// -----------------------------------------------------------------------
+	// Running the extension's code as a visitor
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Run $fn with $user as the application identity, then put the MCP user
+	 * back. CS Learning's visibility rules (VisibilityHelper) read the identity's
+	 * view levels, so this is how a tool sees what a guest or a learner sees.
+	 */
+	protected function cslAsUser(User $user, callable $fn): mixed
+	{
+		$app      = Factory::getApplication();
+		$previous = $app->getIdentity();
+
+		$app->loadIdentity($user);
+
+		try {
+			return $fn();
+		} finally {
+			$app->loadIdentity($previous);
+		}
+	}
+
+	/** A guest (user id 0) or a real user, for cslAsUser(). */
+	protected function cslVisitor(int $userId): User
+	{
+		if ($userId <= 0) {
+			return new User();
+		}
+
+		$user = Factory::getContainer()->get(UserFactoryInterface::class)->loadUserById($userId);
+
+		if (!$user || (int) $user->id !== $userId) {
+			throw new \InvalidArgumentException('User ' . $userId . ' does not exist.');
+		}
+
+		return $user;
+	}
+
+	// -----------------------------------------------------------------------
+	// Caches
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Clean the site caches a change shows up in: com_content (the article quiz
+	 * renders inside the article), com_cslearning and the page cache. Best
+	 * effort; never fails a write that has already happened.
+	 */
+	protected function cslCleanCache(): void
+	{
+		try {
+			$factory = Factory::getContainer()->get(CacheControllerFactoryInterface::class);
+
+			foreach (['com_content', 'com_cslearning', 'page', '_system'] as $group) {
+				foreach (array_unique([JPATH_SITE . '/cache', JPATH_ADMINISTRATOR . '/cache']) as $base) {
+					if (is_dir($base)) {
+						$factory->createCacheController('callback', ['defaultgroup' => $group, 'cachebase' => $base])->clean();
+					}
+				}
+			}
+		} catch (\Throwable $e) {
+			// Best effort.
+		}
+	}
+
+	// -----------------------------------------------------------------------
+	// Arguments
+	// -----------------------------------------------------------------------
+
+	/** Positive integer ids from an array argument; refuses anything else rather than dropping it. */
+	protected function cslIdList(array $arguments, string $key, bool $required = true): array
+	{
+		$raw = $arguments[$key] ?? [];
+
+		if (!\is_array($raw)) {
+			throw new \InvalidArgumentException($key . ' must be an array of positive integer ids.');
+		}
+
+		$ids = [];
+
+		foreach ($raw as $value) {
+			if (!is_numeric($value) || (int) $value <= 0 || (string) (int) $value !== trim((string) $value)) {
+				throw new \InvalidArgumentException($key . ' must contain only positive integer ids; got ' . json_encode($value) . '.');
+			}
+
+			$ids[] = (int) $value;
+		}
+
+		$ids = array_values(array_unique($ids));
+
+		if ($required && $ids === []) {
+			throw new \InvalidArgumentException($key . ' is required (an array of positive integer ids).');
+		}
+
+		return $ids;
+	}
+
+	protected function cslLimit(array $arguments, int $default = 50, int $max = 200): int
+	{
+		return max(1, min($max, (int) ($arguments['limit'] ?? $default)));
+	}
+
+	protected function cslOffset(array $arguments): int
+	{
+		return max(0, (int) ($arguments['offset'] ?? 0));
+	}
+
+	/** An optional boolean argument; refuses anything but true/false/0/1. */
+	protected function cslBool(array $arguments, string $key, bool $default): bool
+	{
+		if (!\array_key_exists($key, $arguments) || $arguments[$key] === null) {
+			return $default;
+		}
+
+		$value = $arguments[$key];
+
+		if (\is_bool($value)) {
+			return $value;
+		}
+
+		if ($value === 0 || $value === 1 || $value === '0' || $value === '1') {
+			return (bool) (int) $value;
+		}
+
+		throw new \InvalidArgumentException($key . ' must be true or false.');
+	}
+}
