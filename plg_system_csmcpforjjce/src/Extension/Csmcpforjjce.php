@@ -104,14 +104,15 @@ use Joomla\Event\SubscriberInterface;
  *       directly and therefore own the merge semantics explicitly — including
  *       preserving the orphaned keys the UI would have kept.
  *
- * v1.0.0 ships 21 tools across 5 categories. Two tools that an equivalent
- * add-on for another extension would have are deliberately absent: there is no
- * profile import (see point 1 above), and there is no `set_jce_config` — the
- * only two meaningful settings in com_jce's component configuration are
- * `allow_profile_guests` and `profile_groups_whitelist`, both of which are
- * security controls that override every profile, and both of which should be
- * changed as a deliberate human act in JCE's Preferences screen rather than as
- * a side effect of an automated call.
+ * One tool an equivalent add-on for another extension would have is
+ * deliberately absent: there is no profile import (see point 1 above). The
+ * guided setup (`plan_jce_setup`) returns the field-level calls to make
+ * instead of applying a set of profiles itself, for the same reason.
+ *
+ * Every JCE settings screen has a tool (Tim, 2026-12-02, issue #18): Options
+ * and Global Configuration through `set_jce_config`, Permissions through
+ * `set_jce_permission`, Mediabox through `set_jce_mediabox_config`, profiles
+ * through the profile tools. Each needs what the matching JCE screen needs.
  */
 final class Csmcpforjjce extends CMSPlugin implements SubscriberInterface
 {
@@ -152,6 +153,17 @@ final class Csmcpforjjce extends CMSPlugin implements SubscriberInterface
 		\Cybersalt\Plugin\System\Csmcpforjjce\Tools\Diagnostics\GetConfigTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjjce\Tools\Diagnostics\CheckHealthTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjjce\Tools\Diagnostics\AuditProfilesTool::class,
+
+		// Settings outside the profiles — Options, Global Configuration, the
+		// download key, Permissions and Mediabox.
+		\Cybersalt\Plugin\System\Csmcpforjjce\Tools\Config\SetConfigTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjjce\Tools\Config\GetPermissionsTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjjce\Tools\Config\SetPermissionTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjjce\Tools\Config\GetMediaboxConfigTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjjce\Tools\Config\SetMediaboxConfigTool::class,
+
+		// Guided setup — returns the calls to make; writes nothing itself.
+		\Cybersalt\Plugin\System\Csmcpforjjce\Tools\Setup\PlanSetupTool::class,
 	];
 
 	public static function getSubscribedEvents(): array

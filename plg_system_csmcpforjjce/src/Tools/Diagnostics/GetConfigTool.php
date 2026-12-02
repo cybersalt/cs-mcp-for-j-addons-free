@@ -14,6 +14,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjjce\Tools\Diagnostics;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjjce\Tools\JceBootTrait;
+use Cybersalt\Plugin\System\Csmcpforjjce\Tools\JceSettingsTrait;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\User\User;
 
@@ -43,48 +44,41 @@ use Joomla\CMS\User\User;
 final class GetConfigTool extends AbstractTool
 {
 	use JceBootTrait;
+	use JceSettingsTrait;
 
-	/** The ACL actions declared in `administrator/components/com_jce/access.xml`. */
+	/** The ACL actions declared in `administrator/components/com_jce/access.xml` (2.9.99.16 and 3.0.7). */
 	private const ACL_ACTIONS = [
-		'core.admin'      => 'Configure com_jce permissions.',
-		'core.manage'     => 'Access the JCE administration area.',
-		'jce.config'      => 'Edit JCE preferences.',
-		'jce.profiles'    => 'Create, edit, import, export and delete editor profiles. This is the action that CVE-2026-48907\'s profiles.import task was missing.',
-		'jce.preferences' => 'Edit editor preferences.',
-		'jce.browser'     => 'Use the file browser.',
-		'jce.mediabox'    => 'Use the media box.',
+		'core.admin'   => 'Configure JCE\'s permissions and Options.',
+		'core.manage'  => 'Access the JCE administration area.',
+		'jce.config'   => 'Edit JCE\'s Global Configuration (the editor plugin\'s settings).',
+		'jce.profiles' => 'Create, edit, import, export and delete editor profiles. This is the action that CVE-2026-48907\'s profiles.import task was missing.',
+		'jce.browser'  => 'Use the file browser.',
+		'jce.mediabox' => 'Edit the JCE Mediabox settings.',
 	];
 
 	public function getName(): string { return 'get_jce_config'; }
 
 	public function getDescription(): string
 	{
-		return 'Return com_jce\'s component configuration, with the two security parameters that '
-			. 'override every profile explained in full. '
-			. 'THE HEADLINE IS WHAT IS ABSENT. com_jce\'s config.xml has three fieldsets and eight '
-			. 'fields: an ACL rules field, six presentation and help settings, and two security '
-			. 'settings. There are NO global file, folder, upload or extension restrictions anywhere in '
-			. 'it. Every directory root, allowed-extension list, maximum upload size and '
-			. 'upload/delete/rename flag is per-profile, inside #__wf_profiles.params. If you are '
-			. 'looking for "what can users upload", this is the wrong tool — use '
-			. 'get_jce_profile_params, or audit_jce_profiles for the site-wide view. '
-			. 'allow_profile_guests: when 0 (the default), unauthenticated visitors are returned no '
-			. 'profile at all, checked before any profile is evaluated (classes/application.php:331-337). '
-			. 'When 1, guests are eligible for any profile matching the Public group — which, combined '
-			. 'with an upload permission, is an unauthenticated upload endpoint. Worth verifying '
-			. 'deliberately. '
-			. 'profile_groups_whitelist: a hard cap on which user groups can ever receive a JCE profile. '
-			. 'Added in 2.9.99.7 specifically in response to the CVE-2026-48907 exploitation campaign. '
-			. 'When non-empty it is intersected with the user\'s groups during matching '
-			. '(application.php:386-387) AND with incoming `types` on every profile save '
-			. '(models/profile.php:612-616) — silently, in both cases. A profile assigned to a group '
-			. 'outside it will appear to save correctly and then never match. '
-			. 'Also reports updates_key presence (NOT its value — it is a credential), which gates '
-			. 'downloads from the vendor\'s update server and nothing else, and the seven ACL actions '
-			. 'from access.xml with what each governs. '
-			. 'Read-only. This tool does not write component configuration; there is no set_jce_config '
-			. 'in this add-on, because the only two meaningful settings here are security controls that '
-			. 'should be changed deliberately in the JCE Preferences screen.';
+		return 'Return every JCE setting outside the editor profiles, with its current value, label, default '
+			. 'and allowed choices, from two screens: JCE\'s Options (com_jce\'s component settings: help links, '
+			. 'news feed, the two security settings below, and on Pro "replace media manager") and JCE\'s Global '
+			. 'Configuration (stored in the JCE editor plugin: HTML cleanup, sanitising, doctype, entity '
+			. 'encoding, root block, editor CSS, compression, cookies, custom editor config, and on Pro the '
+			. 'fallback editor). Change any of them with set_jce_config. '
+			. 'There are NO global file, folder, upload or extension restrictions here. Every directory, '
+			. 'allowed-extension list, maximum upload size and upload/delete/rename switch is per profile, '
+			. 'inside #__wf_profiles.params: use get_jce_profile_params, or audit_jce_profiles for the whole site. '
+			. 'allow_profile_guests: when 0 (the default), visitors who are not logged in get no profile at all, '
+			. 'checked before any profile is evaluated (classes/application.php:331-337). When 1, they are '
+			. 'eligible for any profile matching the Public group, which with an upload permission is an '
+			. 'upload endpoint for anyone. '
+			. 'profile_groups_whitelist: a hard cap on which user groups can ever get a JCE profile, added in '
+			. '2.9.99.7 in response to CVE-2026-48907. When set, JCE intersects it with the user\'s groups while '
+			. 'matching and with a profile\'s groups whenever the profile is saved in JCE, silently both times. '
+			. 'Also reports whether the download key is set (never the key itself), and JCE\'s six permissions '
+			. 'from access.xml with what each governs; get_jce_permissions shows who has them. '
+			. 'Read-only.';
 	}
 
 	public function getInputSchema(): array
@@ -108,7 +102,16 @@ final class GetConfigTool extends AbstractTool
 		$whitelist = $this->jceGroupsWhitelist();
 		$guests    = $this->jceAllowProfileGuests();
 
-		$updatesKey = trim((string) $params->get('updates_key', ''));
+		$optionsFields = $this->jceOptionsFields();
+		$globalFields  = $this->jceGlobalConfigFields();
+		$editorRow     = $this->jceExtensionRow('plugin', 'jce', 'editors');
+		$globalValues  = [];
+
+		foreach ($globalFields as $name => $spec) {
+			$globalValues[$name] = $editorRow !== null && \array_key_exists($name, $editorRow['params'])
+				? $editorRow['params'][$name]
+				: $spec['default'];
+		}
 
 		$response = [
 			'ok'      => true,
@@ -143,14 +146,8 @@ final class GetConfigTool extends AbstractTool
 							. 'something narrower.',
 				],
 			],
-			'updates_key' => [
-				'set'     => $updatesKey !== '',
-				'length'  => \strlen($updatesKey),
-				'meaning' => 'The Pro subscription key. Defined by plg_system_jce '
-					. '(forms/updates.xml) and stored in com_jce\'s params. Its ONLY consumer appends '
-					. 'it to vendor download URLs (plg_installer_jce/jce.php:45). It gates DOWNLOADS, '
-					. 'never features — a Pro site whose subscription has lapsed is still fully Pro. '
-					. 'The value is deliberately not returned: it is a credential.',
+			'download_key' => $this->jceDownloadKeyStatus() + [
+				'set_with' => 'set_jce_config download_key (write-only)',
 			],
 			'standard' => [
 				'custom_help'  => $params->get('custom_help', '0'),
@@ -160,6 +157,18 @@ final class GetConfigTool extends AbstractTool
 				'feed'         => $params->get('feed', '0'),
 				'feed_limit'   => $params->get('feed_limit', '2'),
 				'inline_help'  => $params->get('inline_help', '1'),
+			],
+			'options' => [
+				'screen'   => 'JCE → Options (com_jce\'s component settings)',
+				'values'   => array_map(fn (string $name): mixed => $params->get($name, $optionsFields[$name]['default']), array_combine(array_keys($optionsFields), array_keys($optionsFields))),
+				'settings' => $this->jceDescribeFields($optionsFields),
+				'set_with' => 'set_jce_config options. Needs Configure ACL & Options or Configure Options Only on JCE as well.',
+			],
+			'global_configuration' => [
+				'screen'   => 'JCE → Global Configuration (stored in the JCE editor plugin, plg_editors_jce)',
+				'values'   => $globalValues,
+				'settings' => $this->jceDescribeFields($globalFields),
+				'set_with' => 'set_jce_config global_configuration. sanitize_html and verify_html can be turned on there but not off.',
 			],
 			'acl_actions' => self::ACL_ACTIONS,
 			'acl_note'    => 'Every task in JceControllerProfiles now checks jce.profiles on top of the '

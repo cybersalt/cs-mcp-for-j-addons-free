@@ -581,8 +581,8 @@ trait JceSafetyTrait
 					. 'not in it. JCE intersects incoming types with that whitelist on every save '
 					. '(models/profile.php:612-616) and reports nothing, so those groups have been '
 					. 'dropped from this write. The whitelist is a deliberate hard cap added in 2.9.99.7 '
-					. 'as part of the CVE-2026-48907 remediation — widen it in JCE\'s own Preferences '
-					. 'screen if that is genuinely intended.',
+					. 'as part of the CVE-2026-48907 remediation — widen it with set_jce_config (or JCE\'s '
+					. 'Options screen) if that is genuinely intended.',
 				implode(', ', $dropped)
 			),
 		];
