@@ -66,8 +66,15 @@ final class GetLearnerProgressTool extends AbstractTool
 		$this->cslRefuseUnknownArguments($arguments);
 		$this->cslRequire($actor, 'view');
 
-		$db      = $this->db;
-		$learner = $this->cslVisitor($this->requirePositiveInt($arguments, 'user_id'));
+		$db        = $this->db;
+		$learnerId = $this->requirePositiveInt($arguments, 'user_id');
+
+		// Learners are users with saved results; anyone else needs the right to manage users, so this can't list accounts.
+		if (!$actor->authorise('core.manage', 'com_users') && !$this->cslHasAttempts($learnerId)) {
+			throw new \InvalidArgumentException('User ' . $learnerId . ' has no saved quiz results. list_cslearning_attempts lists the learners who do.');
+		}
+
+		$learner = $this->cslVisitor($learnerId);
 		$userId  = (int) $learner->id;
 		$summary = AttemptHelper::quizSummary($db, $userId);
 		$titles  = $this->cslQuizTitles($summary);
@@ -123,6 +130,21 @@ final class GetLearnerProgressTool extends AbstractTool
 			'quizzes'        => $quizzes,
 			'latest_results' => $recent,
 		]);
+	}
+
+	private function cslHasAttempts(int $userId): bool
+	{
+		$db = $this->db;
+
+		return (bool) $db->setQuery(
+			$db->createQuery()
+				->select('1')
+				->from($db->quoteName(self::CSL_ATTEMPTS))
+				->where($db->quoteName('user_id') . ' = :uid')
+				->bind(':uid', $userId, ParameterType::INTEGER),
+			0,
+			1
+		)->loadResult();
 	}
 
 	/**

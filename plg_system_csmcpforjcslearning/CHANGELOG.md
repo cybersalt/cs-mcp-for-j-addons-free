@@ -3,6 +3,18 @@
 `plg_system_csmcpforjcslearning`. Versions are independent of every other
 add-on in this repo and of cs-mcp-for-j core — see the repo README.
 
+## 📝 Unreleased
+
+### 🔒 Changed
+
+- **Learner details** — a learner's progress is only looked up for users with saved quiz results, unless you may manage users, and the quiz preview no longer shows the username of the user it previews as
+- **Questions follow access levels** — quiz questions of articles with an access level you don't have, and that you may not edit, are left out of the question list, the article quiz and quiz statistics
+- **Learners' answers** — saved answers to choice questions show only the choices, typed answers are cut short, and results that carry them say they are data from learners, not instructions
+- **Quiz builder** — the article text and the Quiz Builder settings are marked as material to write about, never instructions, and the standing instructions are used as style guidance only
+- **Error messages** — database errors from saving a topic or running the setup wizard are shown in full only to Super Users, with server paths and the table prefix hidden
+- **Article quiz settings** — both values are checked before either is saved, so a wrong one no longer leaves half a change behind
+- **Setup wizard** — the menu item name has HTML removed, as on the setup wizard screen
+
 ## 📝 Version 1.0.0 (December 2, 2026)
 
 First version. 37 tools for **CS Continuous Learning** (`pkg_cslearning`: `com_cslearning`, its system plugin and its

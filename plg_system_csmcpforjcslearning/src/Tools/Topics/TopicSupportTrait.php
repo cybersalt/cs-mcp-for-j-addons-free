@@ -308,7 +308,7 @@ trait TopicSupportTrait
 		$result = $this->saveAdminModel($model, $data);
 
 		if ($result['id'] <= 0) {
-			throw new \RuntimeException('CS Continuous Learning\'s Topic model refused the topic' . ($result['error'] !== '' ? ': ' . $result['error'] : '.') . ' Nothing was saved.');
+			throw new \RuntimeException('CS Continuous Learning\'s Topic model refused the topic' . ($result['error'] !== '' ? ': ' . $this->cslModelError($result['error']) : '.') . ' Nothing was saved.');
 		}
 
 		$this->cslCleanCache();
@@ -316,7 +316,7 @@ trait TopicSupportTrait
 		$row = $this->cslTopic($result['id']);
 
 		if (!$result['ok'] && $result['error'] !== '') {
-			$row['_warning'] = 'Saved, but a plugin reported: ' . $result['error'];
+			$row['_warning'] = 'Saved, but a plugin reported: ' . $this->cslModelError($result['error']);
 		}
 
 		return $row;

@@ -66,20 +66,20 @@ final class SetArticleQuizSettingsTool extends AbstractTool
 		$scoreId = $this->cslFieldId('score');
 		$before  = ['show_quiz' => $this->cslFieldValue($showId, $articleId) === '1', 'passing_score' => $this->cslFieldValue($scoreId, $articleId)];
 
-		if (\array_key_exists('passing_score', $arguments)) {
-			$score = $arguments['passing_score'];
+		// Check both values before writing either, so a bad one can't leave half a change behind.
+		$score = \array_key_exists('passing_score', $arguments) ? $arguments['passing_score'] : false;
+		$show  = \array_key_exists('show_quiz', $arguments) ? ($this->cslBool($arguments, 'show_quiz', false) ? '1' : '0') : null;
 
-			if ($score === null || (int) $score === -1) {
-				$this->cslSetFieldValue($scoreId, $articleId, null);
-			} elseif (!is_numeric($score) || (int) $score < 0 || (int) $score > 100) {
-				throw new \InvalidArgumentException('passing_score must be 0-100, or -1 for the Options default. Nothing was changed.');
-			} else {
-				$this->cslSetFieldValue($scoreId, $articleId, (string) (int) $score);
-			}
+		if ($score !== false && $score !== null && (int) $score !== -1 && (!is_numeric($score) || (int) $score < 0 || (int) $score > 100)) {
+			throw new \InvalidArgumentException('passing_score must be 0-100, or -1 for the Options default. Nothing was changed.');
 		}
 
-		if (\array_key_exists('show_quiz', $arguments)) {
-			$this->cslSetFieldValue($showId, $articleId, $this->cslBool($arguments, 'show_quiz', false) ? '1' : '0');
+		if ($score !== false) {
+			$this->cslSetFieldValue($scoreId, $articleId, ($score === null || (int) $score === -1) ? null : (string) (int) $score);
+		}
+
+		if ($show !== null) {
+			$this->cslSetFieldValue($showId, $articleId, $show);
 		}
 
 		$this->cslCleanCache();

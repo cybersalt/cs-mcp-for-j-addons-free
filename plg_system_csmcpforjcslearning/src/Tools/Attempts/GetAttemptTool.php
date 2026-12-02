@@ -90,7 +90,7 @@ final class GetAttemptTool extends AbstractTool
 				'n'           => $n + 1,
 				'article_id'  => $aid,
 				'question_id' => $key,
-				'given'       => $mayKey ? (string) ($entry['given'] ?? '') : '(hidden: you may not see the answers of this article)',
+				'given'       => $mayKey ? $this->cslLearnerAnswer((string) ($q['question_type'] ?? ''), (string) ($entry['given'] ?? '')) : '(hidden: you may not see the answers of this article)',
 				'correct'     => (bool) ($entry['correct'] ?? false),
 			];
 
@@ -121,6 +121,7 @@ final class GetAttemptTool extends AbstractTool
 			'passed'        => (int) $row['passed'] === 1,
 			'created'       => (string) $row['created'],
 			'answers'       => $out,
+			'note'          => self::CSL_LEARNER_TEXT_NOTICE,
 		]);
 	}
 }

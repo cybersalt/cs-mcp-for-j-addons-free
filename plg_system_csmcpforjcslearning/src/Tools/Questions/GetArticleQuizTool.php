@@ -65,6 +65,10 @@ final class GetArticleQuizTool extends AbstractTool
 			throw new \InvalidArgumentException('Article ' . $articleId . ' does not exist.');
 		}
 
+		if (!$this->cslMayReadQuestions($actor, $articleId, $article['created_by'], $article['access'])) {
+			throw new \RuntimeException('Article ' . $articleId . ' has an access level you do not have, and you may not edit it, so its quiz is not shown to you.');
+		}
+
 		$mayAnswers = $this->cslCanEditArticle($actor, $articleId, $article['created_by']) || $this->cslCanWrite($actor);
 		$answers    = $this->cslBool($arguments, 'include_answers', true) && $mayAnswers;
 

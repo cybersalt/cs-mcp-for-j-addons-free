@@ -14,6 +14,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Options;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\CsLearningBootTrait;
+use Joomla\CMS\Filter\InputFilter;
 use Joomla\CMS\Filter\OutputFilter;
 use Joomla\CMS\Table\Menu as MenuTable;
 use Joomla\CMS\User\User;
@@ -71,7 +72,12 @@ final class RunSetupWizardTool extends AbstractTool
 		$this->cslRequire($actor, 'admin');
 
 		$db    = $this->db;
-		$name  = $this->requireString($arguments, 'name');
+		// Filtered like the admin wizard's name (getString: tags removed).
+		$name  = trim((string) InputFilter::getInstance()->clean($this->requireString($arguments, 'name'), 'string'));
+
+		if ($name === '') {
+			throw new \InvalidArgumentException('name has no text left once HTML is removed.');
+		}
 		$alias = OutputFilter::stringURLSafe($this->requireString($arguments, 'alias'));
 
 		if ($alias === '') {
@@ -147,7 +153,7 @@ final class RunSetupWizardTool extends AbstractTool
 		if (!$menuTable->check() || !$menuTable->store()) {
 			return ToolResult::json([
 				'ok'      => false,
-				'error'   => 'Joomla refused the menu item: ' . (string) $menuTable->getError() . ' (an item with alias "' . $alias . '" may already exist at the top level of a site menu).',
+				'error'   => 'Joomla refused the menu item: ' . $this->cslModelError((string) $menuTable->getError()) . ' (an item with alias "' . $alias . '" may already exist at the top level of a site menu).',
 				'created' => $created,
 			], true);
 		}

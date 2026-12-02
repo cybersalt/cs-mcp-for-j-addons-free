@@ -70,7 +70,7 @@ final class ListQuestionsTool extends AbstractTool
 		$questionsId = $this->cslFieldId('questions');
 		$query       = $db->createQuery();
 
-		$query->select($db->quoteName(['a.id', 'a.title', 'a.state', 'a.created_by', 'fv.value']))
+		$query->select($db->quoteName(['a.id', 'a.title', 'a.state', 'a.created_by', 'a.access', 'fv.value']))
 			->from($db->quoteName('#__fields_values', 'fv'))
 			->join('INNER', $db->quoteName('#__content', 'a'), $db->quoteName('a.id') . ' = ' . $db->quoteName('fv.item_id'))
 			->join('LEFT', $db->quoteName(self::CSL_ORDER, 'o'), $db->quoteName('o.article_id') . ' = ' . $db->quoteName('a.id'))
@@ -100,8 +100,14 @@ final class ListQuestionsTool extends AbstractTool
 		$limit   = $this->cslLimit($arguments, 100, 500);
 		$all     = [];
 		$hidden  = 0;
+		$withheld = 0;
 
 		foreach ($db->setQuery($query)->loadObjectList() ?: [] as $article) {
+			if (!$this->cslMayReadQuestions($actor, (int) $article->id, (int) $article->created_by, (int) $article->access)) {
+				$withheld++;
+				continue;
+			}
+
 			$prepared = QuizHelper::prepareQuestions(json_decode((string) $article->value, true), (int) $article->id);
 			$show     = $answers && ($writer || $this->cslCanEditArticle($actor, (int) $article->id, (int) $article->created_by));
 
@@ -139,6 +145,7 @@ final class ListQuestionsTool extends AbstractTool
 			'count'     => \count(\array_slice($all, $offset, $limit)),
 			'questions' => \array_slice($all, $offset, $limit),
 			'note'      => $hidden > 0 ? 'Answers left out for ' . $hidden . ' article(s) you may not edit.' : null,
+			'withheld'  => $withheld > 0 ? $withheld . ' article(s) left out: they have an access level you do not have and you may not edit them.' : null,
 		], static fn ($v): bool => $v !== null));
 	}
 }

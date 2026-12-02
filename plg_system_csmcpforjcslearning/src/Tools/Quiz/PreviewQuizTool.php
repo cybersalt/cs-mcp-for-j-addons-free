@@ -76,7 +76,7 @@ final class PreviewQuizTool extends AbstractTool
 		$type    = (string) ($arguments['quiz_type'] ?? '');
 		$itemId  = $this->requirePositiveInt($arguments, 'item_id');
 		$visitor = $this->cslVisitor((int) ($arguments['as_user_id'] ?? 0));
-		$as      = $visitor->guest ? 'guest' : ['id' => (int) $visitor->id, 'username' => (string) $visitor->username];
+		$as      = $visitor->guest ? 'guest' : ['id' => (int) $visitor->id];
 
 		if ($type === 'article') {
 			$result = $this->cslAsUser($visitor, fn (): array => $this->articlePreview($itemId));

@@ -129,7 +129,12 @@ final class GetQuizStatsTool extends AbstractTool
 			return ToolResult::json(['since' => $since ?: null, 'quizzes' => $quiz, 'popular_topics' => $this->popularTopics()]);
 		}
 
-		return ToolResult::json(['since' => $since ?: null, 'quiz' => $quiz[0] ?? null, 'questions' => $this->perQuestion($type, $itemId, $since)]);
+		return ToolResult::json([
+			'since'     => $since ?: null,
+			'quiz'      => $quiz[0] ?? null,
+			'questions' => $this->perQuestion($type, $itemId, $since),
+			'note'      => self::CSL_LEARNER_TEXT_NOTICE,
+		]);
 	}
 
 	/** @return array<int,array<string,mixed>> right-answer rate per question, hardest first */
@@ -175,11 +180,26 @@ final class GetQuizStatsTool extends AbstractTool
 
 		foreach ($counts as $ref => $c) {
 			[$aid, $key] = explode(':', $ref, 2);
+			$article     = $rows[(int) $aid] ?? null;
+			$type        = (string) ($questions[(int) $aid][$key]['question_type'] ?? '');
+			$given       = [];
+
+			foreach ($c['given'] as $answer => $times) {
+				$answer = $this->cslLearnerAnswer($type, (string) $answer);
+
+				if ($answer !== '') {
+					$given[$answer] = ($given[$answer] ?? 0) + $times;
+				}
+			}
+
+			$c['given'] = $given;
 			arsort($c['given']);
 
 			$out[] = [
 				'ref'                  => $ref,
-				'question'             => $questions[(int) $aid][$key]['question_text'] ?? '(no longer in the article)',
+				'question'             => $article === null || !$this->cslMayReadQuestions($actor, (int) $aid, $article['created_by'], $article['access'])
+					? '(hidden: you do not have this article\'s access level)'
+					: ($questions[(int) $aid][$key]['question_text'] ?? '(no longer in the article)'),
 				'asked'                => $c['asked'],
 				'right'                => $c['right'],
 				'right_rate'           => (int) round($c['right'] / max(1, $c['asked']) * 100),
