@@ -3,7 +3,7 @@
 `plg_system_csmcpforjcslearning`. Versions are independent of every other
 add-on in this repo and of cs-mcp-for-j core — see the repo README.
 
-## 📝 Version 1.0.0 (unreleased)
+## 📝 Version 1.0.0 (December 2, 2026)
 
 First version. 37 tools for **CS Continuous Learning** (`pkg_cslearning`: `com_cslearning`, its system plugin and its
 Topics fields plugin), covering every screen and feature of CS Continuous Learning 3.0.0. Needs **CS Continuous Learning
