@@ -27,7 +27,8 @@ final class GetOptionsTool extends AbstractTool
 	{
 		return 'Every CS Continuous Learning option with its current value, grouped by Options tab: Topics & Articles (page '
 			. 'title, image width, what each article card shows, article sort order, Save Order button), Quiz (heading, default '
-			. 'pass mark, Save Quiz Results, Show Correct Answers, width and colours) and Support (address, URL, label). Also the '
+			. 'pass mark, Save Quiz Results, Show Correct Answers: off = learners see only their score), Styling (theme, dark mode, '
+			. 'colours, width, answer layout, Custom CSS), Quiz Builder and Support (address, URL, label). Also the '
 			. 'values the setup wizard stored. With include_schema: each option\'s type, allowed values, range and default.';
 	}
 
