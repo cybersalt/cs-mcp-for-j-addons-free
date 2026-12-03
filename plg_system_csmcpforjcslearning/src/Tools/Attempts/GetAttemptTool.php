@@ -91,8 +91,15 @@ final class GetAttemptTool extends AbstractTool
 				'article_id'  => $aid,
 				'question_id' => $key,
 				'given'       => $mayKey ? $this->cslLearnerAnswer((string) ($q['question_type'] ?? ''), (string) ($entry['given'] ?? '')) : '(hidden: you may not see the answers of this article)',
-				'correct'     => (bool) ($entry['correct'] ?? false),
+				'correct'     => \array_key_exists('correct', $entry) && $entry['correct'] === null
+					? 'waiting to be marked (Components → CS Continuous Learning Pro → Written Answers)'
+					: (bool) ($entry['correct'] ?? false),
 			];
+
+			// Index lists, letters and the like as the learner saw them (option texts, items …).
+			if ($mayKey && $q !== null && ($label = $this->cslAnswerLabel($q, $item['given'])) !== '' && $label !== $item['given']) {
+				$item['given_as_text'] = $label;
+			}
 
 			if ($q === null) {
 				$item['question'] = '(no longer in the article)';

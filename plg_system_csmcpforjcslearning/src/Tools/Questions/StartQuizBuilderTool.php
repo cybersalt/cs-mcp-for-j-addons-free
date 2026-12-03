@@ -234,11 +234,16 @@ final class StartQuizBuilderTool extends AbstractTool
 			'fill_blank'      => 'Fill in the Blank (a short typed answer)',
 		];
 
+		$pro = $this->cslHasPro()
+			? ' With CS Continuous Learning Pro on this site, also Put in Order, Match the Pairs, Number, Pictures as Answers, '
+				. 'Essay (marked by a person) and Click the Spot (on a picture); offer them where they suit the article.'
+			: '';
+
 		$all = [
 			['key' => 'count', 'ask' => 'How many questions would you like?', 'suggested' => $s['qb_num_questions']],
 			['key' => 'types', 'ask' => 'Which kinds of questions? (Multiple Choice, Best Answer, True/False, Fill in the Blank — or a mix)',
 				'suggested' => array_map(static fn (string $t): string => $labels[$t], $s['qb_types']),
-				'note' => 'If they want a mix, suggest how many of each and let them adjust.'],
+				'note' => 'If they want a mix, suggest how many of each and let them adjust.' . $pro],
 			['key' => 'focus', 'ask' => 'Should the questions cover the whole article, or particular parts or ideas?', 'suggested' => 'the whole article'],
 			['key' => 'difficulty', 'ask' => 'How hard should they be: easy, medium, hard, or a mix?', 'suggested' => $s['qb_difficulty']],
 			['key' => 'learners', 'ask' => 'Who will take this quiz?', 'suggested' => $s['qb_audience'] !== '' ? $s['qb_audience'] : 'ask; no default set'],
@@ -287,6 +292,18 @@ final class StartQuizBuilderTool extends AbstractTool
 				: 'Explanations are optional (site setting).',
 			'style'          => 'Short, clear questions. One idea per question. No trick wording, no double negatives.',
 		];
+
+		// CS Continuous Learning Pro's question types, only when it is on.
+		if ($this->cslHasPro()) {
+			$rules['pro_types'] = [
+				'ordering'      => 'Put in Order: pro_items = the steps or items in the RIGHT order, one per line (3-6 items). Learners see them mixed up.',
+				'matching'      => 'Match the Pairs: pro_pairs = one "Left = Right" per line (3-6 pairs), every right side different.',
+				'numeric'       => 'Number: pro_number = the right number; pro_tolerance when an approximate answer should count; pro_unit if it has one.',
+				'image_answers' => 'Pictures as Answers: only with pictures the user gives you (pro_image_a-d paths) and captions in option_a-d; correct_answers = every right letter.',
+				'essay'         => 'Essay: an open question a person will mark; pro_model_answer = the points a good answer covers. Use sparingly: someone must mark every answer.',
+				'hotspot'       => 'Click the Spot: only with a picture the user gives you (pro_hotspot_image) and the area they describe as pro_hotspot_area "x,y,w,h" in percent; offer to let them draw it in the article editor instead.',
+			];
+		}
 
 		if ($s['qb_audience'] !== '') {
 			$rules['learners'] = 'Learners (site setting): ' . $s['qb_audience'] . '.';

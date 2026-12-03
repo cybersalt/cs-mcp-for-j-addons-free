@@ -37,8 +37,12 @@ final class CheckAnswersTool extends AbstractTool
 		return 'Mark answers to quiz questions with CS Continuous Learning\'s own marking, without saving an attempt: e.g. to '
 			. 'test that a Multiple Choice key is right, or what a fill-in-the-blank accepts. answers: [{article_id, '
 			. 'question_id, answer}], answer being a letter (a-d), "true"/"false", text, or for Multiple Choice the ticked '
-			. 'letters as "a,c" (exactly the right ones count). With passing_score from quiz_type/item_id it also '
-			. 'says pass or fail. Only for articles whose answers you may see (edit rights on the article, or CS Learning Write).';
+			. 'letters as "a,c" (exactly the right ones count). CS Continuous Learning Pro types: numeric a number; '
+			. 'image_answers letters like Multiple Choice; ordering and matching the positions shown by preview_cslearning_quiz '
+			. '(ordering: the items\' positions in the right order, e.g. "2,0,1"; matching: for each left item the position of its '
+			. 'right item); hotspot "x,y" in percent; essay is marked by a person, so it comes back as pending. With passing_score '
+			. 'from quiz_type/item_id it also says pass or fail. Only for articles whose answers you may see (edit rights on the '
+			. 'article, or CS Learning Write).';
 	}
 
 	public function getInputSchema(): array
@@ -124,16 +128,25 @@ final class CheckAnswersTool extends AbstractTool
 
 			$given = $a['answer'] ?? '';
 			$given = \is_array($given) ? implode(',', array_map('strval', $given)) : (\is_bool($given) ? ($given ? 'true' : 'false') : (string) $given);
-			$given = mb_substr(trim($given), 0, 500);
+			$given = mb_substr(trim($given), 0, method_exists(QuizGrader::class, 'maxAnswerLength') ? QuizGrader::maxAnswerLength($question) : 500);
 
 			// The page sends true/false answers lower-case; accept "True" here too.
 			if ($question['question_type'] === 'true_false') {
 				$given = strtolower($given);
 			}
 
-			$correct = QuizGrader::isCorrect($question, $given);
+			$mark    = method_exists(QuizGrader::class, 'mark') ? QuizGrader::mark($question, $given) : QuizGrader::isCorrect($question, $given);
+			$correct = $mark === true;
 			$score  += $correct ? 1 : 0;
 			$result  = ['article_id' => $articleId, 'question_id' => $questionId, 'given' => $given, 'correct' => $correct];
+
+			if ($mark === null) {
+				$result['pending'] = 'marked by a person (Components → CS Continuous Learning Pro → Written Answers) after a logged-in learner submits it';
+			}
+
+			if (($label = $this->cslAnswerLabel($question, $given)) !== '' && $label !== $given) {
+				$result['given_as_text'] = $label;
+			}
 
 			$result['correct_answer'] = QuizGrader::correctLabel($question);
 			$result['explanation']    = (string) $question['explanation'];

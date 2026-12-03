@@ -39,7 +39,8 @@ final class SetTopicQuizTool extends AbstractTool
 			. 'num_questions (0 = all), order (random / sequential / round_robin), questions_to_use (all / picked), and the '
 			. 'picked questions: picked replaces the list, add_picks and remove_picks change it. A pick is '
 			. '"article_id:question_id" (get_cslearning_topic_quiz lists them) and must be a question of an article in the '
-			. 'topic. With questions_to_use picked and nothing picked, every question is used. Needs Edit.';
+			. 'topic. With questions_to_use picked and nothing picked, every question is used. Picking needs CS Continuous '
+			. 'Learning Pro (without it, quizzes use every question). Needs Edit.';
 	}
 
 	public function getInputSchema(): array
@@ -97,6 +98,11 @@ final class SetTopicQuizTool extends AbstractTool
 		}
 
 		$picksChanged = isset($arguments['picked']) || isset($arguments['add_picks']) || isset($arguments['remove_picks']);
+
+		// Hand-picked questions are a CS Continuous Learning Pro feature; going back to "all" is always allowed.
+		if ($picksChanged || ($data['quiz_pick'] ?? 0) === 1) {
+			$this->cslRequirePro('Picking the questions a topic quiz uses');
+		}
 		$before       = $this->cslPicks($current['quiz_questions'] ?? null);
 		$picks        = $before;
 

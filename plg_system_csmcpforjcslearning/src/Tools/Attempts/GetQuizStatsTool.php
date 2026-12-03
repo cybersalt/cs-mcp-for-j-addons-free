@@ -186,6 +186,8 @@ final class GetQuizStatsTool extends AbstractTool
 
 			foreach ($c['given'] as $answer => $times) {
 				$answer = $this->cslLearnerAnswer($type, (string) $answer);
+				$label  = isset($questions[(int) $aid][$key]) ? $this->cslAnswerLabel($questions[(int) $aid][$key], $answer) : '';
+				$answer = $label !== '' ? $label : $answer;
 
 				if ($answer !== '') {
 					$given[$answer] = ($given[$answer] ?? 0) + $times;

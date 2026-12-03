@@ -11,6 +11,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Quiz;
 
 \defined('_JEXEC') or die;
 
+use CSLearning\Component\CSLearning\Administrator\Helper\QuestionTypes;
 use CSLearning\Component\CSLearning\Administrator\Helper\QuizHelper;
 use CSLearning\Component\CSLearning\Site\Helper\VisibilityHelper;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
@@ -180,12 +181,26 @@ final class PreviewQuizTool extends AbstractTool
 		foreach (array_values($questions) as $i => $q) {
 			$client = array_intersect_key($q, array_flip(self::CLIENT_KEYS));
 
+			// A CS Continuous Learning Pro type adds what its page needs (items in page order, pictures …), never its answer.
+			if (class_exists(QuestionTypes::class) && ($type = QuestionTypes::get((string) $q['question_type']))) {
+				$data = $type->getClientData($q);
+
+				// Picture URLs made under the API application carry /api; show the site's own.
+				array_walk_recursive($data, static function (&$value): void {
+					if (\is_string($value) && preg_match('#^(?:https?://|/)\S*/api/#', $value)) {
+						$value = (string) preg_replace('#/api/#', '/', $value, 1);
+					}
+				});
+
+				$client += $data;
+			}
+
 			// QuizHelper makes the image a URL; under the API application that URL would carry /api, so show the stored path.
 			if (($client['question_image'] ?? '') !== '') {
 				$client['question_image'] = (string) preg_replace('#^.*?/api/#', '', (string) $client['question_image']);
 			}
 
-			$out[] = ['n' => $i + 1, 'ref' => (int) $q['article_id'] . ':' . (string) $q['key']] + array_filter($client, static fn ($v): bool => $v !== '');
+			$out[] = ['n' => $i + 1, 'ref' => (int) $q['article_id'] . ':' . (string) $q['key']] + array_filter($client, static fn ($v): bool => $v !== '' && $v !== []);
 		}
 
 		return $out;

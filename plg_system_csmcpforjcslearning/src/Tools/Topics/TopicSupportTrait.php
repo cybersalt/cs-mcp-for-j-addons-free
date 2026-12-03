@@ -359,7 +359,7 @@ trait TopicSupportTrait
 				'quiz_passing_score' => (string) ($row['quiz_passing_score'] ?? '') === '' ? 'options default' : (int) $row['quiz_passing_score'],
 				'quiz_num_questions' => (int) ($row['quiz_num_questions'] ?? 0),
 				'quiz_order'         => (string) ($row['quiz_order'] ?? 'random'),
-				'questions_to_use'   => (int) ($row['quiz_pick'] ?? 0) === 1 ? 'picked' : 'all',
+				'questions_to_use'   => (int) ($row['quiz_pick'] ?? 0) === 1 ? ($this->cslHasPro() ? 'picked' : 'picked, but CS Continuous Learning Pro is off, so all') : 'all',
 				'picked_count'       => \count($this->cslPicks($row['quiz_questions'] ?? null)),
 			],
 			'created_time'       => (string) ($row['created_time'] ?? ''),

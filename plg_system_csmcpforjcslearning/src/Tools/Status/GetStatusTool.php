@@ -221,6 +221,7 @@ final class GetStatusTool extends AbstractTool
 				'system_plugin' => $state['system_plugin_enabled'],
 				'fields_plugin' => $state['fields_plugin_enabled'],
 			],
+			'pro'      => $this->proState(),
 			'tables'   => $state['tables'],
 			'fields'   => $fields,
 			'setup'    => [
@@ -239,5 +240,31 @@ final class GetStatusTool extends AbstractTool
 			],
 			'integrity' => $integrity,
 		]);
+	}
+
+	/** CS Continuous Learning Pro: installed version and whether its plugin is on. */
+	private function proState(): array
+	{
+		$db       = $this->db;
+		$element  = 'pkg_cslearningpro';
+		$manifest = $db->setQuery(
+			$db->createQuery()
+				->select($db->quoteName('manifest_cache'))
+				->from($db->quoteName('#__extensions'))
+				->where($db->quoteName('type') . ' = ' . $db->quote('package'))
+				->where($db->quoteName('element') . ' = :element')
+				->bind(':element', $element)
+		)->loadResult();
+
+		if (!$manifest) {
+			return ['installed' => false, 'note' => 'Not installed: the free question types only; no hand-picked topic questions.'];
+		}
+
+		return [
+			'installed'      => true,
+			'version'        => (string) (json_decode((string) $manifest, true)['version'] ?? ''),
+			'on'             => $this->cslHasPro(),
+			'question_types' => $this->cslQuestionTypes(),
+		];
 	}
 }

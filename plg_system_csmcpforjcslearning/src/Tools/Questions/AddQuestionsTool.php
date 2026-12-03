@@ -28,7 +28,10 @@ final class AddQuestionsTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Add quiz questions to an article (its Quiz Questions field). Types: multiple_choice (options a-d, '
+		return 'Add quiz questions to an article (its Quiz Questions field). With CS Continuous Learning Pro on, also ordering '
+			. '(pro_items), matching (pro_pairs), numeric (pro_number, pro_tolerance, pro_unit), image_answers (option_a-d captions + '
+			. 'pro_image_a-d + correct_answers), essay (optional pro_model_answer; marked by a person) and hotspot (pro_hotspot_image + '
+			. 'pro_hotspot_area "x,y,w,h" %). Types: multiple_choice (options a-d, '
 			. 'correct_answers = every right letter, learners must tick exactly those), best_answer (options, correct_answer = '
 			. 'one letter), true_false (correct_answer "true"/"false"), fill_blank (correct_answer_text, matched without regard '
 			. 'to case). Each gets a fixed question_id. All are checked first; if one is wrong nothing is saved. dry_run checks without saving. A question whose '

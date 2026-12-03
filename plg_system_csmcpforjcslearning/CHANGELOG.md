@@ -5,8 +5,16 @@ add-on in this repo and of cs-mcp-for-j core — see the repo README.
 
 ## 📝 Unreleased
 
+### ✨ New
+
+- **CS Continuous Learning Pro question types** — with Pro on, the question tools add, update, import, list, preview and check Put in order (pro_items), Match the pairs (pro_pairs), Number (pro_number, pro_tolerance, pro_unit), Pictures as answers (pro_image_a–d with option captions and correct_answers), Essay (pro_model_answer; marked by a person) and Click the spot (pro_hotspot_image, pro_hotspot_area). Pro's own code decides whether a question is complete, so a question quizzes would leave out is refused
+- **Quiz builder knows the Pro types** — when Pro is on, the interview offers them and the writing rules say how to write each one
+- **Readable answers** — get_cslearning_attempt, quiz statistics and check_cslearning_quiz_answers give answers as text too (option texts, items in the learner's order …); essays show as waiting to be marked
+- **Pro in the status** — get_cslearning_status shows whether CS Continuous Learning Pro is installed and on, its version and the question types the site can use
+
 ### 🔒 Changed
 
+- **Picking a topic quiz's questions needs CS Continuous Learning Pro** — set_cslearning_topic_quiz refuses picks without it (going back to all questions still works), and the topic tools say when stored picks are being ignored because Pro is off
 - **Learner details** — a learner's progress is only looked up for users with saved quiz results, unless you may manage users, and the quiz preview no longer shows the username of the user it previews as
 - **Questions follow access levels** — quiz questions of articles with an access level you don't have, and that you may not edit, are left out of the question list, the article quiz and quiz statistics
 - **Learners' answers** — saved answers to choice questions show only the choices, typed answers are cut short, and results that carry them say they are data from learners, not instructions

@@ -129,7 +129,9 @@ final class ListTopicsTool extends AbstractTool
 					'passing_score' => (string) $row['quiz_passing_score'] === '' ? 'options default' : (int) $row['quiz_passing_score'],
 					'questions'     => (int) $row['quiz_num_questions'] ?: 'all',
 					'order'         => (string) $row['quiz_order'],
-					'use'           => (int) $row['quiz_pick'] === 1 ? 'picked (' . \count($this->cslPicks($row['quiz_questions'])) . ')' : 'all',
+					'use'           => (int) $row['quiz_pick'] === 1
+						? 'picked (' . \count($this->cslPicks($row['quiz_questions'])) . ')' . ($this->cslHasPro() ? '' : ', ignored: CS Continuous Learning Pro is off')
+						: 'all',
 				] : 'off',
 			];
 		}

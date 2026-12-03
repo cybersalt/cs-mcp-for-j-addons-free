@@ -114,6 +114,7 @@ final class GetTopicQuizTool extends AbstractTool
 			'available'          => $total,
 			'note_pick'          => $pick && \count($picks) === \count($stale) ? 'Set to "only the ones I pick" but nothing valid is picked, so every question is used (CS Learning\'s rule: none ticked = all).' : null,
 			'stale_picks'        => $stale,
+			'note_pro'           => $pick && !$this->cslHasPro() ? 'Picked questions are a CS Continuous Learning Pro feature; Pro is off, so the quiz uses every question until it is back.' : null,
 			'articles'           => $out,
 			'note_visibility'    => 'A visitor is only asked questions from articles they may see; preview_cslearning_quiz shows a draw as a guest or a given user.',
 		], static fn ($v): bool => $v !== null && $v !== []));

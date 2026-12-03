@@ -45,7 +45,7 @@ final class ListQuestionsTool extends AbstractTool
 			'properties' => [
 				'topic_id'        => ['type' => 'integer'],
 				'article_id'      => ['type' => 'integer'],
-				'question_type'   => ['type' => 'string', 'enum' => self::CSL_TYPES],
+				'question_type'   => ['type' => 'string', 'enum' => array_merge(self::CSL_TYPES, array_keys(self::CSL_PRO_NEEDS))],
 				'search'          => ['type' => 'string'],
 				'include_answers' => ['type' => 'boolean', 'description' => 'Default false.'],
 				'limit'           => ['type' => 'integer', 'description' => 'Questions per page. Default 100, max 500.'],

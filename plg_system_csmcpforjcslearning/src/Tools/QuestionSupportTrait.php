@@ -45,12 +45,35 @@ use Joomla\String\StringHelper;
  * A right answer must point at an option that has text, or the learner could
  * never pick it. Text goes through Joomla's default form filter (no HTML), as
  * the subform's textarea and text fields have no filter of their own.
+ *
+ * CS Continuous Learning Pro adds question types whose data lives in pro_*
+ * keys (CSL_PRO_KEYS). They can be written only while Pro is on, and whether
+ * one is complete is what Pro's own type says (QuizHelper::prepareQuestions
+ * leaves incomplete ones out).
  */
 trait QuestionSupportTrait
 {
 	private const CSL_ROW_PREFIX = 'cslearning-quiz-questions';
 
 	private const CSL_TYPES = ['multiple_choice', 'true_false', 'best_answer', 'fill_blank'];
+
+	/** CS Continuous Learning Pro's fields, by whether they give the answer away. */
+	private const CSL_PRO_KEYS = [
+		'pro_items', 'pro_pairs', 'pro_number', 'pro_tolerance', 'pro_unit', 'pro_model_answer',
+		'pro_image_a', 'pro_image_b', 'pro_image_c', 'pro_image_d', 'pro_hotspot_image', 'pro_hotspot_area',
+	];
+
+	private const CSL_PRO_PUBLIC_KEYS = ['pro_unit', 'pro_image_a', 'pro_image_b', 'pro_image_c', 'pro_image_d', 'pro_hotspot_image'];
+
+	/** What each Pro type needs, for error messages. */
+	private const CSL_PRO_NEEDS = [
+		'ordering'      => 'pro_items: at least two items, one per line (or a list), in the right order',
+		'matching'      => 'pro_pairs: at least two pairs, one "Left = Right" per line (or a list of {left, right})',
+		'numeric'       => 'pro_number: the right number; optional pro_tolerance (give or take) and pro_unit',
+		'image_answers' => 'option_a–option_d as captions with pro_image_a–pro_image_d pictures (at least two), and correct_answers',
+		'essay'         => 'only question_text; optional pro_model_answer (what a good answer covers, shown to whoever marks it)',
+		'hotspot'       => 'pro_hotspot_image (the picture) and pro_hotspot_area "x,y,w,h" in percent of the picture',
+	];
 
 	private const CSL_LETTERS = ['a', 'b', 'c', 'd'];
 
@@ -153,7 +176,9 @@ trait QuestionSupportTrait
 	 */
 	protected function cslQuestionView(array $row, int $position, bool $answers): array
 	{
-		$type = \in_array($row['question_type'] ?? '', self::CSL_TYPES, true) ? (string) $row['question_type'] : 'multiple_choice';
+		$type = (string) ($row['question_type'] ?? '');
+		$type = $type === '' ? 'multiple_choice' : $type;
+		$pro  = !\in_array($type, self::CSL_TYPES, true);
 
 		$out = [
 			'position'      => $position,
@@ -166,13 +191,38 @@ trait QuestionSupportTrait
 			$out['question_image'] = (string) $row['question_image'];
 		}
 
-		if ($type !== 'true_false' && $type !== 'fill_blank') {
+		if ($type === 'multiple_choice' || $type === 'best_answer' || $type === 'image_answers') {
 			foreach (self::CSL_LETTERS as $l) {
 				$out['option_' . $l] = (string) ($row['option_' . $l] ?? '');
 			}
 		}
 
+		if ($pro) {
+			if (!\in_array($type, $this->cslQuestionTypes(), true)) {
+				$out['pro_note'] = 'A CS Continuous Learning Pro question type; Pro is not on, so quizzes leave it out.';
+			}
+
+			foreach (self::CSL_PRO_KEYS as $key) {
+				if (($answers || \in_array($key, self::CSL_PRO_PUBLIC_KEYS, true)) && (string) ($row[$key] ?? '') !== '') {
+					$out[$key] = (string) $row[$key];
+				}
+			}
+		}
+
 		if (!$answers) {
+			return $out;
+		}
+
+		if ($type === 'image_answers') {
+			$out['correct_answers'] = $this->cslTickedAnswers($row);
+			$out['explanation']     = (string) ($row['explanation'] ?? '');
+
+			return $out;
+		}
+
+		if ($pro) {
+			$out['explanation'] = (string) ($row['explanation'] ?? '');
+
 			return $out;
 		}
 
@@ -219,16 +269,16 @@ trait QuestionSupportTrait
 	 */
 	protected function cslNormaliseQuestion(array $input, ?array $base, string $label): array
 	{
-		$unknown = array_diff(array_keys($input), array_merge(self::CSL_QUESTION_KEYS, ['question_id']));
+		$unknown = array_diff(array_keys($input), array_merge(self::CSL_QUESTION_KEYS, self::CSL_PRO_KEYS, ['question_id']));
 
 		if ($unknown !== []) {
 			throw new \InvalidArgumentException($label . ': unknown key ' . implode(', ', $unknown) . '. A question takes: '
-				. implode(', ', self::CSL_QUESTION_KEYS) . '.');
+				. implode(', ', self::CSL_QUESTION_KEYS) . ', and for CS Continuous Learning Pro types ' . implode(', ', self::CSL_PRO_KEYS) . '.');
 		}
 
 		$row = $base ?? [];
 
-		foreach (self::CSL_QUESTION_KEYS as $key) {
+		foreach (array_merge(self::CSL_QUESTION_KEYS, self::CSL_PRO_KEYS) as $key) {
 			if (\array_key_exists($key, $input)) {
 				$row[$key] = $input[$key];
 			}
@@ -237,7 +287,13 @@ trait QuestionSupportTrait
 		$type = (string) ($row['question_type'] ?? 'multiple_choice');
 
 		if (!\in_array($type, self::CSL_TYPES, true)) {
-			throw new \InvalidArgumentException($label . ': question_type must be one of ' . implode(', ', self::CSL_TYPES) . '; got ' . json_encode($type) . '.');
+			if (isset(self::CSL_PRO_NEEDS[$type])) {
+				$this->cslRequirePro($label . ': a ' . $type . ' question');
+			}
+
+			if (!\in_array($type, $this->cslQuestionTypes(), true)) {
+				throw new \InvalidArgumentException($label . ': question_type must be one of ' . implode(', ', $this->cslQuestionTypes()) . '; got ' . json_encode($type) . '.');
+			}
 		}
 
 		$filter = InputFilter::getInstance();
@@ -360,6 +416,94 @@ trait QuestionSupportTrait
 					$out['option_' . $l] = '';
 				}
 				break;
+
+			default:
+				$out = $this->cslNormaliseProQuestion($type, $row, $input, $out, $label);
+		}
+
+		return $out;
+	}
+
+	/**
+	 * A CS Continuous Learning Pro question: its pro_* fields, then Pro's own
+	 * type decides whether it is complete.
+	 *
+	 * @param array<string,mixed> $row   the question with the given keys applied
+	 * @param array<string,mixed> $input what was given
+	 * @param array<string,mixed> $out   the common fields, already checked
+	 * @return array<string,mixed>
+	 */
+	private function cslNormaliseProQuestion(string $type, array $row, array $input, array $out, string $label): array
+	{
+		$filter = InputFilter::getInstance();
+		// Lists are written one item per line, as the editor's textareas hold them.
+		foreach (['pro_items', 'pro_pairs'] as $key) {
+			if (\is_array($row[$key] ?? null)) {
+				$row[$key] = implode("\n", array_map(static function ($item) use ($key, $label): string {
+					if ($key === 'pro_pairs' && \is_array($item)) {
+						return trim((string) ($item['left'] ?? '')) . ' = ' . trim((string) ($item['right'] ?? ''));
+					}
+
+					if (!\is_scalar($item)) {
+						throw new \InvalidArgumentException($label . ': ' . $key . ' items must be text.');
+					}
+
+					return trim((string) $item);
+				}, $row[$key]));
+			}
+		}
+
+		foreach (self::CSL_PRO_KEYS as $key) {
+			if (str_starts_with($key, 'pro_image_') || $key === 'pro_hotspot_image') {
+				$out[$key] = $this->cslImageValue($row[$key] ?? '', $label, $key);
+				continue;
+			}
+
+			$value = $row[$key] ?? '';
+
+			if (!\is_scalar($value) || \is_bool($value)) {
+				throw new \InvalidArgumentException($label . ': ' . $key . ' must be text.');
+			}
+
+			$value = trim((string) $filter->clean((string) $value, 'string'));
+			$max   = \in_array($key, ['pro_items', 'pro_pairs', 'pro_model_answer'], true) ? self::CSL_MAX_TEXT : 100;
+
+			if (mb_strlen($value) > $max) {
+				throw new \InvalidArgumentException($label . ': ' . $key . ' is ' . mb_strlen($value) . ' characters; at most ' . $max . '.');
+			}
+
+			$out[$key] = $value;
+		}
+
+		if ($type === 'image_answers') {
+			$letters = \array_key_exists('correct_answers', $input) || \array_key_exists('correct_answer', $input) || isset($row['correct_answers'])
+				? $this->cslTickedAnswers(['correct_answers' => $input['correct_answers'] ?? $row['correct_answers'] ?? [], 'correct_answer' => strtolower(trim((string) ($input['correct_answer'] ?? $row['correct_answer'] ?? '')))])
+				: [];
+
+			foreach ($letters as $l) {
+				if ($out['option_' . $l] === '' || $out['pro_image_' . $l] === '') {
+					throw new \InvalidArgumentException($label . ': correct_answers includes "' . $l . '" but option_' . $l . ' or pro_image_' . $l . ' is empty.');
+				}
+			}
+
+			if ($letters === []) {
+				throw new \InvalidArgumentException($label . ': Pictures as answers needs correct_answers, every right letter, e.g. ["a"].');
+			}
+
+			$out['correct_answer']  = $letters[0];
+			$out['correct_answers'] = $letters;
+		} else {
+			foreach (self::CSL_LETTERS as $l) {
+				$out['option_' . $l] = '';
+			}
+		}
+
+		// Pro's own type has the last word (QuizHelper leaves incomplete questions out).
+		$check = $out + ['question_id' => 'chk000000000'];
+
+		if (QuizHelper::prepareQuestions([$check], 0) === []) {
+			throw new \InvalidArgumentException($label . ': this ' . $type . ' question is not complete, so quizzes would leave it out. It needs '
+				. (self::CSL_PRO_NEEDS[$type] ?? 'the fields of its type') . '.');
 		}
 
 		return $out;
@@ -370,14 +514,14 @@ trait QuestionSupportTrait
 	 * "#joomlaImage://…" suffix) or an http(s) URL. Anything else is refused;
 	 * QuizHelper would drop it at render time anyway.
 	 */
-	protected function cslImageValue(mixed $value, string $label): string
+	protected function cslImageValue(mixed $value, string $label, string $key = 'question_image'): string
 	{
 		if ($value === null || $value === '') {
 			return '';
 		}
 
 		if (!\is_string($value)) {
-			throw new \InvalidArgumentException($label . ': question_image must be text (a path such as images/quiz/x.jpg).');
+			throw new \InvalidArgumentException($label . ': ' . $key . ' must be text (a path such as images/quiz/x.jpg).');
 		}
 
 		$value = trim($value);
@@ -391,7 +535,7 @@ trait QuestionSupportTrait
 			|| (!preg_match('#^[a-z][a-z0-9+.-]*:#i', $path) && !str_starts_with($path, '//') && !str_contains($path, '..'));
 
 		if (!$ok) {
-			throw new \InvalidArgumentException($label . ': question_image must be a site path (images/…) or an http(s) URL.');
+			throw new \InvalidArgumentException($label . ': ' . $key . ' must be a site path (images/…) or an http(s) URL.');
 		}
 
 		return $value;
