@@ -140,6 +140,8 @@ final class CreateTaskTool extends AbstractTool
 		$conditions = is_array($conditions) ? $conditions : [];
 
 		if ($app === 'email') {
+			$this->cfGuardAttachments($actor, '', $options['attachments'] ?? '');
+
 			$problem = $this->validateEmailOptions($options);
 			if ($problem !== null) {
 				return ToolResult::error($problem);

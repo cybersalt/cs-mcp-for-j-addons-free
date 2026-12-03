@@ -25,7 +25,17 @@ class PlgSystemCsmcpforjconvertformsfreeInstallerScript implements InstallerScri
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
 	public function uninstall(InstallerAdapter $adapter): bool { return true; }
-	public function preflight(string $type, InstallerAdapter $adapter): bool { return true; }
+	// The tools use constants in traits (PHP 8.2), as MCP for J itself requires.
+	public function preflight(string $type, InstallerAdapter $adapter): bool
+	{
+		if ($type !== 'uninstall' && version_compare(PHP_VERSION, '8.2', '<')) {
+			Factory::getApplication()->enqueueMessage(Text::sprintf('JLIB_INSTALLER_MINIMUM_PHP', '8.2'), 'error');
+
+			return false;
+		}
+
+		return true;
+	}
 
 	public function postflight(string $type, InstallerAdapter $adapter): bool
 	{

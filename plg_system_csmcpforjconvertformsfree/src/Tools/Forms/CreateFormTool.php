@@ -49,7 +49,7 @@ final class CreateFormTool extends AbstractTool
 				'state' => [
 					'type'        => 'integer',
 					'enum'        => [0, 1, 2, -2],
-					'description' => 'Default 1 (published). The DB column defaults to 0, so this tool sets it explicitly.',
+					'description' => 'Default 1 (published) for an account with Edit State, else 0 (unpublished). Any state other than 0 needs Edit State.',
 				],
 				'fields' => [
 					'type'        => 'array',
@@ -145,10 +145,19 @@ final class CreateFormTool extends AbstractTool
 			'A form\'s PHP Scripts'
 		);
 
+		// A new form starts published only for an account with Edit State, as
+		// com_content does; asking for any other state than unpublished needs it too.
+		$canState = $actor->authorise('core.edit.state', 'com_convertforms');
+		$state    = array_key_exists('state', $arguments) ? (int) $arguments['state'] : ($canState ? 1 : 0);
+
+		if ($state !== 0 && !$canState) {
+			$this->cfRequireAccess($actor, 'convertforms.forms.manage', 'core.edit.state');
+		}
+
 		$data = [
 			'id'       => 0,
 			'name'     => $name,
-			'state'    => array_key_exists('state', $arguments) ? (int) $arguments['state'] : 1,
+			'state'    => $state,
 			'ordering' => 0,
 		];
 

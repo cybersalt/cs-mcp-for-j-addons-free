@@ -84,10 +84,10 @@ use Joomla\Event\DispatcherInterface;
  *     just `file_exists(models/campaign.php)`. Treat campaigns as optional
  *     everywhere — cfLegacyCampaignsEnabled() mirrors the vendor check.
  *
- *   - **`#__convertforms_connections.params` is ENCRYPTED** third-party API
- *     credentials (ConvertForms\Tasks\ConnectionEncryption). This add-on
- *     never decrypts or emits them; connection reads are redacted to
- *     id/app/title/created only.
+ *   - **`#__convertforms_connections.params` holds third-party API
+ *     credentials as plain JSON** (ConvertForms\Tasks\ConnectionEncryption
+ *     only encrypts them inside a .cnvf export file). This add-on never
+ *     emits them; connection reads are redacted to id/app/title/created only.
  *
  *   - **Conversion `state` is the standard Joomla content enum**
  *     (1=published, 0=unpublished, 2=archived, -2=trashed) — the list view
@@ -404,6 +404,49 @@ trait ConvertFormsBootTrait
 	}
 
 	/**
+	 * An email task's attachments are files from the server, mailed to whoever the
+	 * task names, and Convert Forms accepts any file inside the site there
+	 * (configuration.php included). Through these tools only a Super User may add
+	 * or change attachments other than uploaded files: a File Upload Smart Tag
+	 * ({field.name}) or a file under media/com_convertforms/uploads.
+	 *
+	 * @throws \RuntimeException
+	 */
+	protected function cfGuardAttachments(User $actor, mixed $before, mixed $after): void
+	{
+		if ($actor->authorise('core.admin')) {
+			return;
+		}
+
+		$list = static function (mixed $v): array {
+			$items = is_array($v) ? $v : explode(',', (string) $v);
+
+			return array_values(array_filter(array_map(static fn ($i) => trim((string) (is_scalar($i) ? $i : '')), $items), 'strlen'));
+		};
+
+		$old = $list($before);
+
+		foreach ($list($after) as $item) {
+			if (in_array($item, $old, true)) {
+				continue;
+			}
+
+			$path = ltrim(str_replace('\\', '/', $item), '/');
+
+			if (preg_match('/^\{field\.[A-Za-z0-9_\-]+\}$/', $item) === 1
+				|| (str_starts_with($path, 'media/com_convertforms/uploads/') && !str_contains($path, '..'))) {
+				continue;
+			}
+
+			throw new \RuntimeException(
+				'An email attachment can be a File Upload Smart Tag such as {field.upload} or a file in '
+				. 'media/com_convertforms/uploads. Only a Super User may attach other files from the server '
+				. 'through these tools ("' . $item . '"). Nothing was changed.'
+			);
+		}
+	}
+
+	/**
 	 * Mask values whose key names a secret (password, token, API key, …) in a
 	 * decoded options or payload blob: "••••" plus the last four characters.
 	 *
@@ -419,16 +462,31 @@ trait ConvertFormsBootTrait
 
 		$out = [];
 
+		// A name/value pair, as the Webhooks app stores its headers:
+		// {"key": "Authorization", "value": "Bearer …"}.
+		$pairName   = $value['key'] ?? $value['name'] ?? null;
+		$pairSecret = is_string($pairName) && $this->cfIsSecretKey($pairName);
+
 		foreach ($value as $key => $item) {
 			if (is_array($item)) {
 				$out[$key] = $this->cfMaskSecrets($item);
 				continue;
 			}
 
-			if (is_string($key) && $this->cfIsSecretKey($key) && is_scalar($item) && (string) $item !== '') {
+			if (is_scalar($item) && (string) $item !== ''
+				&& ((is_string($key) && $this->cfIsSecretKey($key)) || ($pairSecret && $key === 'value'))) {
 				$item       = (string) $item;
 				$out[$key]  = '••••' . (mb_strlen($item) > 8 ? mb_substr($item, -4) : '');
 				continue;
+			}
+
+			// A secret passed in a URL's query string (https://…?api_key=…).
+			if (is_string($item) && str_contains($item, '://') && str_contains($item, '?')) {
+				$item = preg_replace_callback(
+					'/([?&])([^=&#]+)=([^&#]*)/',
+					fn (array $m) => $m[1] . $m[2] . '=' . ($m[3] !== '' && $this->cfIsSecretKey(urldecode($m[2])) ? '••••' : $m[3]),
+					$item
+				) ?? $item;
 			}
 
 			$out[$key] = $item;
@@ -450,7 +508,8 @@ trait ConvertFormsBootTrait
 				continue;
 			}
 
-			if (is_string($value) && str_starts_with($value, '••••') && array_key_exists($key, $stored)) {
+			// Anywhere in the string, so a URL with a masked query parameter keeps its stored token too.
+			if (is_string($value) && str_contains($value, '••••') && array_key_exists($key, $stored)) {
 				$patch[$key] = $stored[$key];
 			}
 		}

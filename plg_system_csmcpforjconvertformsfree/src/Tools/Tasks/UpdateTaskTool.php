@@ -133,6 +133,9 @@ final class UpdateTaskTool extends AbstractTool
 		}
 
 		if (strtolower((string) $row['app']) === 'email' && in_array('options', $touched, true)) {
+			$stored = $this->cfDecodeParams($row['options']);
+			$this->cfGuardAttachments($actor, $stored['attachments'] ?? '', $options['attachments'] ?? '');
+
 			$recipient = trim((string) ($options['recipient'] ?? $options['to'] ?? ''));
 			if ($recipient === '') {
 				return ToolResult::error(

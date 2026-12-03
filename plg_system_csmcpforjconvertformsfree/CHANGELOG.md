@@ -1,12 +1,20 @@
 # MCP for Convert Forms — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.6 (December 3, 2026)
 
 - 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.
 - 📝 **Clearer install messages.** They can now be translated, no longer quote a tool count that goes out of date, and end with links to MCP for J and its Support screen.
 - 🌍 **Translations for 16 more languages:** Chinese (Simplified), Czech, Dutch, French, German, Greek, Italian, Japanese, Norwegian (Bokmål and Nynorsk), Polish, Portuguese (Brazil), Russian, Spanish, Swedish and Turkish.
 - 🔧 **Every tool now says whether it only reads, deletes or can be safely repeated,** instead of leaving AI apps and MCP for J to guess from its name. Read-only mode keeps the same tools as before.
 - 🔧 **This add-on's tool areas now start with `convertforms_`** (for example `convertforms_reports`), so MCP for J's Tool access and `?categories=` no longer mix them up with other add-ons' areas of the same name. A Tool access rule or `?categories=` filter that used an old name needs the new one.
+- 🔒 **Submission edits can't change uploaded files.** `update_convertforms_submission` now refuses File Upload and Signature fields. Only Convert Forms' own upload may set them, as in its own submission editor.
+- 🔒 **Submission edits go through each field's input filter,** as Convert Forms' own editor saves them: safe HTML unless the field says otherwise, and raw HTML only for a Super User.
+- 🔒 **Email attachments: only uploaded files unless you're a Super User.** Through the task tools, an email task can attach a File Upload Smart Tag (such as `{field.upload}`) or a file in `media/com_convertforms/uploads`; only a Super User may attach other files from the server.
+- 🔒 **Publishing a form needs Edit State.** Changing a form's state with `update_convertforms_form`, publishing a copy, or creating a form that's published now needs Convert Forms' "Edit State", as `set_convertforms_form_state` already did. Without it, a new form starts unpublished.
+- 🔒 **More secrets hidden in task replies:** webhook header tokens (such as Authorization) and secret-looking parameters in a URL are shown masked. Sending the masked value back keeps the stored one.
+- 🔧 **Won't install on PHP older than 8.2,** with Joomla's own message, instead of installing and then failing. MCP for J itself already needs PHP 8.2.
+- 🐛 **A duplicated form starts unpublished,** as `duplicate_convertforms_form` says. Convert Forms' copy kept the original form's state, so copying a published form put the copy live straight away. Pass `publish: true` to publish it (needs Edit State).
+- ✅ **Tested with Convert Forms Pro 5.2.7** on Joomla 5.4 and 6.1, with MCP for J 2.16.0.
 
 ## 🚀 Version 1.0.5 (November 17, 2026)
 

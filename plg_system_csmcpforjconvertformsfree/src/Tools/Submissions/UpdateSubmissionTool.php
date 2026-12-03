@@ -16,6 +16,7 @@ use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjconvertformsfree\Tools\ConvertFormsBootTrait;
 use Cybersalt\Plugin\System\Csmcpforjconvertformsfree\Tools\SubmissionTrait;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Filter\InputFilter;
 use Joomla\CMS\User\User;
 
 final class UpdateSubmissionTool extends AbstractTool
@@ -30,8 +31,10 @@ final class UpdateSubmissionTool extends AbstractTool
 		return 'Correct the stored values of a Convert Forms submission, and/or set '
 			. 'the admin notes on it. Values are addressed by field name as defined '
 			. 'on the form; a name the form does not define is rejected unless you '
-			. 'pass allow_unknown_fields=true. Send null to clear a value. This edits '
-			. 'stored data only — it does not re-run notifications or Tasks.';
+			. 'pass allow_unknown_fields=true. Send null to clear a value. Values go '
+			. 'through each field\'s input filter, as in Convert Forms\' own editor, and '
+			. 'fields that hold uploaded files (File Upload, Signature) can\'t be changed. '
+			. 'This edits stored data only — it does not re-run notifications or Tasks.';
 	}
 
 	public function getInputSchema(): array
@@ -101,6 +104,14 @@ final class UpdateSubmissionTool extends AbstractTool
 		$form    = $this->cfFetchForm($formId);
 		$lookup  = $form === null ? [] : $this->cfFieldLookup($form['params']);
 
+		// Without the form there's no telling which fields hold uploaded files.
+		if (!empty($values) && $lookup === []) {
+			return ToolResult::error(
+				'Form ' . $formId . ' could not be loaded, so its fields can\'t be checked and no values were written. '
+				. 'admin_notes can still be set on their own.'
+			);
+		}
+
 		// Reject unknown field names by default: a typo would otherwise write a
 		// key nothing reads, and it would look like it worked.
 		if (!empty($values) && empty($arguments['allow_unknown_fields'])) {
@@ -129,6 +140,24 @@ final class UpdateSubmissionTool extends AbstractTool
 			$existingByLower[strtolower((string) $key)] = (string) $key;
 		}
 
+		// File Upload and Signature values name files on the server: Convert Forms'
+		// uploaded-files cleaner deletes what they point to and its download task
+		// streams it. Convert Forms' own submission editor keeps the stored value for
+		// these fields (keepStoredUploads()), so only its upload pipeline writes one.
+		$fileFields = [];
+		foreach (array_keys($values) as $name) {
+			if (in_array($lookup[strtolower((string) $name)]['type'] ?? '', ['fileupload', 'signature'], true)) {
+				$fileFields[] = (string) $name;
+			}
+		}
+
+		if ($fileFields !== []) {
+			return ToolResult::error(
+				'These fields hold uploaded files and can only be set by Convert Forms\' upload: '
+				. implode(', ', $fileFields) . '. Nothing was written.'
+			);
+		}
+
 		$applied = [];
 		foreach ($values as $name => $value) {
 			$lower    = strtolower((string) $name);
@@ -140,6 +169,8 @@ final class UpdateSubmissionTool extends AbstractTool
 				$applied[$storeKey] = null;
 				continue;
 			}
+
+			$value = $this->cfFilterValue($value, $lookup[$lower]['filter'] ?? '', $actor);
 
 			$params[$storeKey]  = $value;
 			$applied[$storeKey] = $value;
@@ -184,5 +215,32 @@ final class UpdateSubmissionTool extends AbstractTool
 			'admin_notes'    => $shaped['notes'],
 			'note'           => 'Stored data only — email notifications and Tasks were not re-run.',
 		]);
+	}
+
+	/**
+	 * A value through the field's input filter, as Convert Forms' own submission
+	 * editor saves it (the field's "filter" option, "safehtml" when unset). Editor
+	 * field values are printed unfiltered in the Submissions list, so "raw" is kept
+	 * only for a Super User.
+	 */
+	private function cfFilterValue(mixed $value, string $filter, User $actor): mixed
+	{
+		if (is_array($value)) {
+			return array_map(fn ($v) => $this->cfFilterValue($v, $filter, $actor), $value);
+		}
+
+		if (!is_string($value)) {
+			return $value;
+		}
+
+		if ($filter === 'raw' && $actor->authorise('core.admin')) {
+			return $value;
+		}
+
+		if ($filter === '' || $filter === 'safehtml' || $filter === 'raw') {
+			return InputFilter::getInstance([], [], 1, 1)->clean($value, 'html');
+		}
+
+		return InputFilter::getInstance()->clean($value, $filter);
 	}
 }

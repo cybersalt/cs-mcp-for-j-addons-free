@@ -88,6 +88,13 @@ final class DuplicateFormTool extends AbstractTool
 			return ToolResult::error('This Convert Forms build does not expose ConvertFormsModelForm::copy().');
 		}
 
+		$publish = !empty($arguments['publish']);
+
+		// Before the copy is made, so a refusal leaves nothing behind.
+		if ($publish) {
+			$this->cfRequireAccess($actor, 'convertforms.forms.manage', 'core.edit.state');
+		}
+
 		$before = $this->maxFormId();
 
 		$ok = (bool) $model->copy($id);
@@ -111,15 +118,14 @@ final class DuplicateFormTool extends AbstractTool
 		}
 
 		$rename    = array_key_exists('name', $arguments) ? trim((string) $arguments['name']) : '';
-		$publish   = !empty($arguments['publish']);
 		$updates   = [];
 
 		if ($rename !== '') {
 			$updates[$this->db->quoteName('name')] = $this->db->quote($rename);
 		}
-		if ($publish) {
-			$updates[$this->db->quoteName('state')] = '1';
-		}
+		// Convert Forms' copy() keeps the source's state; the copy starts unpublished
+		// unless publish is asked for.
+		$updates[$this->db->quoteName('state')] = $publish ? '1' : '0';
 
 		if ($updates !== []) {
 			$q = $this->db->getQuery(true)->update($this->db->quoteName($this->cfTableName()));

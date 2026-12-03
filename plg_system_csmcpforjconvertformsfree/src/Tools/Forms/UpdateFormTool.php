@@ -93,6 +93,12 @@ final class UpdateFormTool extends AbstractTool
 			'A form\'s PHP Scripts'
 		);
 
+		// Publishing, unpublishing, archiving or trashing needs Edit State, as
+		// set_convertforms_form_state and Convert Forms' own list toggle do.
+		if (array_key_exists('state', $arguments) && (int) $arguments['state'] !== (int) $current['state']) {
+			$this->cfRequireAccess($actor, 'convertforms.forms.manage', 'core.edit.state');
+		}
+
 		$data = [
 			'id'       => $id,
 			'name'     => array_key_exists('name', $arguments)

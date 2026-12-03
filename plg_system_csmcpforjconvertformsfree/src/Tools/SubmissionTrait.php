@@ -73,9 +73,10 @@ trait SubmissionTrait
 			}
 
 			$lookup[strtolower($name)] = [
-				'name'  => $name,
-				'label' => trim((string) ($field['label'] ?? '')) ?: $name,
-				'type'  => $type,
+				'name'   => $name,
+				'label'  => trim((string) ($field['label'] ?? '')) ?: $name,
+				'type'   => $type,
+				'filter' => strtolower(trim((string) ($field['filter'] ?? ''))),
 			];
 		}
 
