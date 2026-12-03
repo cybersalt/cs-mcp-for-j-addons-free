@@ -160,6 +160,11 @@ final class GetQuizStatsTool extends AbstractTool
 			foreach (json_decode((string) $json, true) ?: [] as $entry) {
 				$ref = (int) ($entry['a'] ?? 0) . ':' . (string) ($entry['k'] ?? '');
 
+				// Waiting for a person to mark it (an essay): neither right nor wrong yet.
+				if (\array_key_exists('correct', $entry) && $entry['correct'] === null) {
+					continue;
+				}
+
 				$counts[$ref] ??= ['asked' => 0, 'right' => 0, 'given' => []];
 				$counts[$ref]['asked']++;
 				$counts[$ref]['right'] += !empty($entry['correct']) ? 1 : 0;

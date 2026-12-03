@@ -531,8 +531,8 @@ trait QuestionSupportTrait
 			return '';
 		}
 
-		$ok = preg_match('#^https?://#i', $path)
-			|| (!preg_match('#^[a-z][a-z0-9+.-]*:#i', $path) && !str_starts_with($path, '//') && !str_contains($path, '..'));
+		$ok = !preg_match('/["\'<>\\\\\r\n\t]/', $path) && (preg_match('#^https?://#i', $path)
+			|| (!preg_match('#^[a-z][a-z0-9+.-]*:#i', $path) && !str_starts_with($path, '//') && !str_contains($path, '..')));
 
 		if (!$ok) {
 			throw new \InvalidArgumentException($label . ': ' . $key . ' must be a site path (images/…) or an http(s) URL.');
