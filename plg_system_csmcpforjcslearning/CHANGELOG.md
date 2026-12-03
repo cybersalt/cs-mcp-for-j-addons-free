@@ -3,7 +3,7 @@
 `plg_system_csmcpforjcslearning`. Versions are independent of every other
 add-on in this repo and of cs-mcp-for-j core — see the repo README.
 
-## 📝 Unreleased
+## 📝 Version 1.1.0 (December 2, 2026)
 
 ### ✨ New
 
