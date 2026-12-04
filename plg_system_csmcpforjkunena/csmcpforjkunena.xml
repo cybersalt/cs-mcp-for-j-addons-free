@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="plugin" group="system" method="upgrade">
+	<name>PLG_SYSTEM_CSMCPFORJKUNENA</name>
+	<author>Cybersalt</author>
+	<creationDate>2026-12-03</creationDate>
+	<copyright>Copyright (C) 2026 Cybersalt. All rights reserved.</copyright>
+	<license>GNU General Public License version 2 or later; see LICENSE.txt</license>
+	<authorEmail>support@cybersalt.com</authorEmail>
+	<authorUrl>https://cybersalt.com</authorUrl>
+	<version>1.0.0</version>
+	<description>PLG_SYSTEM_CSMCPFORJKUNENA_XML_DESCRIPTION</description>
+
+	<namespace path="src">Cybersalt\Plugin\System\Csmcpforjkunena</namespace>
+
+	<scriptfile>script.php</scriptfile>
+
+	<files>
+		<filename>integrity.json</filename>
+		<filename>LICENSE.txt</filename>
+		<filename>script.php</filename>
+		<folder plugin="csmcpforjkunena">services</folder>
+		<folder>src</folder>
+	</files>
+
+	<languages>
+		<language tag="cs-CZ">language/cs-CZ/plg_system_csmcpforjkunena.ini</language>
+		<language tag="cs-CZ">language/cs-CZ/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="de-DE">language/de-DE/plg_system_csmcpforjkunena.ini</language>
+		<language tag="de-DE">language/de-DE/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="el-GR">language/el-GR/plg_system_csmcpforjkunena.ini</language>
+		<language tag="el-GR">language/el-GR/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="en-GB">language/en-GB/plg_system_csmcpforjkunena.ini</language>
+		<language tag="en-GB">language/en-GB/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="es-ES">language/es-ES/plg_system_csmcpforjkunena.ini</language>
+		<language tag="es-ES">language/es-ES/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="fr-FR">language/fr-FR/plg_system_csmcpforjkunena.ini</language>
+		<language tag="fr-FR">language/fr-FR/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="it-IT">language/it-IT/plg_system_csmcpforjkunena.ini</language>
+		<language tag="it-IT">language/it-IT/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="ja-JP">language/ja-JP/plg_system_csmcpforjkunena.ini</language>
+		<language tag="ja-JP">language/ja-JP/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="nb-NO">language/nb-NO/plg_system_csmcpforjkunena.ini</language>
+		<language tag="nb-NO">language/nb-NO/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="nl-NL">language/nl-NL/plg_system_csmcpforjkunena.ini</language>
+		<language tag="nl-NL">language/nl-NL/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="nn-NO">language/nn-NO/plg_system_csmcpforjkunena.ini</language>
+		<language tag="nn-NO">language/nn-NO/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="pl-PL">language/pl-PL/plg_system_csmcpforjkunena.ini</language>
+		<language tag="pl-PL">language/pl-PL/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="pt-BR">language/pt-BR/plg_system_csmcpforjkunena.ini</language>
+		<language tag="pt-BR">language/pt-BR/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="ru-RU">language/ru-RU/plg_system_csmcpforjkunena.ini</language>
+		<language tag="ru-RU">language/ru-RU/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="sv-SE">language/sv-SE/plg_system_csmcpforjkunena.ini</language>
+		<language tag="sv-SE">language/sv-SE/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="tr-TR">language/tr-TR/plg_system_csmcpforjkunena.ini</language>
+		<language tag="tr-TR">language/tr-TR/plg_system_csmcpforjkunena.sys.ini</language>
+		<language tag="zh-CN">language/zh-CN/plg_system_csmcpforjkunena.ini</language>
+		<language tag="zh-CN">language/zh-CN/plg_system_csmcpforjkunena.sys.ini</language>
+	</languages>
+
+	<changelogurl>https://www.cybersalt.com/index.php?option=com_csreleasemanager&amp;task=api.changelogxml&amp;format=raw&amp;element=csmcpforjkunena</changelogurl>
+
+	<updateservers>
+		<server type="extension" name="MCP add-on for Kunena">https://www.cybersalt.com/index.php?option=com_csreleasemanager&amp;task=api.updatexml&amp;format=raw&amp;element=csmcpforjkunena</server>
+	</updateservers>
+</extension>

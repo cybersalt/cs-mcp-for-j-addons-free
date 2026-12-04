@@ -1,0 +1,31 @@
+<div class="changelog-container">
+<h1>📋 MCP for Kunena — Changelog</h1>
+<h2>📝 Unreleased (ships with this add-on's next release)</h2>
+<p>First release (1.0.0). 62 tools for the <strong>Kunena</strong> forum (<code>com_kunena</code>), studied against <strong>Kunena 7.1.1</strong> and <strong>Kunena Discuss 6.0.5</strong> on Joomla 5.4 and 6.</p>
+<h3>✨ New</h3>
+<ul>
+<li><strong>Posting as your own account</strong> — <code>create_kunena_topic</code> and <code>create_kunena_reply</code> post through Kunena's own topic and post classes, with the same checks as its post form, an optional poll, private part, subscription, sticky / locked and a past posting time. A retry cannot post twice.</li>
+<li><strong>Kunena Discuss</strong> — <code>start_kunena_discuss_thread</code> runs the Kunena Discuss plugin's own code to create an article's forum topic exactly as a visitor's first comment would, then posts the comment; <code>list_kunena_discuss_links</code> (with the articles that have no thread yet) and <code>set_kunena_discuss_link</code>.</li>
+<li><strong>Categories and sections</strong> — list, read, create, update (alias, parent, access, who may start topics and reply, moderators), delete, reorder.</li>
+<li><strong>Moderation</strong> — <code>move_kunena_topic</code> (move, merge, split, with or without a shadow), <code>set_kunena_topic_state</code> (sticky, lock, trash, restore, approve), <code>set_kunena_message_state</code> (the moderation queue), <code>update_kunena_message</code>, and permanent deletes with a dry run.</li>
+<li><strong>Polls, attachments, announcements, ranks, smilies, thank-yous, ratings, karma.</strong></li>
+<li><strong>Members</strong> — list, read, profile fields, moderator rights, bans and blocks, and acting on all posts of a member.</li>
+<li><strong>Subscriptions, the notification mail queue, the activity log, private post parts.</strong></li>
+<li><strong>Maintenance</strong> — <code>recount_kunena_statistics</code>, prune, synchronise users, clean up IP addresses, read and change any setting, read any Kunena table.</li>
+</ul>
+<h3>🏗 Architecture</h3>
+<ul>
+<li><strong>Nothing emails anyone unless you ask.</strong> Posting, approving and banning queue or send no mail by default; <code>notify: true</code> runs Kunena's own notification step. Every posting tool reports the notification queue before and after.</li>
+<li><strong>Kunena's own code does the work</strong>, run as the MCP token's account inside an administrator application, so Kunena's permissions, counters, read marks, plugin events and activity integration behave as on the forum.</li>
+<li><strong>An article's Discuss topic is protected</strong>: trashing, unapproving or deleting it (or its first post) is refused, because the article page fails when its topic is hidden.</li>
+<li><strong>A recount that works and checks itself.</strong> Kunena 7.1.1's own Recount Statistics does not recount categories (it passes no category ids) and two of its helpers never run their last query; this one does the work and compares every category with a fresh count.</li>
+<li>Tools say when a change gives forum pages new addresses (4SEF builds Kunena's URLs on some sites).</li>
+</ul>
+<h3>📝 Kunena behaviour worth knowing</h3>
+<ul>
+<li>Top-level categories are sections: they hold categories, not topics.</li>
+<li>Kunena 7.1 queues notification mail; its "Kunena" scheduled task sends the queue.</li>
+<li>Kunena 7.1.1 cannot change a poll vote correctly, so <code>vote_kunena_poll</code> only casts a first vote.</li>
+<li>Kunena's "delete banned users" tool deletes every blocked Joomla account on the site; it is not offered here.</li>
+</ul>
+</div>
