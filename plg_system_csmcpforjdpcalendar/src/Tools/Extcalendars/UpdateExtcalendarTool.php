@@ -26,7 +26,8 @@ final class UpdateExtcalendarTool extends AbstractTool
 	{
 		return 'Update one DPCalendar external calendar via ExtcalendarModel::save. '
 			. 'Required: id. Any of: title, alias, plugin, description, color, '
-			. 'color_force, state, access, language, params (object — driver settings).';
+			. 'color_force, state, access, language, params (object — driver settings, merged into the '
+			. 'stored ones key by key; a list is replaced whole).';
 	}
 
 	public function getInputSchema(): array
@@ -76,7 +77,7 @@ final class UpdateExtcalendarTool extends AbstractTool
 			if ($stored === null) return ToolResult::error('External calendar ' . $id . ' not found.');
 			$params = $this->dpRestoreMasked($arguments['params'], $stored);
 			if (is_string($params)) return ToolResult::error($params);
-			$data['params'] = array_replace_recursive($stored, $params);
+			$data['params'] = self::mergeParams($stored, $params);
 		}
 		if (count($data) === 1) return ToolResult::error('Nothing to update.');
 
@@ -88,5 +89,22 @@ final class UpdateExtcalendarTool extends AbstractTool
 		$error = $this->dpModelError($model, $actor);
 		if ($out['id'] <= 0) return ToolResult::error('External calendar update failed: ' . ($error ?: 'no id returned'));
 		return ToolResult::json(['ok' => true, 'id' => $out['id'], 'fields_updated' => array_keys($data), 'save_warnings' => $error ?: null]);
+	}
+
+	/**
+	 * Objects are merged key by key at any depth; a list (or a scalar) replaces the stored value whole.
+	 * array_replace_recursive() merged lists by position, so a shorter list kept the stored tail.
+	 */
+	public static function mergeParams(array $existing, array $incoming): array
+	{
+		foreach ($incoming as $key => $value) {
+			$current = $existing[$key] ?? null;
+
+			$existing[$key] = is_array($value) && is_array($current) && !array_is_list($value) && !array_is_list($current)
+				? self::mergeParams($current, $value)
+				: $value;
+		}
+
+		return $existing;
 	}
 }

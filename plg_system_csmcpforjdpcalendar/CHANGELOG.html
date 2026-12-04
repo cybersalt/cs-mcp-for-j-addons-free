@@ -7,6 +7,7 @@
 <li>🌍 <strong>Translations for 16 more languages:</strong> Chinese (Simplified), Czech, Dutch, French, German, Greek, Italian, Japanese, Norwegian (Bokmål and Nynorsk), Polish, Portuguese (Brazil), Russian, Spanish, Swedish and Turkish.</li>
 <li>🔧 <strong>Every tool now says whether it only reads, deletes or can be safely repeated,</strong> instead of leaving AI apps and MCP for J to guess from its name. Read-only mode keeps the same tools as before.</li>
 <li>🔧 <strong>This add-on's tool areas now start with <code>dpcalendar_</code></strong> (for example <code>dpcalendar_reports</code>), so MCP for J's Tool access and <code>?categories=</code> no longer mix them up with other add-ons' areas of the same name. A Tool access rule or <code>?categories=</code> filter that used an old name needs the new one.</li>
+<li>🐛 <strong>A shorter list in an external calendar's settings now sticks.</strong> <code>update_dpcalendar_extcalendar</code> merged lists in <code>params</code> by position, so sending a list with fewer entries than the stored one kept the old extra entries, and the tool still said it worked. A list you send now replaces the stored one whole; other settings are still merged key by key (<a href="https://github.com/cybersalt/cs-mcp-for-j-addons-free/issues/16">#16</a>).</li>
 </ul>
 <h2>🚀 Version 1.0.4 (November 20, 2026)</h2>
 <ul>
