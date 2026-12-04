@@ -7,7 +7,7 @@
 	<license>GNU General Public License version 2 or later; see LICENSE.txt</license>
 	<authorEmail>support@cybersalt.com</authorEmail>
 	<authorUrl>https://cybersalt.com</authorUrl>
-	<version>1.0.3</version>
+	<version>1.0.4</version>
 	<!-- PHP 8.1 works: ATSBootTrait's lookups are static properties
 	     now, not trait constants (those are PHP 8.2+). -->
 	<description>PLG_SYSTEM_CSMCPFORJATSFREE_XML_DESCRIPTION</description>

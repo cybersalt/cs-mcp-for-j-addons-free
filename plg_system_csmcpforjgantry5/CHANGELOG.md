@@ -1,6 +1,6 @@
 # MCP for Gantry 5 — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.2 (December 4, 2026)
 
 - 🔧 **Runs on PHP 8.1 too.** It no longer needs PHP 8.2, so it works on every PHP version Joomla 5 supports. No tool behaves differently.
 - 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.

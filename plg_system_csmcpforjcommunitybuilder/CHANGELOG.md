@@ -1,6 +1,6 @@
 # MCP for Community Builder — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.4 (December 4, 2026)
 
 - 🔧 **Joomla's Changelog button now works for this add-on.** On System → Manage → Extensions it shows this add-on's release notes.
 - 🐛 **Works on PHP 8.1.** The add-on no longer fails to load on PHP 8.1.

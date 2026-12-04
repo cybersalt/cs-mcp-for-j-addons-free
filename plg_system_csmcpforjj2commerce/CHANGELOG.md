@@ -1,6 +1,6 @@
 # MCP for J2Commerce — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.4 (December 4, 2026)
 
 - 🔧 **`query_j2commerce_table` now counts as a read.** It shows up, and works, when MCP for J is in read-only mode.
 - 🔧 **Runs on PHP 8.1 too.** It no longer needs PHP 8.2, so it works on every PHP version Joomla 5 supports.
