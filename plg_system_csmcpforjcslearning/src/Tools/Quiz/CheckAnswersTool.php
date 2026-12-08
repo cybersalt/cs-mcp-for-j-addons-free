@@ -94,7 +94,11 @@ final class CheckAnswersTool extends AbstractTool
 		$results  = [];
 
 		foreach (array_values($answers) as $n => $a) {
-			$articleId  = (int) ($a['article_id'] ?? 0);
+			if (!\is_array($a) || array_diff(array_keys($a), ['article_id', 'question_id', 'answer']) !== []) {
+				throw new \InvalidArgumentException('answers[' . $n . '] has only article_id, question_id and answer. Nothing was marked.');
+			}
+
+			$articleId  = $this->requirePositiveInt($a, 'article_id');
 			$questionId = (string) ($a['question_id'] ?? '');
 
 			if (!isset($cache[$articleId])) {
@@ -161,7 +165,7 @@ final class CheckAnswersTool extends AbstractTool
 		$quizType = (string) ($arguments['quiz_type'] ?? '');
 
 		if ($quizType !== '' && !empty($arguments['item_id'])) {
-			$itemId = (int) $arguments['item_id'];
+			$itemId = $this->requirePositiveInt($arguments, 'item_id');
 
 			if ($quizType === 'article') {
 				$stored = $this->cslFieldValue($this->cslFieldId('score'), $itemId);

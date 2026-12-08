@@ -149,7 +149,7 @@ final class SetTopicQuizTool extends AbstractTool
 			'parent_id' => (int) $current['parent_id'],
 		];
 
-		$row   = $this->cslSaveTopic($data);
+		$row   = $this->cslSaveTopic($data, $actor);
 		$after = $this->cslPicks($row['quiz_questions'] ?? null);
 		$view  = $this->cslTopicView($row);
 

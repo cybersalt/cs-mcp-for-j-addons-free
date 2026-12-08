@@ -60,7 +60,7 @@ final class DeleteQuestionsTool extends AbstractTool
 		$this->cslRequire($actor, 'write');
 
 		$articleId = $this->requirePositiveInt($arguments, 'article_id');
-		$article   = $this->cslEditableArticle($actor, $articleId);
+		$article   = $this->cslEditableArticle($actor, $articleId, 'questions');
 		$ids       = $arguments['question_ids'] ?? null;
 
 		if (!\is_array($ids) || $ids === []) {
@@ -85,7 +85,7 @@ final class DeleteQuestionsTool extends AbstractTool
 			}
 		}
 
-		$this->cslWriteQuestions($articleId, $keep);
+		$this->cslWriteQuestions($articleId, $keep, $actor);
 		$topics = $this->cslRemovePicks(array_map(static fn (string $id): string => $articleId . ':' . $id, $ids));
 
 		return ToolResult::json(array_filter([

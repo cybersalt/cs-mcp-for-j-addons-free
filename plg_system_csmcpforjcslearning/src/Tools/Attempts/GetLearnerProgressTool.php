@@ -123,7 +123,7 @@ final class GetLearnerProgressTool extends AbstractTool
 		$progress = $this->cslAsUser($learner, fn (): array => $this->topicProgress($summary));
 
 		return ToolResult::json([
-			'learner'        => ['id' => $userId, 'name' => (string) $learner->name, 'username' => (string) $learner->username],
+			'learner'        => ['id' => $userId, 'name' => mb_substr((string) $learner->name, 0, 100), 'username' => mb_substr((string) $learner->username, 0, 100)],
 			'tiles'          => $stats,
 			'topic_progress' => $progress,
 			'not_passed_yet' => array_values(array_filter($quizzes, static fn (array $q): bool => !$q['passed'])),

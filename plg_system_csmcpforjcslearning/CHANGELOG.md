@@ -3,6 +3,29 @@
 `plg_system_csmcpforjcslearning`. Versions are independent of every other
 add-on in this repo and of cs-mcp-for-j core — see the repo README.
 
+## 📝 Version 1.2.0 (December 8, 2026)
+
+### ✨ New
+
+- **Written Answers (CS Continuous Learning Pro)** — `list_cslearning_written_answers` lists learners' essay answers waiting to be marked, oldest first, with the question, the learner's answer and the model answer; `mark_cslearning_written_answers` marks them right or wrong (up to 100 at a time, each on its own), as the Right / Wrong buttons on Pro's Written Answers screen do, and the attempt's score and result are worked out again. Pro's own permissions apply: Access Administration Interface to list, Mark Written Answers to mark
+- **Link your account (CS Continuous Learning Pro)** — `set_cslearning_pro_account_link` shows, links, re-checks or unlinks the site's cybersalt.com account for Pro's updates, the same steps as Pro's "Link your account" panel; needs Pro's Configure ACL & Options permission, and unlink needs `confirm: true`
+- **Pro in the status** — get_cslearning_status also shows whether Pro's component is on, how many essay answers are waiting to be marked and the account link (the email only to those who may change it)
+
+### 🔒 Security
+
+- **Quiz questions follow Joomla's field permissions** — adding, changing, deleting, reordering or importing questions, Show Quiz, Passing Score and the quiz builder now need what the article editor needs for those fields: the "Edit Custom Field Value" permission and the field's access level. On a new Joomla site only Super Users have that permission; give it to other groups in Content → Fields or Articles → Options → Permissions
+- **Articles open in the editor** — quiz changes are refused while someone else has the article open, because their Save would put the old quiz back; a quiz change now also updates the article's modified date
+- **Access levels everywhere** — the topic quiz, the quiz preview and saved attempts no longer show question text from articles at an access level you don't have (unless you may edit them), and previewing as another user needs the right to manage users
+- **Stricter input** — ids must be whole numbers, nested objects refuse unknown keys, lists of ids are capped at 1,000, picture paths keep Joomla's media suffix only in its own form, and topic images get the same check as question pictures
+- **Fewer surprises** — a dry run no longer writes question ids, the support form sends at most 5 messages per user per hour, long lists read a capped number of articles and attempts, and the setup wizard and the Topics field group tool also need Joomla's own Menus, Modules and Fields permissions
+- **Install** — refused on PHP older than 8.2 with a clear message, and only this add-on's own files are cleared from the PHP cache
+
+### 🔧 Changed
+
+- **Setup state** — get_cslearning_status uses CS Continuous Learning 3.0.1's own rule for whether its dashboard still shows the first-run setup step (the installer's Demo Topic doesn't count as setup done)
+- **Pro tools match Pro's screens** — the Written Answers and account tools ask for CS Continuous Learning Pro's own permissions, as its screens do
+- **Site content is marked as data** — results that carry topic text, question text or learner names say so, and learner names are cut short
+
 ## 📝 Version 1.1.0 (December 2, 2026)
 
 ### ✨ New

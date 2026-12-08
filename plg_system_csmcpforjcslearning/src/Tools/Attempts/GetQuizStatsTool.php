@@ -129,16 +129,22 @@ final class GetQuizStatsTool extends AbstractTool
 			return ToolResult::json(['since' => $since ?: null, 'quizzes' => $quiz, 'popular_topics' => $this->popularTopics()]);
 		}
 
-		return ToolResult::json([
+		$read = 0;
+
+		return ToolResult::json(array_filter([
 			'since'     => $since ?: null,
 			'quiz'      => $quiz[0] ?? null,
-			'questions' => $this->perQuestion($type, $itemId, $since),
+			'questions' => $this->perQuestion($type, $itemId, $since, $actor, $read),
+			'note_cap'  => $read >= self::MAX_ATTEMPTS_READ ? 'Per-question numbers come from the latest ' . self::MAX_ATTEMPTS_READ . ' attempts (use since to look at an earlier period).' : null,
 			'note'      => self::CSL_LEARNER_TEXT_NOTICE,
-		]);
+		], static fn ($v): bool => $v !== null));
 	}
 
+	/** Attempts read for per-question numbers, newest first. */
+	private const MAX_ATTEMPTS_READ = 5000;
+
 	/** @return array<int,array<string,mixed>> right-answer rate per question, hardest first */
-	private function perQuestion(string $type, int $itemId, string $since): array
+	private function perQuestion(string $type, int $itemId, string $since, User $actor, int &$read): array
 	{
 		$db    = $this->db;
 		$query = $db->createQuery()
@@ -146,6 +152,7 @@ final class GetQuizStatsTool extends AbstractTool
 			->from($db->quoteName(self::CSL_ATTEMPTS))
 			->where($db->quoteName('quiz_type') . ' = :type')
 			->where($db->quoteName('item_id') . ' = :item')
+			->order($db->quoteName('created') . ' DESC')
 			->bind(':type', $type)
 			->bind(':item', $itemId, ParameterType::INTEGER);
 
@@ -154,9 +161,11 @@ final class GetQuizStatsTool extends AbstractTool
 			$query->where($db->quoteName('created') . ' >= :since')->bind(':since', $from);
 		}
 
-		$counts = [];
+		$counts  = [];
+		$answers = $db->setQuery($query, 0, self::MAX_ATTEMPTS_READ)->loadColumn() ?: [];
+		$read    = \count($answers);
 
-		foreach ($db->setQuery($query)->loadColumn() ?: [] as $json) {
+		foreach ($answers as $json) {
 			foreach (json_decode((string) $json, true) ?: [] as $entry) {
 				$ref = (int) ($entry['a'] ?? 0) . ':' . (string) ($entry['k'] ?? '');
 
@@ -179,7 +188,6 @@ final class GetQuizStatsTool extends AbstractTool
 		$articleIds = array_map(static fn (string $r): int => (int) explode(':', $r)[0], array_keys($counts));
 		$questions  = $this->cslQuestionsByKey($articleIds);
 		$rows       = $this->cslArticles($articleIds);
-		$actor      = $this->app()->getIdentity();
 		$writer     = $this->cslCanWrite($actor);
 		$out        = [];
 

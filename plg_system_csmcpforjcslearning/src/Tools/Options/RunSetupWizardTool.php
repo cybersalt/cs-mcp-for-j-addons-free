@@ -71,6 +71,14 @@ final class RunSetupWizardTool extends AbstractTool
 		$this->refuseUnknownArguments($arguments);
 		$this->cslRequire($actor, 'admin');
 
+		// It makes a site menu, a menu item and a menu module: Joomla's own rights for those too.
+		foreach (['com_menus' => 'Menus', 'com_modules' => 'Modules'] as $component => $label) {
+			if (!$actor->authorise('core.create', $component)) {
+				throw new \RuntimeException('The setup wizard creates a menu, a menu item and a menu module, so it also needs Create permission '
+					. 'in ' . $label . ' (core.create on ' . $component . '). Nothing was created.');
+			}
+		}
+
 		$db    = $this->db;
 		// Filtered like the admin wizard's name (getString: tags removed).
 		$name  = trim((string) InputFilter::getInstance()->clean($this->requireString($arguments, 'name'), 'string'));
@@ -153,7 +161,7 @@ final class RunSetupWizardTool extends AbstractTool
 		if (!$menuTable->check() || !$menuTable->store()) {
 			return ToolResult::json([
 				'ok'      => false,
-				'error'   => 'Joomla refused the menu item: ' . $this->cslModelError((string) $menuTable->getError()) . ' (an item with alias "' . $alias . '" may already exist at the top level of a site menu).',
+				'error'   => 'Joomla refused the menu item: ' . $this->cslModelError((string) $menuTable->getError(), $actor) . ' (an item with alias "' . $alias . '" may already exist at the top level of a site menu).',
 				'created' => $created,
 			], true);
 		}

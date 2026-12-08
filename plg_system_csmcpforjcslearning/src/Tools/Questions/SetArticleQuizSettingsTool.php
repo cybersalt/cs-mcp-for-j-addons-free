@@ -56,11 +56,15 @@ final class SetArticleQuizSettingsTool extends AbstractTool
 		$this->cslRequire($actor, 'write');
 
 		$articleId = $this->requirePositiveInt($arguments, 'article_id');
-		$article   = $this->cslEditableArticle($actor, $articleId);
-
 		if (!\array_key_exists('show_quiz', $arguments) && !\array_key_exists('passing_score', $arguments)) {
 			throw new \InvalidArgumentException('Pass show_quiz, passing_score or both.');
 		}
+
+		// The article editor's rules for exactly the fields being changed.
+		$article = $this->cslEditableArticle($actor, $articleId, ...array_keys(array_filter([
+			'show'  => \array_key_exists('show_quiz', $arguments),
+			'score' => \array_key_exists('passing_score', $arguments),
+		])));
 
 		$showId  = $this->cslFieldId('show');
 		$scoreId = $this->cslFieldId('score');
@@ -70,18 +74,23 @@ final class SetArticleQuizSettingsTool extends AbstractTool
 		$score = \array_key_exists('passing_score', $arguments) ? $arguments['passing_score'] : false;
 		$show  = \array_key_exists('show_quiz', $arguments) ? ($this->cslBool($arguments, 'show_quiz', false) ? '1' : '0') : null;
 
-		if ($score !== false && $score !== null && (int) $score !== -1 && (!is_numeric($score) || (int) $score < 0 || (int) $score > 100)) {
-			throw new \InvalidArgumentException('passing_score must be 0-100, or -1 for the Options default. Nothing was changed.');
+		if ($score !== false && $score !== null) {
+			try {
+				$score = $this->cslInt($arguments, 'passing_score', -1, -1, 100);
+			} catch (\InvalidArgumentException $e) {
+				throw new \InvalidArgumentException('passing_score must be 0-100, or -1 for the Options default. Nothing was changed.');
+			}
 		}
 
 		if ($score !== false) {
-			$this->cslSetFieldValue($scoreId, $articleId, ($score === null || (int) $score === -1) ? null : (string) (int) $score);
+			$this->cslSetFieldValue($scoreId, $articleId, ($score === null || $score === -1) ? null : (string) $score);
 		}
 
 		if ($show !== null) {
 			$this->cslSetFieldValue($showId, $articleId, $show);
 		}
 
+		$this->cslTouchArticle($articleId, $actor);
 		$this->cslCleanCache();
 
 		$score = $this->cslFieldValue($scoreId, $articleId);

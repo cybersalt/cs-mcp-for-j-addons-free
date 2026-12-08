@@ -25,7 +25,18 @@ class PlgSystemCsmcpforjcslearningInstallerScript implements InstallerScriptInte
 	public function install(InstallerAdapter $adapter): bool   { return true; }
 	public function update(InstallerAdapter $adapter): bool    { return true; }
 	public function uninstall(InstallerAdapter $adapter): bool { return true; }
-	public function preflight(string $type, InstallerAdapter $adapter): bool { return true; }
+	/** The add-on's classes use constants in traits (PHP 8.2); on 8.1 they would break every MCP request. */
+	public function preflight(string $type, InstallerAdapter $adapter): bool
+	{
+		if ($type !== 'uninstall' && version_compare(PHP_VERSION, '8.2', '<')) {
+			$this->loadLanguage();
+			Factory::getApplication()->enqueueMessage(Text::sprintf(self::MSG . 'PHP_TOO_OLD', self::LABEL, '8.2', PHP_VERSION), 'error');
+
+			return false;
+		}
+
+		return true;
+	}
 
 	public function postflight(string $type, InstallerAdapter $adapter): bool
 	{
@@ -111,7 +122,7 @@ class PlgSystemCsmcpforjcslearningInstallerScript implements InstallerScriptInte
 		}
 	}
 
-	/** Best effort: the PSR-4 autoload map, opcache and Joomla's cache groups. Never fails an install. */
+	/** Best effort: the PSR-4 autoload map, this add-on's files in opcache and Joomla's cache groups. Never fails an install. */
 	private function clearCaches(): void
 	{
 		foreach ([JPATH_SITE . '/cache', JPATH_ADMINISTRATOR . '/cache'] as $cachePath) {
@@ -122,8 +133,19 @@ class PlgSystemCsmcpforjcslearningInstallerScript implements InstallerScriptInte
 			}
 		}
 
-		if (function_exists('opcache_reset')) {
-			@opcache_reset();
+		// Only this add-on's own files: a whole opcache_reset() would empty the cache for every site on a shared host.
+		$own = JPATH_PLUGINS . '/system/csmcpforjcslearning';
+
+		if (function_exists('opcache_invalidate') && is_dir($own)) {
+			try {
+				foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($own, \FilesystemIterator::SKIP_DOTS)) as $file) {
+					if ($file->isFile() && $file->getExtension() === 'php') {
+						@opcache_invalidate($file->getPathname(), true);
+					}
+				}
+			} catch (\Throwable $e) {
+				// Best effort.
+			}
 		}
 
 		foreach ([JPATH_SITE . '/cache', JPATH_ADMINISTRATOR . '/cache'] as $cachePath) {

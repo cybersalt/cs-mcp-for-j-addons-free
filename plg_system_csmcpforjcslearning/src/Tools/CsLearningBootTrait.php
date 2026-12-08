@@ -334,12 +334,12 @@ trait CsLearningBootTrait
 	 * table prefix hidden, and a database error shown in full only to a Super User
 	 * (AdminModel turns database exceptions into plain error strings).
 	 */
-	protected function cslModelError(string $error): string
+	protected function cslModelError(string $error, User $actor): string
 	{
 		$clean = class_exists(ErrorText::class) ? ErrorText::clean($error) : $error;
 
 		if (preg_match('/SQL|database|Duplicate entry|Unknown column|doesn.t exist|Incorrect \w+ value/i', $clean)
-			&& !$this->app()->getIdentity()->authorise('core.admin')) {
+			&& !$actor->authorise('core.admin')) {
 			return 'a database error (a Super User sees the details).';
 		}
 
@@ -434,7 +434,7 @@ trait CsLearningBootTrait
 		$db   = $this->db;
 		$rows = $db->setQuery(
 			$db->createQuery()
-				->select($db->quoteName(['a.id', 'a.title', 'a.alias', 'a.state', 'a.catid', 'a.created_by', 'a.access', 'a.language']))
+				->select($db->quoteName(['a.id', 'a.title', 'a.alias', 'a.state', 'a.catid', 'a.created_by', 'a.access', 'a.language', 'a.checked_out']))
 				->select($db->quoteName('c.title', 'category_title'))
 				->from($db->quoteName('#__content', 'a'))
 				->join('LEFT', $db->quoteName('#__categories', 'c'), $db->quoteName('c.id') . ' = ' . $db->quoteName('a.catid'))
@@ -454,6 +454,7 @@ trait CsLearningBootTrait
 				'created_by'     => (int) $row['created_by'],
 				'access'         => (int) $row['access'],
 				'language'       => (string) $row['language'],
+				'checked_out'    => (int) ($row['checked_out'] ?? 0),
 			];
 		}
 
@@ -463,9 +464,16 @@ trait CsLearningBootTrait
 	/**
 	 * One article the actor may edit, or an exception saying why not.
 	 *
+	 * $fields are the Learning fields (short names, see CSL_FIELDS) the tool
+	 * writes the way the article editor does. For those the editor's own rules
+	 * apply too: com_fields' "Edit Custom Field Value" on each field and the
+	 * field's access level (FieldsHelper::canEditFieldValue: without them the
+	 * editor hides the field), and the article must not be open in the editor
+	 * by someone else, whose Save would put the old values back.
+	 *
 	 * @return array<string,mixed>
 	 */
-	protected function cslEditableArticle(User $actor, int $articleId): array
+	protected function cslEditableArticle(User $actor, int $articleId, string ...$fields): array
 	{
 		$article = $this->cslArticles([$articleId])[$articleId] ?? null;
 
@@ -474,12 +482,62 @@ trait CsLearningBootTrait
 		}
 
 		if (!$this->cslCanEditArticle($actor, $articleId, $article['created_by'])) {
-			throw new \RuntimeException('You may not edit article ' . $articleId . ' ("' . $article['title'] . '") in Joomla\'s Articles '
+			throw new \RuntimeException('You may not edit article ' . $articleId . ' in Joomla\'s Articles '
 				. '(core.edit, or core.edit.own on your own article). CS Continuous Learning stores topics and quizzes on the article, '
 				. 'so changing them needs that right too. Nothing was changed.');
 		}
 
+		foreach ($fields as $short) {
+			$this->cslRequireFieldEdit($actor, $short);
+		}
+
+		if ($fields !== [] && $article['checked_out'] > 0 && $article['checked_out'] !== (int) $actor->id) {
+			throw new \RuntimeException('Article ' . $articleId . ' ("' . $article['title'] . '") is open in the editor by another user (checked out). '
+				. 'Their Save would put the old quiz back over this change, so nothing was changed. Ask them to close it, or check it in '
+				. '(System → Global Check-in) first.');
+		}
+
 		return $article;
+	}
+
+	/** The article editor's rule for one Learning field: Edit Custom Field Value and the field's access level. */
+	protected function cslRequireFieldEdit(User $actor, string $short): void
+	{
+		$fieldId = $this->cslFieldId($short);
+		$db      = $this->db;
+		$access  = (int) $db->setQuery(
+			$db->createQuery()
+				->select($db->quoteName('access'))
+				->from($db->quoteName('#__fields'))
+				->where($db->quoteName('id') . ' = :id')
+				->bind(':id', $fieldId, ParameterType::INTEGER)
+		)->loadResult();
+
+		if (!$actor->authorise('core.edit.value', 'com_content.field.' . $fieldId)
+			|| !\in_array($access, array_map('intval', $actor->getAuthorisedViewLevels()), true)) {
+			throw new \RuntimeException('You may not change the "' . self::CSL_FIELDS[$short] . '" field: Joomla\'s article editor hides it from you, '
+				. 'because it needs the "Edit Custom Field Value" permission (Content → Fields → that field → Permissions, or Articles → '
+				. 'Options → Permissions) and the field\'s access level. On a new Joomla site only Super Users have that permission. Nothing was changed.');
+		}
+	}
+
+	/** Mark an article as changed (modified, modified_by), as an editor Save would. */
+	protected function cslTouchArticle(int $articleId, User $actor): void
+	{
+		$db     = $this->db;
+		$now    = Factory::getDate()->toSql();
+		$userId = (int) $actor->id;
+
+		$db->setQuery(
+			$db->createQuery()
+				->update($db->quoteName('#__content'))
+				->set($db->quoteName('modified') . ' = :now')
+				->set($db->quoteName('modified_by') . ' = :uid')
+				->where($db->quoteName('id') . ' = :id')
+				->bind(':now', $now)
+				->bind(':uid', $userId, ParameterType::INTEGER)
+				->bind(':id', $articleId, ParameterType::INTEGER)
+		)->execute();
 	}
 
 	// -----------------------------------------------------------------------
@@ -759,6 +817,78 @@ trait CsLearningBootTrait
 	// Arguments
 	// -----------------------------------------------------------------------
 
+	/**
+	 * A required positive whole number: an integer, or a string of digits.
+	 * Replaces core's version, which casts (so [999] became 1 and "12abc" 12).
+	 */
+	protected function requirePositiveInt(array $arguments, string $key): int
+	{
+		$value = $arguments[$key] ?? null;
+
+		if (!(\is_int($value) || (\is_string($value) && preg_match('/^\d{1,10}$/D', $value))) || (int) $value <= 0 || (int) $value > 2147483647) {
+			throw new \InvalidArgumentException($key . ' is required and must be a positive whole number.');
+		}
+
+		return (int) $value;
+	}
+
+	/** An optional whole number ($default when absent), refused when it isn't one or is outside $min–$max. */
+	protected function cslInt(array $arguments, string $key, int $default, int $min, int $max): int
+	{
+		if (!\array_key_exists($key, $arguments) || $arguments[$key] === null) {
+			return $default;
+		}
+
+		$value = $arguments[$key];
+
+		if (!(\is_int($value) || (\is_string($value) && preg_match('/^-?\d{1,10}$/D', $value))) || (int) $value < $min || (int) $value > $max) {
+			throw new \InvalidArgumentException($key . ' must be a whole number from ' . $min . ' to ' . $max . '.');
+		}
+
+		return (int) $value;
+	}
+
+	/**
+	 * A media-field value (question pictures, topic images): a site-relative
+	 * path or an http(s) URL. Joomla's media field adds
+	 * "#joomlaImage://local-images/…?width=…&height=…"; that suffix is kept only
+	 * in exactly that form and dropped otherwise, since Joomla parses it for the
+	 * width and height. Anything else is refused.
+	 */
+	protected function cslImageValue(mixed $value, string $label, string $key = 'question_image'): string
+	{
+		if ($value === null || $value === '') {
+			return '';
+		}
+
+		if (!\is_string($value)) {
+			throw new \InvalidArgumentException($label . ': ' . $key . ' must be text (a path such as images/quiz/x.jpg).');
+		}
+
+		[$path, $suffix] = array_pad(explode('#', trim($value), 2), 2, '');
+		$path            = trim($path);
+
+		if ($path === '') {
+			return '';
+		}
+
+		$ok = !preg_match('/["\'<>\\\\\s]/', $path) && (preg_match('#^https?://#i', $path)
+			|| (!preg_match('#^[a-z][a-z0-9+.-]*:#i', $path) && !str_starts_with($path, '//') && !str_contains($path, '..')));
+
+		if (!$ok) {
+			throw new \InvalidArgumentException($label . ': ' . $key . ' must be a site path (images/…) or an http(s) URL.');
+		}
+
+		if ($suffix !== '' && preg_match('~^joomlaImage://local-images/[^"\'<>\\\\\s?#]+\?width=\d{1,5}&height=\d{1,5}$~D', $suffix)) {
+			return $path . '#' . $suffix;
+		}
+
+		return $path;
+	}
+
+	/** Most ids one call may name. */
+	private const CSL_MAX_IDS = 1000;
+
 	/** Positive integer ids from an array argument; refuses anything else rather than dropping it. */
 	protected function cslIdList(array $arguments, string $key, bool $required = true): array
 	{
@@ -768,10 +898,14 @@ trait CsLearningBootTrait
 			throw new \InvalidArgumentException($key . ' must be an array of positive integer ids.');
 		}
 
+		if (\count($raw) > self::CSL_MAX_IDS) {
+			throw new \InvalidArgumentException($key . ' may name at most ' . self::CSL_MAX_IDS . ' ids per call; got ' . \count($raw) . '.');
+		}
+
 		$ids = [];
 
 		foreach ($raw as $value) {
-			if (!is_numeric($value) || (int) $value <= 0 || (string) (int) $value !== trim((string) $value)) {
+			if (!(\is_int($value) || (\is_string($value) && preg_match('/^\d{1,10}$/D', $value))) || (int) $value <= 0) {
 				throw new \InvalidArgumentException($key . ' must contain only positive integer ids; got ' . json_encode($value) . '.');
 			}
 
@@ -789,12 +923,12 @@ trait CsLearningBootTrait
 
 	protected function cslLimit(array $arguments, int $default = 50, int $max = 200): int
 	{
-		return max(1, min($max, (int) ($arguments['limit'] ?? $default)));
+		return $this->cslInt($arguments, 'limit', $default, 1, $max);
 	}
 
 	protected function cslOffset(array $arguments): int
 	{
-		return max(0, (int) ($arguments['offset'] ?? 0));
+		return $this->cslInt($arguments, 'offset', 0, 0, 1000000);
 	}
 
 	/** An optional boolean argument; refuses anything but true/false/0/1. */

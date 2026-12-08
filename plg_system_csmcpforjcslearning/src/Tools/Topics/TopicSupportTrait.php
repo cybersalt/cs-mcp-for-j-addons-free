@@ -13,6 +13,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Topics;
 
 use Joomla\CMS\Filter\InputFilter;
 use Joomla\CMS\Filter\OutputFilter;
+use Joomla\CMS\User\User;
 use Joomla\Database\ParameterType;
 
 /**
@@ -124,11 +125,7 @@ trait TopicSupportTrait
 		}
 
 		if (\array_key_exists('parent_id', $arguments)) {
-			$parent = (int) $arguments['parent_id'];
-
-			if ($parent < 0) {
-				throw new \InvalidArgumentException('parent_id must be 0 or a topic id.');
-			}
+			$parent = $this->cslInt($arguments, 'parent_id', 0, 0, 2147483647);
 
 			if ($parent > 0) {
 				$this->cslTopic($parent);
@@ -142,13 +139,8 @@ trait TopicSupportTrait
 		}
 
 		if (\array_key_exists('image', $arguments)) {
-			$image = $string('image', 255);
-
-			if ($image !== '' && (preg_match('#^[a-z][a-z0-9+.-]*:#i', explode('#', $image)[0]) && !preg_match('#^https?://#i', $image))) {
-				throw new \InvalidArgumentException('image must be a site path such as images/learn/topic.jpg or an http(s) URL.');
-			}
-
-			$data['image'] = $image;
+			// The same rule as question pictures (a site path or an http(s) URL, the media field's suffix only in its own form).
+			$data['image'] = $this->cslImageValue($string('image', 255), 'topic', 'image');
 		}
 
 		foreach (['image_alt' => 255, 'note' => 255, 'metadesc' => 2000, 'metakey' => 2000] as $key => $max) {
@@ -208,21 +200,16 @@ trait TopicSupportTrait
 		if (\array_key_exists('quiz_passing_score', $arguments)) {
 			$score = $arguments['quiz_passing_score'];
 
-			if ($score === null || $score === '' || (int) $score === -1) {
+			if ($score === null || $score === '') {
 				$data['quiz_passing_score'] = '';
-			} elseif (!is_numeric($score) || (int) $score < 0 || (int) $score > 100) {
-				throw new \InvalidArgumentException('quiz_passing_score must be 0-100, or -1 for the Options default.');
 			} else {
-				$data['quiz_passing_score'] = (string) (int) $score;
+				$score = $this->cslInt($arguments, 'quiz_passing_score', -1, -1, 100);
+				$data['quiz_passing_score'] = $score === -1 ? '' : (string) $score;
 			}
 		}
 
 		if (\array_key_exists('quiz_num_questions', $arguments)) {
-			if (!is_numeric($arguments['quiz_num_questions']) || (int) $arguments['quiz_num_questions'] < 0) {
-				throw new \InvalidArgumentException('quiz_num_questions must be 0 (all) or more.');
-			}
-
-			$data['quiz_num_questions'] = (int) $arguments['quiz_num_questions'];
+			$data['quiz_num_questions'] = $this->cslInt($arguments, 'quiz_num_questions', 0, 0, 500);
 		}
 
 		if (\array_key_exists('quiz_order', $arguments)) {
@@ -301,14 +288,14 @@ trait TopicSupportTrait
 	 * @param array<string,mixed> $data
 	 * @return array<string,mixed>
 	 */
-	protected function cslSaveTopic(array $data): array
+	protected function cslSaveTopic(array $data, User $actor): array
 	{
 		/** @var \CSLearning\Component\CSLearning\Administrator\Model\TopicModel $model */
 		$model  = $this->getModel(self::CSL_COMPONENT, 'Topic');
 		$result = $this->saveAdminModel($model, $data);
 
 		if ($result['id'] <= 0) {
-			throw new \RuntimeException('CS Continuous Learning\'s Topic model refused the topic' . ($result['error'] !== '' ? ': ' . $this->cslModelError($result['error']) : '.') . ' Nothing was saved.');
+			throw new \RuntimeException('CS Continuous Learning\'s Topic model refused the topic' . ($result['error'] !== '' ? ': ' . $this->cslModelError($result['error'], $actor) : '.') . ' Nothing was saved.');
 		}
 
 		$this->cslCleanCache();
@@ -316,7 +303,7 @@ trait TopicSupportTrait
 		$row = $this->cslTopic($result['id']);
 
 		if (!$result['ok'] && $result['error'] !== '') {
-			$row['_warning'] = 'Saved, but a plugin reported: ' . $this->cslModelError($result['error']);
+			$row['_warning'] = 'Saved, but a plugin reported: ' . $this->cslModelError($result['error'], $actor);
 		}
 
 		return $row;

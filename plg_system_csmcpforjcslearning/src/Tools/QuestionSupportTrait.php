@@ -13,6 +13,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjcslearning\Tools;
 
 use CSLearning\Component\CSLearning\Administrator\Helper\QuizHelper;
 use Joomla\CMS\Filter\InputFilter;
+use Joomla\CMS\User\User;
 use Joomla\Database\ParameterType;
 use Joomla\String\StringHelper;
 
@@ -138,11 +139,12 @@ trait QuestionSupportTrait
 	 * @param array<int,array<string,mixed>> $rows
 	 * @return array<int,array<string,mixed>>
 	 */
-	protected function cslWriteQuestions(int $articleId, array $rows): array
+	protected function cslWriteQuestions(int $articleId, array $rows, User $actor): array
 	{
 		$rows = array_values($rows);
 
-		if (\count($rows) > self::CSL_MAX_QUESTIONS) {
+		// Only growth is capped, so an article made bigger in the editor can still be trimmed or reordered here.
+		if (\count($rows) > self::CSL_MAX_QUESTIONS && \count($rows) > \count($this->cslStoredQuestions($articleId))) {
 			throw new \InvalidArgumentException('These tools keep an article to ' . self::CSL_MAX_QUESTIONS . ' questions; this would make '
 				. \count($rows) . '. Nothing was saved.');
 		}
@@ -151,6 +153,7 @@ trait QuestionSupportTrait
 
 		if ($rows === []) {
 			$this->cslSetFieldValue($fieldId, $articleId, null);
+			$this->cslTouchArticle($articleId, $actor);
 
 			return [];
 		}
@@ -163,6 +166,7 @@ trait QuestionSupportTrait
 
 		$this->cslSetFieldValue($fieldId, $articleId, (string) json_encode($keyed));
 		QuizHelper::assignQuestionIds($this->db, $articleId);
+		$this->cslTouchArticle($articleId, $actor);
 		$this->cslCleanCache();
 
 		return $this->cslStoredQuestions($articleId);
@@ -507,38 +511,6 @@ trait QuestionSupportTrait
 		}
 
 		return $out;
-	}
-
-	/**
-	 * A media-field value: a site-relative path (optionally with Joomla's
-	 * "#joomlaImage://…" suffix) or an http(s) URL. Anything else is refused;
-	 * QuizHelper would drop it at render time anyway.
-	 */
-	protected function cslImageValue(mixed $value, string $label, string $key = 'question_image'): string
-	{
-		if ($value === null || $value === '') {
-			return '';
-		}
-
-		if (!\is_string($value)) {
-			throw new \InvalidArgumentException($label . ': ' . $key . ' must be text (a path such as images/quiz/x.jpg).');
-		}
-
-		$value = trim($value);
-		$path  = trim(explode('#', $value, 2)[0]);
-
-		if ($path === '') {
-			return '';
-		}
-
-		$ok = !preg_match('/["\'<>\\\\\r\n\t]/', $path) && (preg_match('#^https?://#i', $path)
-			|| (!preg_match('#^[a-z][a-z0-9+.-]*:#i', $path) && !str_starts_with($path, '//') && !str_contains($path, '..')));
-
-		if (!$ok) {
-			throw new \InvalidArgumentException($label . ': ' . $key . ' must be a site path (images/…) or an http(s) URL.');
-		}
-
-		return $value;
 	}
 
 	/** The key QuizHelper gives a stored row: its question_id, or a hash for an unsaved pre-3.0 row. */

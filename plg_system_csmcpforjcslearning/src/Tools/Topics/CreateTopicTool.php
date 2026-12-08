@@ -92,7 +92,7 @@ final class CreateTopicTool extends AbstractTool
 		$data['language']  = $data['language'] ?? '*';
 		$data['id']        = 0;
 
-		$row = $this->cslSaveTopic($data);
+		$row = $this->cslSaveTopic($data, $actor);
 
 		return ToolResult::json(['ok' => true, 'topic' => $this->cslTopicView($row)] + (isset($row['_warning']) ? ['warning' => $row['_warning']] : []));
 	}

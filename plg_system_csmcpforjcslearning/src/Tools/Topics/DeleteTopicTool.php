@@ -93,7 +93,7 @@ final class DeleteTopicTool extends AbstractTool
 		$pks   = [$topicId];
 
 		if (!$model->delete($pks)) {
-			throw new \RuntimeException('CS Continuous Learning\'s Topic model refused the delete: ' . $this->cslModelError((string) $model->getError()));
+			throw new \RuntimeException('CS Continuous Learning\'s Topic model refused the delete: ' . $this->cslModelError((string) $model->getError(), $actor));
 		}
 
 		$assignments = 0;

@@ -98,9 +98,12 @@ final class StartQuizBuilderTool extends AbstractTool
 
 		// Writing a quiz means saving it to the article, and the questions come from its full text.
 		if (!$this->cslCanEditArticle($actor, $articleId, $article['created_by'])) {
-			throw new \RuntimeException('You may not edit article ' . $articleId . ' ("' . $article['title'] . '") in Joomla\'s Articles, so you '
+			throw new \RuntimeException('You may not edit article ' . $articleId . ' in Joomla\'s Articles, so you '
 				. 'cannot add a quiz to it. Ask someone who can edit it, or have them give you edit rights.');
 		}
+
+		// The questions are saved in the Quiz Questions field, so the editor's rule for that field applies before any interview starts.
+		$this->cslRequireFieldEdit($actor, 'questions');
 
 		$canSave = $this->cslCanWrite($actor);
 		$s       = $this->settings();

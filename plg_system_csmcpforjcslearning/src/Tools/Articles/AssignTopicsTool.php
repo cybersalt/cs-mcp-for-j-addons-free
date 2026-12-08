@@ -115,14 +115,15 @@ final class AssignTopicsTool extends AbstractTool
 			}
 
 			$data += ['id' => 0, 'state' => 1, 'parent_id' => 0, 'language' => '*'];
-			$row     = $this->cslSaveTopic($data);
+			$row     = $this->cslSaveTopic($data, $actor);
 			$topic   = ['id' => (int) $row['id'], 'title' => (string) $row['title'], 'state' => (int) $row['state']];
 			$created = $topic;
 		} else {
-			$topic = $this->cslTopicsById([(int) $arguments['topic_id']])[(int) $arguments['topic_id']] ?? null;
+			$topicId = $this->requirePositiveInt($arguments, 'topic_id');
+			$topic   = $this->cslTopicsById([$topicId])[$topicId] ?? null;
 
 			if ($topic === null) {
-				throw new \InvalidArgumentException('Topic ' . (int) $arguments['topic_id'] . ' does not exist. Nothing was changed.');
+				throw new \InvalidArgumentException('Topic ' . $topicId . ' does not exist. Nothing was changed.');
 			}
 		}
 

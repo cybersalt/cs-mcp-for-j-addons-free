@@ -72,8 +72,9 @@ final class ImportQuestionsTool extends AbstractTool
 		$this->cslRequire($actor, 'write');
 
 		$articleId = $this->requirePositiveInt($arguments, 'article_id');
-		$article   = $this->cslEditableArticle($actor, $articleId);
+		$article   = $this->cslEditableArticle($actor, $articleId, 'questions');
 		$text      = (string) ($arguments['text'] ?? '');
+		$dryRun    = $this->cslBool($arguments, 'dry_run', false);
 		$mode      = (string) ($arguments['mode'] ?? 'append');
 
 		if (!\in_array($mode, ['append', 'replace'], true)) {
@@ -91,10 +92,11 @@ final class ImportQuestionsTool extends AbstractTool
 				. "\"Question Type: Multiple Choice\\nWhich are fruits?\\nA) Apple\\nB) Carrot\\nC) Banana\\nAnswer: A, C\". Nothing was saved.");
 		}
 
-		$rows = $this->cslNumberedQuestions($articleId);
+		// A dry run reads the rows as stored: numbering them (assignQuestionIds) would write.
+		$rows = $dryRun ? $this->cslStoredQuestions($articleId) : $this->cslNumberedQuestions($articleId);
 		$new  = $this->cslCheckNewQuestions($parsed, $mode === 'replace' ? [] : $rows);
 
-		if ($this->cslBool($arguments, 'dry_run', false)) {
+		if ($dryRun) {
 			return ToolResult::json([
 				'ok'        => true,
 				'dry_run'   => true,
@@ -105,7 +107,7 @@ final class ImportQuestionsTool extends AbstractTool
 		}
 
 		$replaced = $mode === 'replace' ? $rows : [];
-		$stored   = $this->cslWriteQuestions($articleId, $mode === 'replace' ? $new : array_merge($rows, $new));
+		$stored   = $this->cslWriteQuestions($articleId, $mode === 'replace' ? $new : array_merge($rows, $new), $actor);
 		$topics   = $this->cslRemovePicks(array_map(static fn (array $r): string => $articleId . ':' . $r['question_id'], $replaced));
 		$offset   = $mode === 'replace' ? 0 : \count($rows);
 		$imported = [];

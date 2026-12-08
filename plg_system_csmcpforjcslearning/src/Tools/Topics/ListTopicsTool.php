@@ -95,14 +95,15 @@ final class ListTopicsTool extends AbstractTool
 				$id = (int) substr($search, 3);
 				$query->where($db->quoteName('a.id') . ' = :sid')->bind(':sid', $id, ParameterType::INTEGER);
 			} else {
-				$like = '%' . str_replace(' ', '%', $search) . '%';
+				// % and _ typed in the search are literal characters, not wildcards; spaces still match anything between words.
+				$like = '%' . str_replace(' ', '%', addcslashes($search, '\\%_')) . '%';
 				$query->where('(' . $db->quoteName('a.title') . ' LIKE :s1 OR ' . $db->quoteName('a.alias') . ' LIKE :s2)')
 					->bind([':s1', ':s2'], $like);
 			}
 		}
 
 		if (\array_key_exists('parent_id', $arguments)) {
-			$parent = (int) $arguments['parent_id'];
+			$parent = $this->cslInt($arguments, 'parent_id', 0, 0, 2147483647);
 			$query->where($db->quoteName('a.parent_id') . ' = :parent')->bind(':parent', $parent, ParameterType::INTEGER);
 		}
 

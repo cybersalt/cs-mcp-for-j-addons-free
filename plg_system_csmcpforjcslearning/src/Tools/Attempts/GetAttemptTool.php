@@ -103,6 +103,9 @@ final class GetAttemptTool extends AbstractTool
 
 			if ($q === null) {
 				$item['question'] = '(no longer in the article)';
+			} elseif (!isset($rows[$aid]) || !$this->cslMayReadQuestions($actor, $aid, $rows[$aid]['created_by'], $rows[$aid]['access'])) {
+				// The same rule as the question list: an article at an access level you lack, and may not edit.
+				$item['question'] = '(hidden: an article at an access level you don\'t have)';
 			} else {
 				$item['question_type'] = $q['question_type'];
 				$item['question']      = $q['question_text'];
@@ -117,7 +120,7 @@ final class GetAttemptTool extends AbstractTool
 
 		return ToolResult::json([
 			'id'            => (int) $row['id'],
-			'user'          => ['id' => (int) $row['user_id'], 'name' => (string) ($row['user_name'] ?? '(deleted user)'), 'username' => (string) ($row['username'] ?? '')],
+			'user'          => ['id' => (int) $row['user_id'], 'name' => mb_substr((string) ($row['user_name'] ?? '(deleted user)'), 0, 100), 'username' => mb_substr((string) ($row['username'] ?? ''), 0, 100)],
 			'quiz_type'     => (string) $row['quiz_type'],
 			'item_id'       => (int) $row['item_id'],
 			'quiz_title'    => $titles[$row['quiz_type'] === 'topic' ? 'topic' : 'article'][(int) $row['item_id']] ?? '(deleted)',

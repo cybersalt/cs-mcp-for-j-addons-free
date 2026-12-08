@@ -81,7 +81,7 @@ final class UpdateTopicTool extends AbstractTool
 		];
 
 		$before = $this->cslTopicView($current);
-		$after  = $this->cslTopicView($row = $this->cslSaveTopic($data));
+		$after  = $this->cslTopicView($row = $this->cslSaveTopic($data, $actor));
 		$diff   = [];
 
 		foreach ($after as $key => $value) {

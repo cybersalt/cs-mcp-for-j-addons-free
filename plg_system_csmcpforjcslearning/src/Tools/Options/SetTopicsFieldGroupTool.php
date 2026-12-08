@@ -58,6 +58,21 @@ final class SetTopicsFieldGroupTool extends AbstractTool
 
 		$this->refuseUnknownArguments($arguments);
 
+		$writes = isset($arguments['group_id']);
+
+		// Permission first, before anything is read.
+		if ($writes) {
+			$this->cslRequire($actor, 'write', 'core.edit');
+
+			// Moving a field to another group is editing that field in Content → Fields (FieldController::allowEdit).
+			if (!$actor->authorise('core.edit', 'com_content.field.' . $this->cslFieldId('topics'))) {
+				throw new \RuntimeException('Moving the Topics field to another group is editing it in Content → Fields, which needs Edit permission '
+					. 'on that field (core.edit on com_content.field). Nothing was changed.');
+			}
+		} else {
+			$this->cslRequire($actor, 'view');
+		}
+
 		$db     = $this->db;
 		$groups = $db->setQuery(
 			$db->createQuery()
@@ -81,13 +96,9 @@ final class SetTopicsFieldGroupTool extends AbstractTool
 			)->loadResult();
 		}
 
-		if (!isset($arguments['group_id'])) {
-			$this->cslRequire($actor, 'view');
-
+		if (!$writes) {
 			return ToolResult::json(['groups' => array_values($groups), 'learning_fields_group' => $where]);
 		}
-
-		$this->cslRequire($actor, 'write', 'core.edit');
 
 		$groupId = $this->requirePositiveInt($arguments, 'group_id');
 

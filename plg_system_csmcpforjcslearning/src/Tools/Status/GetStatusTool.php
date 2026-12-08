@@ -13,10 +13,12 @@ namespace Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Status;
 
 use CSLearning\Component\CSLearning\Administrator\Helper\FieldsHelper;
 use CSLearning\Component\CSLearning\Administrator\Helper\QuizHelper;
+use CSLearning\Component\CSLearning\Administrator\Helper\SetupHelper;
 use CSLearning\Component\CSLearning\Administrator\Integrity\IntegrityCheck;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\CsLearningBootTrait;
+use Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Pro\ProSupportTrait;
 use Joomla\CMS\User\User;
 use Joomla\Database\ParameterType;
 
@@ -28,6 +30,7 @@ use Joomla\Database\ParameterType;
 final class GetStatusTool extends AbstractTool
 {
 	use CsLearningBootTrait;
+	use ProSupportTrait;
 
 	public function getName(): string { return 'get_cslearning_status'; }
 
@@ -36,7 +39,8 @@ final class GetStatusTool extends AbstractTool
 		return 'Health and overview of CS Continuous Learning: versions, whether its system and fields plugins are on, the '
 			. '"Learning" field group and its four article fields (Topics, Show Quiz, Passing Score, Quiz Questions), the setup '
 			. 'wizard state and Topics menu item, the admin dashboard tiles (articles in topics, quiz questions, topics, active '
-			. 'learners, saved attempts) and the file integrity check. Lists every problem found with what to do. Run this first.';
+			. 'learners, saved attempts), the file integrity check, and CS Continuous Learning Pro when installed (version, essays '
+			. 'waiting to be marked, account link). Lists every problem found with what to do. Run this first.';
 	}
 
 	public function getInputSchema(): array
@@ -143,8 +147,13 @@ final class GetStatusTool extends AbstractTool
 		)->loadResult();
 
 		$setupDone = (bool) $params->get('setup_complete', 0);
+		// 3.0.1+: the dashboard's own rule (wizard run, a site menu item, or topics other than the installer's Demo Topic).
+		$adminSetupDone = class_exists(SetupHelper::class) ? SetupHelper::isComplete() : null;
 
-		if (!$setupDone && $topicsMenuItems === []) {
+		if ($adminSetupDone === false) {
+			$problems[] = 'CS Continuous Learning\'s dashboard still shows its first-run setup step (no wizard run, no menu item, no topics '
+				. 'besides the Demo Topic), and its other admin screens send you back to it. run_cslearning_setup_wizard does the setup.';
+		} elseif (!$setupDone && $topicsMenuItems === []) {
 			$problems[] = 'Setup has not been run and there is no CS Continuous Learning menu item, so topic pages have no clean URLs. '
 				. 'run_cslearning_setup_wizard creates the menu and Topics menu item.';
 		}
@@ -221,15 +230,16 @@ final class GetStatusTool extends AbstractTool
 				'system_plugin' => $state['system_plugin_enabled'],
 				'fields_plugin' => $state['fields_plugin_enabled'],
 			],
-			'pro'      => $this->proState(),
+			'pro'      => $this->proState($actor),
 			'tables'   => $state['tables'],
 			'fields'   => $fields,
 			'setup'    => [
-				'setup_complete'      => $setupDone,
-				'learning_area_name'  => (string) $params->get('learning_area_name', ''),
-				'learning_area_alias' => (string) $params->get('learning_area_alias', ''),
-				'topics_menu_item'    => $menuItem,
-				'site_menu_items'     => $topicsMenuItems,
+				'setup_complete'       => $setupDone,
+				'dashboard_setup_done' => $adminSetupDone,
+				'learning_area_name'   => (string) $params->get('learning_area_name', ''),
+				'learning_area_alias'  => (string) $params->get('learning_area_alias', ''),
+				'topics_menu_item'     => $menuItem,
+				'site_menu_items'      => $topicsMenuItems,
 			],
 			'dashboard' => [
 				'articles_in_topics' => $articles,
@@ -242,8 +252,11 @@ final class GetStatusTool extends AbstractTool
 		]);
 	}
 
-	/** CS Continuous Learning Pro: installed version and whether its plugin is on. */
-	private function proState(): array
+	/**
+	 * CS Continuous Learning Pro: installed version, whether its plugin and
+	 * component are on, essays waiting to be marked, and its account link.
+	 */
+	private function proState(User $actor): array
 	{
 		$db       = $this->db;
 		$element  = 'pkg_cslearningpro';
@@ -260,11 +273,38 @@ final class GetStatusTool extends AbstractTool
 			return ['installed' => false, 'note' => 'Not installed: the free question types only; no hand-picked topic questions.'];
 		}
 
+		$component = $db->setQuery(
+			$db->createQuery()
+				->select($db->quoteName('enabled'))
+				->from($db->quoteName('#__extensions'))
+				->where($db->quoteName('type') . ' = ' . $db->quote('component'))
+				->where($db->quoteName('element') . ' = ' . $db->quote(self::CSLP_COMPONENT))
+		)->loadResult();
+
+		$waiting = null;
+
+		try {
+			// The attempts' pending column counts answers still waiting to be marked (AttemptHelper::countPending).
+			$waiting = (int) $db->setQuery(
+				$db->createQuery()
+					->select('COALESCE(SUM(' . $db->quoteName('pending') . '), 0)')
+					->from($db->quoteName(self::CSL_ATTEMPTS))
+					->where($db->quoteName('pending') . ' > 0')
+			)->loadResult();
+		} catch (\Throwable $e) {
+			// No pending column: nothing to mark.
+		}
+
+		$manage = $component !== null && ($actor->authorise('core.manage', self::CSLP_COMPONENT) || $actor->authorise('core.admin', self::CSLP_COMPONENT));
+
 		return [
-			'installed'      => true,
-			'version'        => (string) (json_decode((string) $manifest, true)['version'] ?? ''),
-			'on'             => $this->cslHasPro(),
-			'question_types' => $this->cslQuestionTypes(),
+			'installed'               => true,
+			'version'                 => (string) (json_decode((string) $manifest, true)['version'] ?? ''),
+			'on'                      => $this->cslHasPro(),
+			'component_enabled'       => $component !== null && (int) $component === 1,
+			'question_types'          => $this->cslQuestionTypes(),
+			'written_answers_waiting' => $waiting,
+			'account_link'            => $manage ? $this->cslProAccountState($actor) : '(needs Access Administration Interface on CS Continuous Learning Pro)',
 		];
 	}
 }

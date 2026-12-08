@@ -66,17 +66,19 @@ final class AddQuestionsTool extends AbstractTool
 		$this->cslRequire($actor, 'write');
 
 		$articleId = $this->requirePositiveInt($arguments, 'article_id');
-		$article   = $this->cslEditableArticle($actor, $articleId);
+		$article   = $this->cslEditableArticle($actor, $articleId, 'questions');
 		$input     = $arguments['questions'] ?? null;
+		$dryRun    = $this->cslBool($arguments, 'dry_run', false);
 
 		if (!\is_array($input) || $input === [] || array_is_list($input) === false) {
 			throw new \InvalidArgumentException('questions must be a non-empty list of question objects.');
 		}
 
-		$rows = $this->cslNumberedQuestions($articleId);
+		// A dry run reads the rows as stored: numbering them (assignQuestionIds) would write.
+		$rows = $dryRun ? $this->cslStoredQuestions($articleId) : $this->cslNumberedQuestions($articleId);
 		$new  = $this->cslCheckNewQuestions($input, $rows);
 
-		if ($this->cslBool($arguments, 'dry_run', false)) {
+		if ($dryRun) {
 			return ToolResult::json([
 				'ok'        => true,
 				'dry_run'   => true,
@@ -86,10 +88,10 @@ final class AddQuestionsTool extends AbstractTool
 			]);
 		}
 
-		$at = \array_key_exists('position', $arguments) ? max(1, min(\count($rows) + 1, (int) $arguments['position'])) - 1 : \count($rows);
+		$at = min(\count($rows) + 1, $this->cslInt($arguments, 'position', \count($rows) + 1, 1, 100000)) - 1;
 		array_splice($rows, $at, 0, $new);
 
-		$stored = $this->cslWriteQuestions($articleId, $rows);
+		$stored = $this->cslWriteQuestions($articleId, $rows, $actor);
 		$added  = [];
 
 		foreach (\array_slice($stored, $at, \count($new)) as $i => $row) {

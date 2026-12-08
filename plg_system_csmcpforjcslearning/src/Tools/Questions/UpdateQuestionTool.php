@@ -65,7 +65,7 @@ final class UpdateQuestionTool extends AbstractTool
 		$articleId  = $this->requirePositiveInt($arguments, 'article_id');
 		$questionId = $this->requireString($arguments, 'question_id');
 		$changes    = $arguments['changes'] ?? null;
-		$article    = $this->cslEditableArticle($actor, $articleId);
+		$article    = $this->cslEditableArticle($actor, $articleId, 'questions');
 
 		if (!\is_array($changes) || $changes === []) {
 			throw new \InvalidArgumentException('changes must be an object with at least one key to change.');
@@ -86,7 +86,7 @@ final class UpdateQuestionTool extends AbstractTool
 
 		$before       = $this->cslQuestionView($rows[$index], $index + 1, true);
 		$rows[$index] = $row;
-		$stored       = $this->cslWriteQuestions($articleId, $rows);
+		$stored       = $this->cslWriteQuestions($articleId, $rows, $actor);
 		$after        = $this->cslQuestionView($stored[$index], $index + 1, true);
 		$diff         = [];
 

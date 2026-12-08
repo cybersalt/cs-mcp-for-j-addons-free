@@ -62,7 +62,7 @@ final class ReorderQuestionsTool extends AbstractTool
 		$this->cslRequire($actor, 'write');
 
 		$articleId = $this->requirePositiveInt($arguments, 'article_id');
-		$this->cslEditableArticle($actor, $articleId);
+		$this->cslEditableArticle($actor, $articleId, 'questions');
 		$ids = $arguments['question_ids'] ?? null;
 
 		if (!\is_array($ids) || $ids === []) {
@@ -78,7 +78,7 @@ final class ReorderQuestionsTool extends AbstractTool
 		}
 
 		$rest   = array_values(array_filter($rows, static fn (array $r): bool => !\in_array((string) $r['question_id'], $ids, true)));
-		$stored = $this->cslWriteQuestions($articleId, array_merge($first, $rest));
+		$stored = $this->cslWriteQuestions($articleId, array_merge($first, $rest), $actor);
 
 		return ToolResult::json([
 			'ok'    => true,

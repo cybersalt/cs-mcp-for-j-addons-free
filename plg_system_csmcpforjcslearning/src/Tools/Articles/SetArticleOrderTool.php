@@ -74,7 +74,7 @@ final class SetArticleOrderTool extends AbstractTool
 			throw new \InvalidArgumentException('No such article: ' . implode(', ', $missing) . '. Nothing was reordered.');
 		}
 
-		$start = (int) ($arguments['start_at'] ?? 1);
+		$start = $this->cslInt($arguments, 'start_at', 1, 1, 1000000);
 		$order = range($start, $start + \count($ids) - 1);
 
 		/** @var \CSLearning\Component\CSLearning\Administrator\Model\ArticlesModel $model */

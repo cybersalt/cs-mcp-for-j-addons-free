@@ -19,6 +19,7 @@ use Joomla\Event\SubscriberInterface;
 /**
  * CS Continuous Learning MCP add-on. Built against CS Continuous Learning
  * 3.0.0 (2026-12-02) on Joomla 5.4.10 and 6.1.4; needs 3.0.0 or later.
+ * 1.2.0 checked against 3.0.1 and CS Continuous Learning Pro 1.0.0.
  *
  * WHY THIS ADD-ON IS FREE. CS Continuous Learning is free, so MCP access to it
  * is free too.
@@ -115,6 +116,11 @@ final class Csmcpforjcslearning extends CMSPlugin implements SubscriberInterface
 		\Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Attempts\DeleteAttemptsTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Attempts\GetLearnerProgressTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Attempts\GetQuizStatsTool::class,
+
+		// CS Continuous Learning Pro's own screens: Written Answers, Link your account.
+		\Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Pro\ListWrittenAnswersTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Pro\MarkWrittenAnswersTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Pro\SetProAccountLinkTool::class,
 
 		// Support.
 		\Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\Support\SendSupportRequestTool::class,

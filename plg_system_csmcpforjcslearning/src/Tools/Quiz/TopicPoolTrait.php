@@ -24,7 +24,7 @@ use Joomla\Database\ParameterType;
 trait TopicPoolTrait
 {
 	/**
-	 * @return array<int,array{id:int,title:string,state:int,created_by:int,show_quiz:bool,rows:array,questions:array}>
+	 * @return array<int,array{id:int,title:string,state:int,created_by:int,access:int,show_quiz:bool,rows:array,row_index:array<string,int>,questions:array}>
 	 */
 	protected function cslTopicPool(int $topicId): array
 	{
@@ -36,7 +36,7 @@ trait TopicPoolTrait
 
 		$rows = $db->setQuery(
 			$db->createQuery()
-				->select($db->quoteName(['a.id', 'a.title', 'a.state', 'a.created_by']))
+				->select($db->quoteName(['a.id', 'a.title', 'a.state', 'a.created_by', 'a.access']))
 				->select($db->quoteName('fvq.value', 'questions'))
 				->select($db->quoteName('fvs.value', 'show_quiz'))
 				->from($db->quoteName('#__content', 'a'))
@@ -60,13 +60,26 @@ trait TopicPoolTrait
 				continue;
 			}
 
+			// Stored row index by question key, worked out once (prepareQuestions per row would be N² on a big article).
+			$index = [];
+
+			foreach ($stored as $i => $one) {
+				$key = (string) (QuizHelper::prepareQuestions([$one], (int) $row->id)[0]['key'] ?? '');
+
+				if ($key !== '' && !isset($index[$key])) {
+					$index[$key] = $i;
+				}
+			}
+
 			$pool[(int) $row->id] = [
 				'id'         => (int) $row->id,
 				'title'      => (string) $row->title,
 				'state'      => (int) $row->state,
 				'created_by' => (int) $row->created_by,
+				'access'     => (int) $row->access,
 				'show_quiz'  => (string) $row->show_quiz === '1',
 				'rows'       => $stored,
+				'row_index'  => $index,
 				'questions'  => $questions,
 			];
 		}
@@ -89,7 +102,11 @@ trait TopicPoolTrait
 
 		foreach ($value as $item) {
 			if (\is_array($item)) {
-				$item = (int) ($item['article_id'] ?? 0) . ':' . (string) ($item['question_id'] ?? '');
+				if (array_diff(array_keys($item), ['article_id', 'question_id']) !== [] || !\is_int($item['article_id'] ?? null) || !\is_string($item['question_id'] ?? null)) {
+					throw new \InvalidArgumentException($key . ': each object has exactly an integer article_id and a question_id string.');
+				}
+
+				$item = $item['article_id'] . ':' . $item['question_id'];
 			}
 
 			if (!\is_string($item) || !preg_match('/^\d+:[A-Za-z0-9]{1,40}$/', $item)) {

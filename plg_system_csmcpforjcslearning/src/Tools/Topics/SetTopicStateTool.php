@@ -87,6 +87,6 @@ final class SetTopicStateTool extends AbstractTool
 				'state' => array_search($t['state'], self::CSL_STATES, true) ?: $t['state'],
 			], array_values($after)),
 			'not_found' => $missing,
-		] + ($ok ? [] : ['error' => $this->cslModelError((string) $model->getError())]));
+		] + ($ok ? [] : ['error' => $this->cslModelError((string) $model->getError(), $actor)]));
 	}
 }

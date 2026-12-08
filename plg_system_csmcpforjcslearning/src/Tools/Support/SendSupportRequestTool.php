@@ -16,6 +16,7 @@ use CSLearning\Component\CSLearning\Administrator\Helper\SupportHelper;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjcslearning\Tools\CsLearningBootTrait;
+use Joomla\CMS\Cache\CacheControllerFactoryInterface;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Mail\MailerFactoryInterface;
@@ -43,7 +44,8 @@ final class SendSupportRequestTool extends AbstractTool
 		return 'Send a message from CS Continuous Learning\'s Support screen to its support address (Options → Support, '
 			. 'support@cybersalt.com by default) through the site\'s mailer, with the site URL and versions added like the '
 			. 'form does. type: bug, feature, question, idea or other; subject 3-200 characters; message 10-5000; reply_to '
-			. 'defaults to your account email. Sends real email: without confirm: true it only shows what it would send.';
+			. 'defaults to your account email. Sends real email: without confirm: true it only shows what it would send. At most '
+			. '5 sent per user per hour.';
 	}
 
 	public function getInputSchema(): array
@@ -112,6 +114,12 @@ final class SendSupportRequestTool extends AbstractTool
 			]);
 		}
 
+		// A person sends a handful; a loop would turn the site's mailer into a relay.
+		if ($this->sendsThisHour($actor, false) >= self::MAX_PER_HOUR) {
+			return ToolResult::error('You have sent ' . self::MAX_PER_HOUR . ' support requests in the last hour, the most this tool sends. '
+				. 'Nothing was sent; try again later, or write to ' . $to . ' directly.');
+		}
+
 		try {
 			$mailer = Factory::getContainer()->get(MailerFactoryInterface::class)->createMailer();
 			$mailer->addRecipient($to);
@@ -131,7 +139,42 @@ final class SendSupportRequestTool extends AbstractTool
 			], true);
 		}
 
+		$this->sendsThisHour($actor, true);
+
 		return ToolResult::json(['sent' => true, 'to' => $to, 'subject' => $mailSubj]);
+	}
+
+	/** Support requests per user per hour. */
+	private const MAX_PER_HOUR = 5;
+
+	/**
+	 * How many requests this user sent in the last hour, kept in Joomla's cache
+	 * folder (caching forced on for this group only); $add records one more.
+	 */
+	private function sendsThisHour(User $actor, bool $add): int
+	{
+		try {
+			$cache = Factory::getContainer()->get(CacheControllerFactoryInterface::class)->createCacheController('output', [
+				'defaultgroup' => 'csmcpforjcslearning_support',
+				'caching'      => true,
+				'lifetime'     => 60,
+				'cachebase'    => JPATH_ADMINISTRATOR . '/cache',
+			]);
+			$key  = 'sends_' . (int) $actor->id;
+			$now  = time();
+			$list = json_decode((string) $cache->get($key), true);
+			$list = array_values(array_filter(\is_array($list) ? $list : [], static fn ($t): bool => \is_int($t) && $t > $now - 3600));
+
+			if ($add) {
+				$list[] = $now;
+				$cache->store((string) json_encode($list), $key);
+			}
+
+			return \count($list);
+		} catch (\Throwable $e) {
+			// The limit is a brake, not a gate: without a cache, sending still works.
+			return 0;
+		}
 	}
 
 	/**
