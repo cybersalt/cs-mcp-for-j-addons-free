@@ -14,13 +14,12 @@ namespace Cybersalt\Plugin\System\Csmcpforjkunena\Tools\Users;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjkunena\Tools\KunenaBootTrait;
-use Joomla\CMS\Factory;
 use Joomla\CMS\User\User;
+use Joomla\CMS\User\UserHelper;
 use Kunena\Forum\Libraries\Forum\KunenaForum;
 use Kunena\Forum\Libraries\Forum\Message\KunenaMessageHelper;
 use Kunena\Forum\Libraries\Log\KunenaLog;
 use Kunena\Forum\Libraries\User\KunenaBan;
-use Kunena\Forum\Libraries\User\KunenaUserHelper;
 
 /**
  * Kunena's moderator Ban form (site UserController::ban()): KunenaBan::canBan()
@@ -91,10 +90,14 @@ final class SetUserBanTool extends AbstractTool
 
 		$this->requireCanEditTargetUser($actor, $userId);
 
-		$result = $this->kuRun($actor, function () use ($arguments, $userId, $action): array {
-			$user = KunenaUserHelper::get($userId);
+		if (($arguments['ip'] ?? '') !== '' && filter_var((string) $arguments['ip'], FILTER_VALIDATE_IP) === false) {
+			throw new \InvalidArgumentException('ip is not an IPv4 or IPv6 address. Nothing was changed.');
+		}
 
-			if (!$user->exists()) {
+		$result = $this->kuRun($actor, function () use ($arguments, $userId, $action): array {
+			$user = $this->kuMember($userId);
+
+			if (!$user) {
 				return ['error' => 'No user with id ' . $userId . '.'];
 			}
 
@@ -120,11 +123,16 @@ final class SetUserBanTool extends AbstractTool
 				$ban->setReason($arguments['reason_public'] ?? null, $arguments['reason_private'] ?? null);
 			}
 
+			// save() also writes the member's banned date and Joomla block. Not
+			// KunenaUserHelper::recountBanned(): in Kunena 7.1.1 its subquery has
+			// no SELECT, so it fails on every database.
 			$ban->save();
-			\Kunena\Forum\Libraries\User\KunenaUserHelper::recountBanned();
 
 			if ($action === 'block' && $ban->isEnabled()) {
-				Factory::getApplication()->logout($userId);
+				// Sign the member out everywhere (site and administrator), not only
+				// the administrator client this code runs in.
+				UserHelper::destroyUserSessions($userId);
+				$extra['sessions_ended'] = true;
 			}
 
 			$log = $action === 'unban'
@@ -141,9 +149,10 @@ final class SetUserBanTool extends AbstractTool
 			if (!empty($arguments['trash_posts'])) {
 				[, $messages] = KunenaMessageHelper::getLatestMessages(false, 0, 0, ['starttime' => '-1', 'nolimit' => -1, 'user' => $userId]);
 				$n            = 0;
+				$discuss      = $this->kuDiscussMap();
 
 				foreach ($messages as $mes) {
-					if (isset($this->kuDiscussMap()[(int) $mes->thread]) && (int) $mes->getTopic()->first_post_id === (int) $mes->id) {
+					if (isset($discuss[(int) $mes->thread]) && (int) $mes->getTopic()->first_post_id === (int) $mes->id) {
 						continue;
 					}
 

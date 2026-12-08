@@ -86,6 +86,10 @@ final class ListMessagesTool extends AbstractTool
 		}
 
 		if (!empty($arguments['ip'])) {
+			if (!$this->kuMaySeeContact($actor)) {
+				throw new \RuntimeException('Filtering by IP address needs core.manage on com_users (Users: Manage), as reading members\' IP addresses does.');
+			}
+
 			$where[] = 'm.ip = ' . $db->quote((string) $arguments['ip']);
 		}
 
@@ -112,7 +116,7 @@ final class ListMessagesTool extends AbstractTool
 		return ToolResult::json([
 			'total'    => $total,
 			'count'    => \count($rows),
-			'messages' => array_map(fn (array $r): array => $this->kuFormatMessageRow($r) + ['ip' => (string) $r['ip']], $rows),
+			'messages' => array_map(fn (array $r): array => $this->kuStripContact($this->kuFormatMessageRow($r) + ['ip' => (string) $r['ip']], $actor, (int) $r['userid']), $rows),
 		]);
 	}
 }

@@ -91,11 +91,11 @@ final class ListLogsTool extends AbstractTool
 		return ToolResult::json([
 			'logging_on' => (bool) $this->kuParams()->get('logModeration', 0),
 			'total'      => $total,
-			'entries'    => array_map(fn (array $r): array => [
+			'entries'    => array_map(fn (array $r): array => $this->kuStripContact([
 				'id' => (int) $r['id'], 'type' => self::TYPES[(int) $r['type']] ?? (int) $r['type'], 'operation' => (string) $r['operation'],
 				'user_id' => (int) $r['user_id'], 'target_user' => (int) $r['target_user'], 'category_id' => (int) $r['category_id'], 'topic_id' => (int) $r['topic_id'],
 				'ip' => (string) $r['ip'], 'time' => $this->kuDate((int) $r['time']), 'data' => json_decode((string) $r['data'], true) ?? (string) $r['data'],
-			], $rows),
+			], $actor, (int) $r['user_id']), $rows),
 		]);
 	}
 }

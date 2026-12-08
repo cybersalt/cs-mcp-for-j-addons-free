@@ -114,6 +114,14 @@ final class SetPollTool extends AbstractTool
 			$poll     = $topic->getPoll();
 			$creating = !(int) $topic->poll_id;
 
+			// Kunena adds or changes a poll only through the edit form of the
+			// topic's first post, so that post's edit right comes first.
+			$denied = \Kunena\Forum\Libraries\Forum\Message\KunenaMessageHelper::get((int) $topic->first_post_id)->tryAuthorise('edit', null, false);
+
+			if ($denied) {
+				return ['error' => 'Kunena refuses this for this account: a poll is set through the topic\'s first post, which this account may not edit (' . $denied->getMessage() . ').'];
+			}
+
 			if ($creating) {
 				$denied = $topic->tryAuthorise('poll.create', null, false);
 			} else {

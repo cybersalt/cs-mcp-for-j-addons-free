@@ -62,7 +62,16 @@ final class SetDiscussLinkTool extends AbstractTool
 		$this->kuRequireManage($actor, 'core.edit');
 
 		if (!$this->kuTableExists('kunenadiscuss')) {
-			return ToolResult::json(['ok' => false, 'error' => 'No #__kunenadiscuss table: Kunena Discuss has never run on this site.'], true);
+			if (($arguments['action'] ?? '') !== 'link') {
+				return ToolResult::json(['ok' => false, 'error' => 'No #__kunenadiscuss table: Kunena Discuss has never run on this site, so nothing is linked.'], true);
+			}
+
+			// The table Kunena Discuss creates on its first run (KunenaDiscussHelper::createTable()), same definition.
+			$this->db->setQuery(
+				'CREATE TABLE IF NOT EXISTS ' . $this->db->quoteName('#__kunenadiscuss')
+				. " (`content_id` int(11) NOT NULL default '0', `thread_id` int(11) NOT NULL default '0', PRIMARY KEY (`content_id`))"
+			)->execute();
+			self::$kuTableListCache = null;
 		}
 
 		$db        = $this->db;

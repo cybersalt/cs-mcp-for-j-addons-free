@@ -133,6 +133,13 @@ final class CheckHealthTool extends AbstractTool
 			"SELECT element, enabled FROM " . $db->quoteName('#__extensions') . " WHERE type = 'plugin' AND folder = 'kunena' ORDER BY element"
 		)->loadAssocList('element', 'enabled') ?: [];
 
+		// The read tools let core.manage on com_kunena see the whole forum, which matches Kunena's own rights while its
+		// "Joomla" integration (plg_kunena_joomla) decides access: then that permission makes a Kunena administrator.
+		if (empty($kunenaPlugins['joomla'])) {
+			$notes[] = 'Kunena\'s "Joomla" access integration (plg_kunena_joomla) is off or missing. These tools\' read access follows Joomla\'s '
+				. 'core.manage on com_kunena, which then may not match who Kunena itself treats as an administrator: check who has that permission.';
+		}
+
 		// --- Counters -----------------------------------------------------------
 		$drift = array_values(array_filter($this->kuCategoryDrift(), static fn (array $c): bool => $c['drift']));
 
@@ -182,7 +189,7 @@ final class CheckHealthTool extends AbstractTool
 				'topic_owner'      => $dp->get('topic_owner', '') === '' ? 'the article\'s author' : (int) $dp->get('topic_owner'),
 				'bbcode'           => (string) $dp->get('bbcode', ''),
 				'add_article_snippet' => (bool) $dp->get('add_article_snippet', 0),
-				'links'            => array_sum(array_map('count', $links)),
+				'links'            => $this->kuTableExists('kunenadiscuss') ? $this->kuCount('kunenadiscuss') : 0,
 				'broken_links'     => $broken,
 			];
 		}

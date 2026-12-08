@@ -16,7 +16,6 @@ use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjkunena\Tools\KunenaBootTrait;
 use Joomla\CMS\User\User;
 use Kunena\Forum\Libraries\Forum\Message\Karma\KunenaKarmaHelper;
-use Kunena\Forum\Libraries\User\KunenaUserHelper;
 
 /**
  * Kunena's karma +/- buttons (site UserController::karma()) as this account:
@@ -72,11 +71,15 @@ final class SetKarmaTool extends AbstractTool
 
 		$result = $this->kuRun($actor, function () use ($userId, $delta): array {
 			$me     = $this->kuMe();
-			$target = KunenaUserHelper::get($userId);
+			if (!$this->kuSetting('showKarma', 0)) {
+				return ['error' => 'Karma is off in Kunena (showKarma).'];
+			}
+
+			$target = $this->kuMember($userId);
 			$karma  = KunenaKarmaHelper::get($userId);
 
-			if (!$this->kuSetting('showKarma', 0) || !$target->exists()) {
-				return ['error' => 'Karma is off in Kunena (showKarma), or no such user.'];
+			if (!$target) {
+				return ['error' => 'No user with id ' . $userId . '.'];
 			}
 
 			if ($karma->target_userid && !$me->isModerator() && time() - (int) $karma->getLastTimeKarma() < 14400) {

@@ -69,7 +69,10 @@ final class ListUsersTool extends AbstractTool
 
 		if (!empty($arguments['search'])) {
 			$like    = $this->kuLike((string) $arguments['search']);
-			$where[] = '(u.name LIKE ' . $like . ' OR u.username LIKE ' . $like . ' OR u.email LIKE ' . $like . ')';
+			// Searching by email would reveal addresses to an account that may not read them.
+			$where[] = $actor->authorise('core.manage', 'com_users')
+				? '(u.name LIKE ' . $like . ' OR u.username LIKE ' . $like . ' OR u.email LIKE ' . $like . ')'
+				: '(u.name LIKE ' . $like . ' OR u.username LIKE ' . $like . ')';
 		}
 
 		if (!empty($arguments['moderators'])) {

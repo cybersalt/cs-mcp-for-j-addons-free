@@ -51,8 +51,9 @@ final class UpdateUserTool extends AbstractTool
 	{
 		return 'Change a member\'s Kunena profile through Kunena\'s own user class: signature, personal text, location, website, '
 			. 'gender, birthdate, special rank (a rank id from list_kunena_ranks, 0 = rank by post count), hide email, show '
-			. 'online, may subscribe, layout, status and status text. Only fields given change. Your own profile, or anyone\'s '
-			. 'with Kunena admin rights (a Super User\'s only by a Super User). Joomla account fields are core\'s update_user.';
+			. 'online, may subscribe, layout, status and status text. Only fields given change. Your own profile (except the '
+			. 'rank, and with Kunena\'s signature rules), or anyone\'s with Kunena admin rights (a Super User\'s only by a Super '
+			. 'User). Joomla account fields are core\'s update_user.';
 	}
 
 	public function getInputSchema(): array
@@ -96,9 +97,14 @@ final class UpdateUserTool extends AbstractTool
 
 		$id = $this->requirePositiveInt($arguments, 'id');
 
-		if ($id !== (int) $actor->id) {
+		$self = $id === (int) $actor->id;
+
+		if (!$self) {
 			$this->kuRequireManage($actor, 'core.edit');
 			$this->requireCanEditTargetUser($actor, $id);
+		} elseif (\array_key_exists('rank', $arguments)) {
+			// Kunena's own profile form has no rank field: a special rank is set by its administrators.
+			$this->kuRequireManage($actor, 'core.edit');
 		}
 
 		$changes = [];
@@ -130,8 +136,19 @@ final class UpdateUserTool extends AbstractTool
 			throw new \InvalidArgumentException('Nothing to change.');
 		}
 
-		$this->kuRun($actor, function () use ($id, $changes): void {
+		$this->kuRun($actor, function () use ($id, $changes, $self): void {
 			$user = KunenaUserHelper::get($id, true);
+
+			// The rules Kunena's own profile form applies to a member's signature.
+			if ($self && isset($changes['signature']) && (string) $changes['signature'] !== (string) $user->signature) {
+				if (!$this->kuSetting('signature', 1)) {
+					throw new \InvalidArgumentException('Signatures are switched off in Kunena\'s settings, so its profile form would not save one. Nothing was saved.');
+				}
+
+				if (!$this->kuMe()->checkUserAllowedLinksImages() && preg_match('/\[(url|img)[=\]]|https?:\/\/|www\./i', (string) $changes['signature'])) {
+					throw new \InvalidArgumentException('Kunena does not allow this account to use links or images yet (too few posts); its profile form would strip them. Nothing was saved.');
+				}
+			}
 
 			foreach ($changes as $prop => $value) {
 				$user->{$prop} = $value;

@@ -40,7 +40,8 @@ final class UploadAttachmentTool extends AbstractTool
 	{
 		return 'Attach a file (base64) to an existing Kunena post through Kunena\'s own attachment class, with Kunena\'s allowed '
 			. 'file types and size limits for this account and its category permissions. inline: true also puts the '
-			. '[attachment] tag at the end of the post\'s text so it shows in place. Your own posts, or any post as a moderator.';
+			. '[attachment] tag at the end of the post\'s text so it shows in place. Your own posts, or any post as a moderator. '
+			. 'Files that can run code (php, html, svg, js...) are always refused.';
 	}
 
 	public function getInputSchema(): array
@@ -74,23 +75,34 @@ final class UploadAttachmentTool extends AbstractTool
 
 		$mesid = $this->requirePositiveInt($arguments, 'message_id');
 		$name  = basename(str_replace('\\', '/', trim((string) ($arguments['filename'] ?? ''))));
-		$data  = base64_decode((string) ($arguments['content_base64'] ?? ''), true);
 
 		if ($name === '' || !str_contains($name, '.')) {
 			throw new \InvalidArgumentException('filename needs a name and an extension.');
 		}
 
+		$ext  = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+		$base = strtolower(preg_replace('/[^a-z0-9_\-]/i', '', pathinfo($name, PATHINFO_FILENAME)) ?: 'file');
+
+		if ($this->kuActiveExtension($ext)) {
+			throw new \InvalidArgumentException('".' . $ext . '" files can run on the server or in a visitor\'s browser, so they are never attached here, whatever Kunena\'s settings allow. Nothing was saved.');
+		}
+
+		// Kunena's largest allowed size (KB), checked before decoding anything.
+		$params = $this->kuParams();
+		$capKb  = max(1, (int) $params->get('imageSize', 150), (int) $params->get('fileSize', 150));
+		$b64    = (string) ($arguments['content_base64'] ?? '');
+
+		if (\strlen($b64) > (int) ceil($capKb * 1024 / 3) * 4 + 8) {
+			throw new \InvalidArgumentException('The file is larger than Kunena allows (' . $capKb . ' KB at most). Nothing was saved.');
+		}
+
+		$data = base64_decode($b64, true);
+
 		if ($data === false || $data === '') {
 			throw new \InvalidArgumentException('content_base64 is empty or not base64.');
 		}
 
-		$ext  = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-		$base = strtolower(preg_replace('/[^a-z0-9_\-]/i', '', pathinfo($name, PATHINFO_FILENAME)) ?: 'file');
-		$tmp  = rtrim((string) Factory::getApplication()->get('tmp_path', JPATH_ROOT . '/tmp'), '/') . '/kunena-mcp-' . bin2hex(random_bytes(8)) . '.' . $ext;
-
-		if (file_put_contents($tmp, $data) === false) {
-			throw new \RuntimeException('Could not write the file to Joomla\'s tmp folder.');
-		}
+		$tmp = rtrim((string) Factory::getApplication()->get('tmp_path', JPATH_ROOT . '/tmp'), '/') . '/kunena-mcp-' . bin2hex(random_bytes(8)) . '.tmp';
 
 		try {
 			$result = $this->kuRun($actor, function () use ($mesid, $name, $ext, $base, $tmp, $data, $arguments): array {
@@ -104,6 +116,11 @@ final class UploadAttachmentTool extends AbstractTool
 
 				if ($denied) {
 					return ['error' => 'Kunena refuses editing this post for this account: ' . $denied->getMessage()];
+				}
+
+				// Written only once the account may edit the post, under a name that cannot run.
+				if (file_put_contents($tmp, $data) === false) {
+					return ['error' => 'Could not write the file to Joomla\'s tmp folder.'];
 				}
 
 				$category = $message->getCategory();

@@ -101,6 +101,11 @@ final class UpdateMessageTool extends AbstractTool
 
 			$message->edit($fields);
 
+			// The same link and spam rules as a new post: an edit must not add what posting refuses.
+			if ($body !== null || isset($arguments['subject'])) {
+				$this->kuCheckPostText($topic, $message, $topic->getCategory());
+			}
+
 			if (isset($arguments['icon_id']) && $this->kuSetting('topicIcons', 0) && $topic->isAuthorised('edit')) {
 				$topic->icon_id = (int) $arguments['icon_id'];
 			}
@@ -147,6 +152,6 @@ final class UpdateMessageTool extends AbstractTool
 		$checks = ['text_saved' => $body === null || (string) $row['message'] === $body, 'marked_edited' => (int) $row['modified_by'] === (int) $actor->id];
 		$ok     = !\in_array(false, $checks, true);
 
-		return ToolResult::json(['ok' => $ok, 'message' => $this->kuFormatMessageRow($row, true), 'checks' => $checks, 'warnings' => $result['warnings']], !$ok);
+		return ToolResult::json(['ok' => $ok, 'message' => $this->kuStripContact($this->kuFormatMessageRow($row, true), $actor, (int) $row['userid']), 'checks' => $checks, 'warnings' => $result['warnings']], !$ok);
 	}
 }

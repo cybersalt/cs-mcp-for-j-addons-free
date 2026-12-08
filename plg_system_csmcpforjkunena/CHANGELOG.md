@@ -1,8 +1,29 @@
 # MCP for Kunena — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.1 (December 8, 2026)
 
-First release (1.0.0). 62 tools for the **Kunena** forum (`com_kunena`), studied against **Kunena 7.1.1** and **Kunena Discuss 6.0.5** on Joomla 5.4 and 6.
+First public release (1.0.1; 1.0.0 was a test build that only ran on our own site). 62 tools for the **Kunena** forum (`com_kunena`), studied against **Kunena 7.1.1** and **Kunena Discuss 6.0.5 and 6.2.2** on Joomla 5.4 and 6.
+
+### 🔐 Security (from an independent review of the 1.0.0 test build)
+
+- **Kunena's own permissions now decide every forum action.** Kunena treats anyone in its administrator area as a global forum administrator, and these tools run Kunena there, so in 1.0.0 any account with an MCP write token could moderate, delete or ban like a forum administrator. Now each action is checked against the account's real Kunena rights (administrator, moderator of that category, or the post's author).
+- Changing a poll needs the right to edit the topic's first post, as in Kunena's own form.
+- Members can no longer give themselves a special rank, and their own signature follows Kunena's signature and new-member link rules.
+- A category's icon, icon set and CSS class take only safe values (they are printed into the forum's pages); topic order and published state are checked.
+- `set_kunena_config`: upload types that can run code (php, html, svg, js…) are always refused; upload rights, guest posting, the sender address and the offline / ban mail texts need a Super User; lists and numbers are type-checked. `upload_kunena_attachment` refuses those file types whatever Kunena's settings say, checks the size before decoding and writes nothing until the account may edit the post.
+- The Kunena Discuss guard also covers topics an article names with `{kunena_discuss:N}` and topics that were moved or merged (it follows them to where they ended up); merging an article's topic into a hidden one is refused.
+- Giving a post a past time is for moderators of the category only; Kunena's flood protection and topic-icon rule now apply; editing a post applies the same link and spam rules as posting.
+- Members' email and IP addresses, in every tool, need Users: Manage (or are your own); private post parts need Kunena administrator rights (or are your own).
+- Blocking a member now signs them out of the site as well; a ban's IP address must be a real IP address.
+- `moderate_kunena_user_messages` "move" moves only the topics the members started (never other people's topics they replied in, never an article's topic), lists them in a dry run, and is capped per call; "trash" checks Kunena's delete right on each post.
+- Subscribing other members needs edit rights and can't target a Super User unless you are one. Deleting an attachment's file only ever touches Kunena's attachments folder. Error text no longer passes raw server messages through. `query_kunena_table` reads only Kunena's and Kunena Discuss's own tables. `check_kunena_health` warns when Kunena's Joomla access integration is off.
+
+### 🐛 Fixed before release
+
+- **Kunena Discuss 6.2** — `start_kunena_discuss_thread` now works with Kunena Discuss 6.2 and later, which moved to Joomla's new plugin layout; before, it failed with a type error on those sites. Discuss 6.0 and 6.1 keep working as before. It also refuses articles the account can't view or that are outside their publishing dates.
+- **A site where Kunena Discuss has not run yet** — `start_kunena_discuss_thread` and `set_kunena_discuss_link` ("link") create the plugin's table the way the plugin does on its first run, instead of failing with a database error.
+- **Members who have never used the forum** — moderator rights, bans and karma can now be set for them (their Kunena profile is created, as Kunena's own user screen does); the MCP account's own profile is created on first use too.
+- **Banning** no longer fails: Kunena 7.1.1's "recount banned users" query is broken on every database, and the ban itself already records everything it would.
 
 ### ✨ New
 

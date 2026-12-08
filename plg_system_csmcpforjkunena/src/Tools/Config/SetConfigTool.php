@@ -30,13 +30,20 @@ final class SetConfigTool extends AbstractTool
 {
 	use KunenaBootTrait;
 
+	/** Upload, guest posting, sender address and HTML shown or sent by Kunena: Super Users only. */
+	private const SUPER_USER_ONLY = [
+		'fileTypes', 'imageTypes', 'fileUpload', 'imageUpload', 'attachmentProtection', 'checkMimeTypes', 'imageMimeTypes',
+		'pubWrite', 'regOnly', 'email', 'offlineMessage', 'emailHeader', 'mailBodyUserBanned', 'mailBodyUserUnBanned',
+	];
+
 	public function getName(): string { return 'set_kunena_config'; }
 
 	public function getDescription(): string
 	{
 		return 'Change Kunena configuration settings (any key get_kunena_config lists): pass {key: value}. Only those keys change; '
-			. 'unknown keys and values not in a list setting\'s choices are refused. Kunena\'s caches are cleared after. Returns '
-			. 'before and after.';
+			. 'unknown keys, values not in a list setting\'s choices and wrong kinds of value are refused. Upload types and rights, '
+			. 'guest posting, the sender address and the offline / ban mail texts need a Super User, and upload types that can run '
+			. 'code (php, html, svg, js...) are always refused. Kunena\'s caches are cleared after. Returns before and after.';
 	}
 
 	public function getInputSchema(): array
@@ -77,11 +84,42 @@ final class SetConfigTool extends AbstractTool
 				throw new \InvalidArgumentException('"' . $key . '" is not a Kunena setting (see get_kunena_config). Nothing was saved.');
 			}
 
+			if (\is_array($value) || \is_object($value)) {
+				if (!$fields[$key]['multiple']) {
+					throw new \InvalidArgumentException('"' . $key . '" takes a single value, not a list. Nothing was saved.');
+				}
+
+				$value = array_values(array_map('intval', (array) $value));
+			} elseif ($value !== null && !\is_scalar($value)) {
+				throw new \InvalidArgumentException('"' . $key . '" has a value of the wrong kind. Nothing was saved.');
+			}
+
 			if ($fields[$key]['options'] && !\is_array($value) && !\array_key_exists((string) (\is_bool($value) ? (int) $value : $value), $fields[$key]['options'])) {
 				throw new \InvalidArgumentException('"' . $key . '" must be one of: ' . implode(', ', array_keys($fields[$key]['options'])) . '. Nothing was saved.');
 			}
 
-			$before[$key] = $params->get($key, $fields[$key]['default']);
+			if ($fields[$key]['type'] === 'number' && !is_numeric(\is_bool($value) ? (int) $value : $value)) {
+				throw new \InvalidArgumentException('"' . $key . '" takes a number. Nothing was saved.');
+			}
+
+			if (\in_array($key, self::SUPER_USER_ONLY, true) && !$actor->authorise('core.admin')) {
+				throw new \RuntimeException('"' . $key . '" decides who may upload what, who may post as a guest, or what Kunena sends or shows as HTML, so only a Super User may change it here. Nothing was saved.');
+			}
+
+			if (\in_array($key, ['fileTypes', 'imageTypes'], true)) {
+				$value = strtolower(trim((string) $value));
+
+				foreach (explode(',', $value) as $ext) {
+					$ext = trim($ext);
+
+					if ($ext !== '' && (!preg_match('/^[a-z0-9]{1,10}$/', $ext) || $this->kuActiveExtension($ext))) {
+						throw new \InvalidArgumentException('"' . $ext . '" cannot be an allowed upload type: files of that kind can run on the server or in a visitor\'s browser. Nothing was saved.');
+					}
+				}
+			}
+
+			$settings[$key] = $value;
+			$before[$key]   = $params->get($key, $fields[$key]['default']);
 			$params->set($key, \is_bool($value) ? (int) $value : $value);
 		}
 

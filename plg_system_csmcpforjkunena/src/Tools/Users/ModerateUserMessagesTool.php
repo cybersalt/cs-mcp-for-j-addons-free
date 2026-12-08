@@ -18,24 +18,33 @@ use Joomla\CMS\User\User;
 use Kunena\Forum\Libraries\Forum\Category\KunenaCategoryHelper;
 use Kunena\Forum\Libraries\Forum\KunenaForum;
 use Kunena\Forum\Libraries\Forum\Message\KunenaMessageHelper;
+use Kunena\Forum\Libraries\Forum\Topic\KunenaTopicHelper;
 
 /**
  * Kunena's admin user actions "Trash user messages" (UsersController::
  * trashusermessages(): KunenaMessage::publish(DELETED) on each) and "Move user
- * messages" (UserController::moveMessages(): KunenaTopic::move() of each
- * post's topic to a category).
+ * messages" (UserController::moveMessages(): KunenaTopic::move()). Unlike
+ * Kunena's, "move" moves only the topics the members started: Kunena's moves
+ * every topic they ever replied in, other people's included.
  */
 final class ModerateUserMessagesTool extends AbstractTool
 {
 	use KunenaBootTrait;
 
+	private const MAX_USERS = 20;
+
+	private const MAX_POSTS = 2000;
+
+	private const MAX_TOPICS = 500;
+
 	public function getName(): string { return 'moderate_kunena_user_messages'; }
 
 	public function getDescription(): string
 	{
-		return 'Act on every post by one or more members, as Kunena\'s admin user actions do: "trash" hides all their posts '
-			. '(restorable), "move" moves the topics their posts are in to a category. Posts that are the first post of an '
-			. 'article\'s Kunena Discuss topic are skipped. dry_run counts what would change.';
+		return 'Act on every post by one or more members (up to 20): "trash" hides all their posts (restorable, up to 2000), '
+			. '"move" moves the topics they STARTED to a category (up to 500; other people\'s topics they only replied in stay '
+			. 'put). Articles\' Kunena Discuss topics and their first posts are never moved or trashed. dry_run lists the topic '
+			. 'ids that would change.';
 	}
 
 	public function getInputSchema(): array
@@ -77,10 +86,36 @@ final class ModerateUserMessagesTool extends AbstractTool
 			$this->requireCanEditTargetUser($actor, $u);
 		}
 
-		$count = $this->kuCount('kunena_messages', 'userid IN (' . implode(',', $users) . ') AND hold = 0');
+		if (\count($users) > self::MAX_USERS) {
+			throw new \InvalidArgumentException('At most ' . self::MAX_USERS . ' members per call. Nothing was changed.');
+		}
+
+		$in      = implode(',', $users);
+		$count   = $this->kuCount('kunena_messages', 'userid IN (' . $in . ') AND hold = 0');
+		$discuss = $this->kuDiscussMap();
+
+		// move: the topics these members STARTED, never an article's Discuss topic
+		// (other people's topics they only replied in stay where they are).
+		$started = array_map('intval', $this->db->setQuery(
+			'SELECT id FROM ' . $this->db->quoteName('#__kunena_topics') . ' WHERE first_post_userid IN (' . $in . ') AND moved_id = 0 AND hold = 0 ORDER BY id'
+		)->loadColumn() ?: []);
+		$topics      = array_values(array_filter($started, static fn (int $t): bool => !isset($discuss[$t])));
+		$discussOwn  = array_values(array_diff($started, $topics));
+
+		if ($action === 'trash' && $count > self::MAX_POSTS) {
+			throw new \InvalidArgumentException('These members have ' . $count . ' published posts; one call trashes at most ' . self::MAX_POSTS . '. Pass fewer members. Nothing was changed.');
+		}
+
+		if ($action === 'move' && \count($topics) > self::MAX_TOPICS) {
+			throw new \InvalidArgumentException('These members started ' . \count($topics) . ' topics; one call moves at most ' . self::MAX_TOPICS . '. Pass fewer members. Nothing was changed.');
+		}
 
 		if (!empty($arguments['dry_run'])) {
-			return ToolResult::json(['ok' => true, 'dry_run' => true, 'published_posts' => $count]);
+			return ToolResult::json($action === 'trash'
+				? ['ok' => true, 'dry_run' => true, 'action' => 'trash', 'published_posts' => $count, 'topics_touched' => array_map('intval', $this->db->setQuery(
+					'SELECT DISTINCT thread FROM ' . $this->db->quoteName('#__kunena_messages') . ' WHERE userid IN (' . $in . ') AND hold = 0 ORDER BY thread'
+				)->loadColumn() ?: [])]
+				: ['ok' => true, 'dry_run' => true, 'action' => 'move', 'topics_to_move' => $topics, 'skipped_discuss_topics' => $discussOwn]);
 		}
 
 		$catid = (int) ($arguments['target_category_id'] ?? 0);
@@ -89,45 +124,52 @@ final class ModerateUserMessagesTool extends AbstractTool
 			throw new \InvalidArgumentException('move needs target_category_id.');
 		}
 
-		$result = $this->kuRun($actor, function () use ($users, $action, $catid): array {
-			$discuss = $this->kuDiscussMap();
+		$result = $this->kuRun($actor, function () use ($users, $action, $catid, $discuss, $topics, $actor): array {
 			$done    = 0;
 			$skipped = 0;
 			$errors  = [];
-			$target  = $action === 'move' ? KunenaCategoryHelper::get($catid) : null;
 
-			if ($target && (!$target->exists() || $target->isSection())) {
-				return ['error' => 'Category ' . $catid . ' does not exist or is a section.'];
-			}
+			if ($action === 'move') {
+				$target = KunenaCategoryHelper::get($catid);
 
-			foreach ($users as $userId) {
-				[, $messages] = KunenaMessageHelper::getLatestMessages(false, 0, 0, ['starttime' => '-1', 'nolimit' => -1, 'user' => $userId]);
-				$movedTopics  = [];
+				if (!$target->exists() || $target->isSection()) {
+					return ['error' => 'Category ' . $catid . ' does not exist or is a section.'];
+				}
 
-				foreach ($messages as $message) {
-					$topic = $message->getTopic();
+				foreach ($topics as $topicId) {
+					$topic = KunenaTopicHelper::get($topicId);
 
-					if (isset($discuss[(int) $topic->id]) && (int) $topic->first_post_id === (int) $message->id) {
-						$skipped++;
+					if ($topic->tryAuthorise('move', null, false)) {
+						$errors[] = 'topic ' . $topicId . ': not allowed to move';
 						continue;
 					}
 
-					if ($action === 'trash') {
-						$message->publish(KunenaForum::DELETED);
+					try {
+						$topic->move($target, false, false, '', false);
 						$done++;
-					} elseif (!isset($movedTopics[(int) $topic->id])) {
-						if ($message->tryAuthorise('move', null, false)) {
-							$errors[] = 'post ' . (int) $message->id . ': not allowed to move';
+					} catch (\Throwable $e) {
+						$errors[] = 'topic ' . $topicId . ': ' . $this->exceptionTextForClient($e, $actor);
+					}
+				}
+			} else {
+				foreach ($users as $userId) {
+					[, $messages] = KunenaMessageHelper::getLatestMessages(false, 0, 0, ['starttime' => '-1', 'nolimit' => -1, 'user' => $userId]);
+
+					foreach ($messages as $message) {
+						$topic = $message->getTopic();
+
+						if (isset($discuss[(int) $topic->id]) && (int) $topic->first_post_id === (int) $message->id) {
+							$skipped++;
 							continue;
 						}
 
-						try {
-							$topic->move($target, false, false, '', false);
-							$movedTopics[(int) $topic->id] = true;
-							$done++;
-						} catch (\Throwable $e) {
-							$errors[] = 'topic ' . (int) $topic->id . ': ' . $e->getMessage();
+						if ($message->tryAuthorise('delete', null, false)) {
+							$errors[] = 'post ' . (int) $message->id . ': not allowed to trash';
+							continue;
 						}
+
+						$message->publish(KunenaForum::DELETED);
+						$done++;
 					}
 				}
 			}
@@ -150,6 +192,7 @@ final class ModerateUserMessagesTool extends AbstractTool
 			'published_after'     => $left,
 			($action === 'trash' ? 'posts_trashed' : 'topics_moved') => $result['changed'],
 			'skipped_discuss_first_posts' => $result['skipped_discuss_first_posts'],
+			'skipped_discuss_topics' => $action === 'move' ? $discussOwn : [],
 			'errors'              => $result['errors'],
 			'note'                => $action === 'move' ? $this->kuUrlNote() : null,
 		]);

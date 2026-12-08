@@ -14,10 +14,11 @@ namespace Cybersalt\Plugin\System\Csmcpforjkunena\Tools;
 use Joomla\CMS\Plugin\CMSPlugin;
 
 /**
- * The properties Kunena Discuss's helper (KunenaDiscussHelper) reads from its
- * plugin object; PlgContentKunenaDiscuss declares the same public properties.
- * Not a tool. Built without its constructor by StartDiscussThreadTool, because
- * the real plugin refuses to set itself up outside an article page.
+ * The properties Kunena Discuss 6.0/6.1's helper (KunenaDiscussHelper) reads
+ * from its plugin object; PlgContentKunenaDiscuss declares the same public
+ * properties. Not a tool. Built without its constructor by
+ * StartDiscussThreadTool, because the real plugin refuses to set itself up
+ * outside an article page. Discuss 6.2+ gets its own plugin class instead.
  */
 final class KunenaDiscussPluginStandIn extends CMSPlugin
 {

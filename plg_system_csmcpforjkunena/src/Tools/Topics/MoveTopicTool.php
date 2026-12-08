@@ -166,6 +166,11 @@ final class MoveTopicTool extends AbstractTool
 				return ['error' => 'Kunena refuses this for this account: ' . $denied->getMessage()];
 			}
 
+			if ($mode === 'merge' && isset($this->kuDiscussMap()[$topicId]) && (int) $target->hold !== 0) {
+				return ['error' => 'This topic is an article\'s Kunena Discuss topic, and topic ' . (int) $target->id . ' is not published (' . $this->kuHoldLabel((int) $target->hold)
+					. '). After the merge the article would render a hidden topic and fail with a 500 error, so the merge is refused. Nothing was moved.'];
+			}
+
 			if ($mode === 'merge' && isset($this->kuDiscussMap()[$topicId])) {
 				$warnings[] = 'This topic is an article\'s Kunena Discuss topic. After the merge it is a shadow pointing at topic ' . (int) $target->id
 					. '; Kunena Discuss follows that and updates its link on the next view of the article.';

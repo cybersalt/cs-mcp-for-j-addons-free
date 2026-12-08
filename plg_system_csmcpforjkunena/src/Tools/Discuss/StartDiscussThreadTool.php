@@ -27,9 +27,10 @@ use Kunena\Forum\Libraries\Forum\Topic\KunenaTopicHelper;
  *
  * This RUNS THE PLUGIN'S OWN CODE rather than a copy of it. Kunena Discuss
  * keeps its logic in KunenaDiscussHelper (plugins/content/kunenadiscuss/src/
- * Helper), which only needs a plugin object with app, db, user, config and
- * params. The plugin's constructor refuses to set itself up outside an article
- * page, so we hand the helper a bare plugin object carrying those five values
+ * Helper), which only needs a plugin object with the application, database,
+ * user, config and params. The plugin's constructor refuses to set itself up
+ * outside an article page, so we hand the helper a plugin object built without
+ * its constructor, carrying those five values (see discussHelper()),
  * and call its own getForumCategory() (which Kunena category: the
  * category_mapping, the parent category's mapping, then default_category with
  * allow/deny lists) and createTopic() (first post = the optional article
@@ -70,7 +71,7 @@ final class StartDiscussThreadTool extends AbstractTool
 				'article_id'      => ['type' => 'integer', 'description' => 'Joomla article id (#__content.id).'],
 				'comment'         => ['type' => 'string', 'description' => 'The comment, in Kunena BBCode. Required unless dry_run or create_topic_only.'],
 				'create_topic_only' => ['type' => 'boolean', 'description' => 'Only create the article\'s topic (plugin "First Visit" behaviour), no comment.'],
-				'time'            => ['type' => 'string', 'description' => 'Optional past time for the comment (UTC unless a zone is given). Default now.'],
+				'time'            => ['type' => 'string', 'description' => 'Optional past time for the comment (UTC unless a zone is given). Default now. Moderators of the forum category only.'],
 				'notify'          => ['type' => 'boolean', 'description' => 'Default false: nothing is queued or sent. True: Kunena\'s own notification step for the comment.'],
 				'dry_run'         => ['type' => 'boolean', 'description' => 'Show what would happen; write nothing.'],
 				'allow_duplicate' => ['type' => 'boolean', 'description' => 'Skip the guard that refuses the same comment text by this account in this thread.'],
@@ -108,11 +109,23 @@ final class StartDiscussThreadTool extends AbstractTool
 		}
 
 		$article = $this->db->setQuery(
-			'SELECT id, title, catid, state, created, created_by, publish_up, introtext, `fulltext` FROM ' . $this->db->quoteName('#__content') . ' WHERE id = ' . $articleId
+			'SELECT id, title, catid, state, access, created, created_by, publish_up, publish_down, introtext, `fulltext` FROM ' . $this->db->quoteName('#__content') . ' WHERE id = ' . $articleId
 		)->loadObject();
 
 		if (!$article) {
 			return ToolResult::json(['ok' => false, 'error' => 'No article with id ' . $articleId . '.'], true);
+		}
+
+		// Only an article this account can see: the topic may copy the article's
+		// title and first words into a forum others read.
+		if (!\in_array((int) $article->access, array_map('intval', $actor->getAuthorisedViewLevels()), true)) {
+			return ToolResult::json(['ok' => false, 'error' => 'This account cannot view article ' . $articleId . ' (its access level), so it cannot start or join its discussion. Nothing was written.'], true);
+		}
+
+		$now = Factory::getDate()->toSql();
+
+		if (($article->publish_up && $article->publish_up > $now) || ($article->publish_down && $article->publish_down !== '0000-00-00 00:00:00' && $article->publish_down <= $now)) {
+			return ToolResult::json(['ok' => false, 'error' => 'Article ' . $articleId . ' is outside its publishing dates, so visitors cannot see it or its discussion. Nothing was written.'], true);
 		}
 
 		$warnings = [];
@@ -136,9 +149,11 @@ final class StartDiscussThreadTool extends AbstractTool
 			})->call($helper);
 
 			// An existing thread: the stored reference, or a {kunena_discuss:N} tag in the article.
-			$stored = (int) $this->db->setQuery(
+			// Kunena Discuss makes its table the first time it runs on an article page; until then there are no links.
+			$hasTable = $this->kuTableExists('kunenadiscuss');
+			$stored   = $hasTable ? (int) $this->db->setQuery(
 				'SELECT thread_id FROM ' . $this->db->quoteName('#__kunenadiscuss') . ' WHERE content_id = ' . (int) $article->id
-			)->loadResult();
+			)->loadResult() : 0;
 			$tagged = preg_match('/{kunena_discuss:(\d+?)}/s', $article->introtext . "\n\n" . $article->fulltext, $m) ? (int) $m[1] : 0;
 
 			if ($tagged === 0 && preg_match('/{kunena_discuss:0}/', $article->introtext . $article->fulltext)) {
@@ -229,8 +244,22 @@ final class StartDiscussThreadTool extends AbstractTool
 				}
 			}
 
+			if (!$topicOnly && ($arguments['time'] ?? '') !== '' && !$this->kuMe()->isModerator($category)) {
+				return ['error' => 'Only a moderator of the forum category may give the comment a past time. Nothing was written.'] + $plan;
+			}
+
 			if ($dryRun) {
 				return ['dry_run' => true] + $plan;
+			}
+
+			if (!$hasTable) {
+				// What the plugin does on its first run: its own createTable().
+				$helper->createTable();
+				self::$kuTableListCache = null;
+
+				if (!$this->kuTableExists('kunenadiscuss')) {
+					return ['error' => 'Kunena Discuss could not create its #__kunenadiscuss table. Nothing was written.'] + $plan;
+				}
 			}
 
 			$queueBefore = $this->kuMailQueue();
@@ -322,15 +351,29 @@ final class StartDiscussThreadTool extends AbstractTool
 
 	/**
 	 * Kunena Discuss's helper, given the five things it reads from its plugin:
-	 * app, db, user, config, params. The plugin class itself refuses to set up
-	 * outside an article page, so a bare CMSPlugin carries them instead.
+	 * application, database, user, config, params. The plugin refuses to set up
+	 * outside an article page, so it is built without its constructor.
+	 *
+	 * Discuss 6.2+ (Joomla's modern plugin layout) type-hints the helper's
+	 * constructor to its own Kunenadiscuss class and reads ->database and
+	 * ->application. Discuss 6.0/6.1 takes any CMSPlugin and reads ->db and
+	 * ->app, so a bare stand-in carries them there.
 	 */
 	private function discussHelper(Registry $params): \Kunena\Plugin\Content\Kunenadiscuss\Helper\KunenaDiscussHelper
 	{
-		$plugin = (new \ReflectionClass(KunenaDiscussPluginStandIn::class))->newInstanceWithoutConstructor();
+		$modern = \Kunena\Plugin\Content\Kunenadiscuss\Extension\Kunenadiscuss::class;
+
+		if (class_exists($modern)) {
+			$plugin              = (new \ReflectionClass($modern))->newInstanceWithoutConstructor();
+			$plugin->database    = $this->db;
+			$plugin->application = Factory::getApplication();
+		} else {
+			$plugin      = (new \ReflectionClass(KunenaDiscussPluginStandIn::class))->newInstanceWithoutConstructor();
+			$plugin->db  = $this->db;
+			$plugin->app = Factory::getApplication();
+		}
+
 		$plugin->params = $params;
-		$plugin->app    = Factory::getApplication();
-		$plugin->db     = $this->db;
 		$plugin->user   = $this->kuMe();
 		$plugin->config = $this->kuConfig();
 

@@ -81,7 +81,12 @@ final class SetSubscriptionTool extends AbstractTool
 		}
 
 		if ($users !== [(int) $actor->id]) {
-			$this->kuRequireManage($actor);
+			// Someone else's subscriptions decide what mail they get: edit rights, and never a Super User's unless by one.
+			$this->kuRequireManage($actor, 'core.edit');
+
+			foreach ($users as $userId) {
+				$this->requireCanEditTargetUser($actor, $userId);
+			}
 		}
 
 		$results = $this->kuRun($actor, function () use ($target, $id, $action, $users): array {

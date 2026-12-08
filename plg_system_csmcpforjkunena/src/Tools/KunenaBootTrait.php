@@ -20,7 +20,7 @@ use Joomla\Registry\Registry;
  * Shared orientation and safety rails for every Kunena tool.
  *
  * Built against Kunena 7.1.1 (Cupramontana, 2026-11-10) and Kunena Discuss
- * 6.0.5, on Joomla 5.4 / 6.
+ * 6.0.5 and 6.2.2, on Joomla 5.4 / 6.
  *
  * ---------------------------------------------------------------------------
  * HOW THESE TOOLS RUN KUNENA
@@ -32,7 +32,9 @@ use Joomla\Registry\Registry;
  * same thing is done in Kunena. kuRun() runs them inside an administrator
  * application whose identity is the MCP token's account (see
  * KunenaAdminApplication for why), so KunenaUserHelper::getMyself() is that
- * account and every Kunena permission check is made for it.
+ * account and every Kunena permission check is made for it, from its real
+ * Kunena rights: Kunena's "every back-end user is a global administrator"
+ * shortcut is switched off for these tools (KunenaAdminApplication::isClient()).
  *
  * ---------------------------------------------------------------------------
  * MAIL
@@ -170,7 +172,7 @@ trait KunenaBootTrait
 	 * name => {tab, label, type, default, options}. Fields marked
 	 * config="false" (screen helpers) are left out, as KunenaConfig does.
 	 *
-	 * @return array<string,array{tab:string,label:string,type:string,default:mixed,options:array}>
+	 * @return array<string,array{tab:string,label:string,type:string,default:mixed,options:array,multiple:bool}>
 	 */
 	protected function kuConfigFields(): array
 	{
@@ -204,11 +206,12 @@ trait KunenaBootTrait
 				}
 
 				$out[$name] = [
-					'tab'     => (string) $tab['name'],
-					'label'   => \Joomla\CMS\Language\Text::_((string) ($a['label'] ?? '')),
-					'type'    => (string) ($a['type'] ?? 'text'),
-					'default' => isset($a['default']) ? (string) $a['default'] : null,
-					'options' => $options,
+					'tab'      => (string) $tab['name'],
+					'label'    => \Joomla\CMS\Language\Text::_((string) ($a['label'] ?? '')),
+					'type'     => (string) ($a['type'] ?? 'text'),
+					'default'  => isset($a['default']) ? (string) $a['default'] : null,
+					'options'  => $options,
+					'multiple' => (string) ($a['multiple'] ?? '') === 'true',
 				];
 			}
 		}
@@ -301,6 +304,26 @@ trait KunenaBootTrait
 		}
 	}
 
+	/**
+	 * Members' email and IP addresses: one rule for every tool. Users: Manage
+	 * (core.manage on com_users), as for list_kunena_users' include_email, or
+	 * the account's own.
+	 */
+	protected function kuMaySeeContact(User $actor, int $ownerId = 0): bool
+	{
+		return ($ownerId > 0 && $ownerId === (int) $actor->id) || $actor->authorise('core.manage', 'com_users');
+	}
+
+	/** Drop ip / email keys from an output row the actor may not see them in. */
+	protected function kuStripContact(array $row, User $actor, int $ownerId = 0): array
+	{
+		if (!$this->kuMaySeeContact($actor, $ownerId)) {
+			unset($row['ip'], $row['email']);
+		}
+
+		return $row;
+	}
+
 	// -----------------------------------------------------------------------
 	// Running Kunena's own code
 	// -----------------------------------------------------------------------
@@ -321,7 +344,11 @@ trait KunenaBootTrait
 
 		try {
 			$container = Factory::getContainer();
-			$admin     = new KunenaAdminApplication($original->getInput(), $container->get('config'), null, $container);
+			// A fresh, empty input: Kunena's code must not read the MCP request's
+			// own parameters as if they were a form post. (Joomla 5's application
+			// wants its CMS Input class; Joomla 6 only has the framework one.)
+			$input     = class_exists(\Joomla\CMS\Input\Input::class) ? new \Joomla\CMS\Input\Input([]) : new \Joomla\Input\Input([]);
+			$admin     = new KunenaAdminApplication($input, $container->get('config'), null, $container);
 			$admin->setDispatcher($container->get(\Joomla\Event\DispatcherInterface::class));
 			$admin->setLogger($container->get(\Psr\Log\LoggerInterface::class));
 			$admin->setSession($container->get(\Joomla\Session\SessionInterface::class));
@@ -343,6 +370,15 @@ trait KunenaBootTrait
 			// Kunena reads "myself" once, when KunenaUserHelper is first loaded.
 			// Read it again so it is this account whatever ran before.
 			\Kunena\Forum\Libraries\User\KunenaUserHelper::initialize();
+
+			// Kunena grants nothing to an account without a Kunena profile row
+			// (KunenaAccess::isAdmin() checks exists() first), and creates that
+			// row the first time a member uses the forum. Do the same here.
+			$me = \Kunena\Forum\Libraries\User\KunenaUserHelper::getMyself();
+
+			if ($me && (int) $me->userid > 0 && !$me->exists()) {
+				$me->save();
+			}
 			\Kunena\Forum\Libraries\Forum\KunenaForum::setup();
 			\Kunena\Forum\Libraries\Factory\KunenaFactory::loadLanguage('com_kunena', 'site');
 			\Kunena\Forum\Libraries\Factory\KunenaFactory::loadLanguage('com_kunena', 'admin');
@@ -357,6 +393,8 @@ trait KunenaBootTrait
 				// The log is a record, never a reason to fail the action.
 			}
 
+			// Kunena's "myself" stays the MCP account, which is also this API
+			// request's own identity, so nothing after us sees another user.
 			Factory::$application = $original;
 
 			// Kunena renders through output buffers in places; an exception in
@@ -365,6 +403,28 @@ trait KunenaBootTrait
 				ob_end_clean();
 			}
 		}
+	}
+
+	/**
+	 * A forum member by Joomla user id (inside kuRun()), or null when no such
+	 * Joomla account exists. A member who has never used the forum has no
+	 * Kunena profile row yet; it is created, as Kunena's own user screen does
+	 * when it saves a member, so moderator rights, bans and karma can be set.
+	 */
+	protected function kuMember(int $userId): ?\Kunena\Forum\Libraries\User\KunenaUser
+	{
+		if ($userId <= 0 || !(int) $this->db->setQuery('SELECT COUNT(*) FROM ' . $this->db->quoteName('#__users') . ' WHERE id = ' . $userId)->loadResult()) {
+			return null;
+		}
+
+		$user = \Kunena\Forum\Libraries\User\KunenaUserHelper::get($userId);
+
+		if (!$user->exists()) {
+			$user->save();
+			$user = \Kunena\Forum\Libraries\User\KunenaUserHelper::get($userId, true);
+		}
+
+		return $user;
 	}
 
 	/** Kunena's configuration object (inside kuRun()). */
@@ -445,7 +505,8 @@ trait KunenaBootTrait
 				? 'handed to Kunena: a row was written to its notification queue, which the Kunena scheduled task sends to subscribers, moderators and administrators per Kunena\'s settings'
 				: 'Kunena queued nothing: Joomla\'s "Send Mail" or Kunena\'s sendEmails setting is off';
 		} catch (\Throwable $e) {
-			$result = 'the post WAS saved, but Kunena\'s notification step failed: ' . $e->getMessage();
+			// Inside kuRun() the application's identity is the MCP account.
+			$result = 'the post WAS saved, but Kunena\'s notification step failed: ' . $this->exceptionTextForClient($e, Factory::getApplication()->getIdentity() ?? new User());
 		}
 
 		return [
@@ -460,21 +521,61 @@ trait KunenaBootTrait
 	// Kunena Discuss
 	// -----------------------------------------------------------------------
 
-	/** @return array<int,int[]> topic id => article ids pointing at it */
+	/**
+	 * Every topic an article renders under itself: the stored links, articles
+	 * naming a topic with {kunena_discuss:N}, and, for a link that points at a
+	 * shadow of a moved or merged topic, the topic it ended up as (Kunena
+	 * Discuss follows moved_id before it stores the new id on the next view).
+	 *
+	 * @return array<int,int[]> topic id => article ids pointing at it
+	 */
 	protected function kuDiscussMap(): array
 	{
-		if (!$this->kuTableExists('kunenadiscuss')) {
+		$links = [];
+
+		if ($this->kuTableExists('kunenadiscuss')) {
+			foreach ($this->db->setQuery('SELECT content_id, thread_id FROM ' . $this->db->quoteName('#__kunenadiscuss'))->loadAssocList() ?: [] as $row) {
+				$links[] = [(int) $row['thread_id'], (int) $row['content_id']];
+			}
+		}
+
+		$tagged = $this->db->setQuery(
+			'SELECT id, introtext, `fulltext` FROM ' . $this->db->quoteName('#__content')
+			. " WHERE state = 1 AND (introtext LIKE '%{kunena\\_discuss:%' OR `fulltext` LIKE '%{kunena\\_discuss:%')"
+		)->loadAssocList() ?: [];
+
+		foreach ($tagged as $row) {
+			if (preg_match_all('/{kunena_discuss:(\d+)}/', $row['introtext'] . "\n" . $row['fulltext'], $m)) {
+				foreach ($m[1] as $topicId) {
+					if ((int) $topicId > 0) {
+						$links[] = [(int) $topicId, (int) $row['id']];
+					}
+				}
+			}
+		}
+
+		if ($links === []) {
 			return [];
 		}
 
-		$rows = $this->db->setQuery(
-			'SELECT content_id, thread_id FROM ' . $this->db->quoteName('#__kunenadiscuss')
-		)->loadAssocList() ?: [];
+		$moved = $this->db->setQuery(
+			'SELECT id, moved_id FROM ' . $this->db->quoteName('#__kunena_topics') . ' WHERE moved_id > 0'
+		)->loadAssocList('id', 'moved_id') ?: [];
 
 		$map = [];
 
-		foreach ($rows as $row) {
-			$map[(int) $row['thread_id']][] = (int) $row['content_id'];
+		foreach ($links as [$topicId, $articleId]) {
+			$seen = [];
+
+			while ($topicId > 0 && !isset($seen[$topicId])) {
+				$seen[$topicId] = true;
+
+				if (!\in_array($articleId, $map[$topicId] ?? [], true)) {
+					$map[$topicId][] = $articleId;
+				}
+
+				$topicId = (int) ($moved[$topicId] ?? 0);
+			}
 		}
 
 		return $map;
@@ -629,6 +730,19 @@ trait KunenaBootTrait
 		}
 	}
 
+	/**
+	 * A file extension a web server may run or a browser may run script from.
+	 * Never accepted for an attachment, whatever Kunena's settings say, and
+	 * never written into its allowed file or image types.
+	 */
+	protected function kuActiveExtension(string $ext): bool
+	{
+		return (bool) preg_match(
+			'/^(php\d*|phtml|pht|phar|phps|inc|pl|py|cgi|sh|bash|shtml|s?html?|xhtml|svgz?|xml|xsl|xslt|js|mjs|exe|dll|bat|cmd|com|asp|aspx|jsp|htaccess|htpasswd|user\.ini|ini|swf|jar)$/i',
+			trim($ext, " .\t")
+		);
+	}
+
 	/** HTML in a post is shown as text by Kunena, so it is almost always a mistake. */
 	protected function kuHtmlWarning(string $text): ?string
 	{
@@ -671,34 +785,27 @@ trait KunenaBootTrait
 				. ' posts for approval, so this post waits in the moderation queue.';
 		}
 
-		if ($this->kuSetting('urlSubjectTopic', 0) && preg_match('/\b(?:(?:https?|ftp):\/\/|www\.)\S+/i', (string) $message->subject)) {
-			throw new \InvalidArgumentException('Kunena is set to refuse links in subjects (urlSubjectTopic). Nothing was written.');
-		}
+		$this->kuCheckPostText($topic, $message, $category);
 
-		if (!$me->checkUserAllowedLinksImages() && preg_match('/\[(url|img)[=\]]|https?:\/\//i', (string) $message->message)) {
-			throw new \InvalidArgumentException('Kunena does not allow this account to post links or images yet (too few posts). Its form would strip them; nothing was written.');
-		}
+		// Kunena's flood protection (TopicController::post()): moderators are exempt.
+		$flood = (int) $this->kuSetting('floodProtection', 0);
 
-		if (trim(preg_replace('/\[[^\]]*\]/u', '', (string) $message->message) ?? '') === '' && !preg_match('/\[(img|attachment|video|article)/i', (string) $message->message)) {
-			throw new \InvalidArgumentException('The message has no visible content. Nothing was written.');
-		}
+		if ($flood > 0 && !$me->isModerator($category)) {
+			$last = (int) $this->db->setQuery(
+				'SELECT MAX(time) FROM ' . $this->db->quoteName('#__kunena_messages') . ' WHERE userid = ' . (int) $me->userid
+			)->loadResult();
 
-		if (!$me->isModerator($category) && !$me->isAdmin()) {
-			preg_match_all('#\[url=?([^\]]*)\]|https?://[^\s\[\]<>"]+#i', (string) $message->message, $m);
-			$external = 0;
-
-			foreach ($m[0] as $link) {
-				if (!\Joomla\CMS\Uri\Uri::isInternal(preg_replace('#^\[url=?|\]$#i', '', $link))) {
-					$external++;
-				}
-			}
-
-			if (!$topic->isAuthorised('approve') && $external >= (int) $this->kuSetting('maxLinks', 6) + 1) {
-				throw new \InvalidArgumentException('The message has ' . $external . ' links; Kunena\'s spam protection allows ' . (int) $this->kuSetting('maxLinks', 6) . '. Nothing was written.');
+			if ($last > 0 && $last + $flood > time()) {
+				throw new \InvalidArgumentException('Kunena\'s flood protection allows one post every ' . $flood . ' seconds for this account; wait ' . ($last + $flood - time()) . ' s. Nothing was written.');
 			}
 		}
 
 		if ($opts['time'] !== null) {
+			// Back-dating is not in Kunena's post form: moderators of the category only.
+			if (!$me->isModerator($category)) {
+				throw new \RuntimeException('Only a moderator of this category may give a post a past time. Nothing was written.');
+			}
+
 			$message->time = $opts['time'];
 
 			if (!$isNew && $topic->exists() && $opts['time'] <= (int) $topic->last_post_time) {
@@ -771,6 +878,46 @@ trait KunenaBootTrait
 		$this->kuClearCache();
 
 		return ['warnings' => $warnings, 'extras' => $extras, 'mail' => $mail];
+	}
+
+	/**
+	 * The text rules Kunena's post controller applies to a new or edited post:
+	 * links in subjects, links and images for new members, visible content,
+	 * and the external-link limit. Throws before anything is written.
+	 */
+	protected function kuCheckPostText(
+		\Kunena\Forum\Libraries\Forum\Topic\KunenaTopic $topic,
+		\Kunena\Forum\Libraries\Forum\Message\KunenaMessage $message,
+		\Kunena\Forum\Libraries\Forum\Category\KunenaCategory $category
+	): void {
+		$me = $this->kuMe();
+
+		if ($this->kuSetting('urlSubjectTopic', 0) && preg_match('/\b(?:(?:https?|ftp):\/\/|www\.)\S+/i', (string) $message->subject)) {
+			throw new \InvalidArgumentException('Kunena is set to refuse links in subjects (urlSubjectTopic). Nothing was written.');
+		}
+
+		if (!$me->checkUserAllowedLinksImages() && preg_match('/\[(url|img)[=\]]|https?:\/\//i', (string) $message->message)) {
+			throw new \InvalidArgumentException('Kunena does not allow this account to post links or images yet (too few posts). Its form would strip them; nothing was written.');
+		}
+
+		if (trim(preg_replace('/\[[^\]]*\]/u', '', (string) $message->message) ?? '') === '' && !preg_match('/\[(img|attachment|video|article)/i', (string) $message->message)) {
+			throw new \InvalidArgumentException('The message has no visible content. Nothing was written.');
+		}
+
+		if (!$me->isModerator($category) && !$me->isAdmin()) {
+			preg_match_all('#\[url=?([^\]]*)\]|https?://[^\s\[\]<>"]+#i', (string) $message->message, $m);
+			$external = 0;
+
+			foreach ($m[0] as $link) {
+				if (!\Joomla\CMS\Uri\Uri::isInternal(preg_replace('#^\[url=?|\]$#i', '', $link))) {
+					$external++;
+				}
+			}
+
+			if (!$topic->isAuthorised('approve') && $external >= (int) $this->kuSetting('maxLinks', 6) + 1) {
+				throw new \InvalidArgumentException('The message has ' . $external . ' links; Kunena\'s spam protection allows ' . (int) $this->kuSetting('maxLinks', 6) . '. Nothing was written.');
+			}
+		}
 	}
 
 	/** The "private message" part of a post (visible to its author and the moderators), as Kunena's postPrivate() writes it. */
@@ -1008,6 +1155,35 @@ trait KunenaBootTrait
 
 		if (isset($data['accesstype']) && !\in_array($data['accesstype'], ['joomla.level', 'joomla.group'], true)) {
 			throw new \InvalidArgumentException('access_type must be "joomla.level" or "joomla.group". Nothing was saved.');
+		}
+
+		// Kunena prints icon and class_sfx into class="..." attributes, and
+		// builds a file path from iconset, all unescaped: class names only, and
+		// an icon set that exists.
+		foreach (['icon', 'class_sfx'] as $prop) {
+			if (isset($data[$prop]) && !preg_match('/^[a-z0-9 _-]{0,100}$/i', (string) $data[$prop])) {
+				throw new \InvalidArgumentException($prop . ' takes CSS class names only (letters, digits, spaces, "-" and "_", up to 100 characters). Nothing was saved.');
+			}
+		}
+
+		if (isset($data['iconset'])) {
+			$data['iconset'] = (string) $data['iconset'];
+
+			if (!preg_match('/^[a-z0-9_-]+$/i', $data['iconset']) || !is_dir(JPATH_ROOT . '/media/kunena/topic_icons/' . $data['iconset'])) {
+				throw new \InvalidArgumentException('iconset must be the name of a folder in media/kunena/topic_icons (e.g. "default"). Nothing was saved.');
+			}
+		}
+
+		if (isset($data['topicOrdering']) && !\in_array($data['topicOrdering'], ['lastpost', 'creation', 'alpha', 'views', 'posts'], true)) {
+			throw new \InvalidArgumentException('topic_ordering must be lastpost, creation, alpha, views or posts. Nothing was saved.');
+		}
+
+		if (isset($data['published']) && !\in_array((int) $data['published'], [0, 1], true)) {
+			throw new \InvalidArgumentException('published must be 1 or 0. Nothing was saved.');
+		}
+
+		if (isset($data['published'])) {
+			$data['published'] = (int) $data['published'];
 		}
 
 		// Moving needs admin rights in the old and the new parent.

@@ -71,13 +71,13 @@ final class ListBansTool extends AbstractTool
 
 		return ToolResult::json([
 			'count' => \count($rows),
-			'bans'  => array_map(static fn (array $b): array => [
+			'bans'  => array_map(fn (array $b): array => $this->kuStripContact([
 				'id' => (int) $b['id'], 'user_id' => (int) $b['userid'], 'name' => $b['name'], 'username' => $b['username'], 'ip' => (string) $b['ip'],
 				'type' => (int) $b['blocked'] ? 'block' : 'ban', 'created_by' => (int) $b['created_by'], 'created' => (string) $b['created_time'],
 				'expiration' => $b['expiration'], 'active' => $b['expiration'] === null || $b['expiration'] > $now,
 				'reason_public' => (string) $b['reason_public'], 'reason_private' => (string) $b['reason_private'],
 				'comments' => json_decode((string) $b['comments'], true),
-			], $rows),
+			], $actor, (int) $b['userid']), $rows),
 		]);
 	}
 }

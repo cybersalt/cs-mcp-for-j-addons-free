@@ -52,7 +52,7 @@ final class CreateReplyTool extends AbstractTool
 				'message'         => ['type' => 'string', 'description' => 'Reply text in Kunena BBCode. Line breaks are kept.'],
 				'subject'         => ['type' => 'string', 'description' => 'Optional subject. Default: the subject of the post answered.'],
 				'quote'           => ['type' => 'boolean', 'description' => 'Put the answered post in a [quote] block before the text, as Kunena\'s Quote button does.'],
-				'time'            => ['type' => 'string', 'description' => 'Optional past posting time (UTC unless a zone is given). Must be after the topic\'s last post, or Kunena moves it to one second after.'],
+				'time'            => ['type' => 'string', 'description' => 'Optional past posting time (UTC unless a zone is given). Must be after the topic\'s last post, or Kunena moves it to one second after. Moderators of the category only.'],
 				'private_text'    => ['type' => 'string', 'description' => 'Optional private part, shown only to the author and moderators.'],
 				'subscribe'       => ['type' => 'boolean', 'description' => 'Subscribe this account to the topic.'],
 				'notify'          => ['type' => 'boolean', 'description' => 'Default false: nothing is queued or sent. True: Kunena\'s own notification step.'],

@@ -28,15 +28,38 @@ use Joomla\Registry\Registry;
  * application (KunenaUserHelper::initialize()), so the MCP token's account is
  * loaded as this application's identity.
  *
- * The one difference from the stock class is getTemplate(): inside an API
- * request JPATH_THEMES is api/templates, which does not exist, so the stock
- * method throws "Could not find template". Kunena asks for it when it looks
- * for template overrides; the administrator template's name is the answer an
- * administrator click would give.
+ * Two differences from the stock class:
+ *
+ * - isClient(): Kunena 7.1.1's KunenaAccess::isAdmin() says "In backend every
+ *   logged in user has global admin rights", and would make every MCP token
+ *   account a global forum administrator for every Kunena permission check.
+ *   Kunena's back end can rely on that because only Joomla's administrator
+ *   login reaches it; an API token can belong to anyone. So when isAdmin()
+ *   asks, this application answers "not the administrator client", and Kunena
+ *   decides from the account's real Kunena rights (global or category
+ *   administrator, moderator). Everything else still sees the administrator
+ *   client.
+ * - getTemplate(): inside an API request JPATH_THEMES is api/templates, which
+ *   does not exist, so the stock method throws "Could not find template".
+ *   Kunena asks for it when it looks for template overrides; the administrator
+ *   template's name is the answer an administrator click would give.
  */
 final class KunenaAdminApplication extends AdministratorApplication
 {
 	private ?\stdClass $mcpTemplate = null;
+
+	public function isClient($identifier)
+	{
+		if ($identifier === 'administrator') {
+			$caller = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1] ?? [];
+
+			if (($caller['function'] ?? '') === 'isAdmin' && ($caller['class'] ?? '') === 'Kunena\Forum\Libraries\Access\KunenaAccess') {
+				return false;
+			}
+		}
+
+		return parent::isClient($identifier);
+	}
 
 	public function getTemplate($params = false)
 	{

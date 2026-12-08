@@ -75,7 +75,8 @@ final class QueryTableTool extends AbstractTool
 		$tables = [];
 
 		foreach ($db->getTableList() as $t) {
-			if (str_starts_with($t, $prefix . 'kunena')) {
+			// Kunena's own tables (kunena_*) and Kunena Discuss's (kunenadiscuss), not other extensions' that merely start with "kunena".
+			if (str_starts_with($t, $prefix . 'kunena_') || $t === $prefix . 'kunenadiscuss') {
 				$tables[] = substr($t, \strlen($prefix));
 			}
 		}

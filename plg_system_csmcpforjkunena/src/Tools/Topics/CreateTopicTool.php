@@ -56,7 +56,7 @@ final class CreateTopicTool extends AbstractTool
 				'subject'         => ['type' => 'string', 'description' => 'Topic subject (max 255 bytes).'],
 				'message'         => ['type' => 'string', 'description' => 'First post, in Kunena BBCode ([b], [i], [url=...]...[/url], [img], [quote], [code], [list]...). Line breaks are kept. HTML is shown as text.'],
 				'icon_id'         => ['type' => 'integer', 'description' => 'Topic icon id, when Kunena\'s topic icons are on.'],
-				'time'            => ['type' => 'string', 'description' => 'Optional past posting time (YYYY-MM-DD HH:MM:SS UTC, ISO with zone, or Unix timestamp). Default now. Future times are refused.'],
+				'time'            => ['type' => 'string', 'description' => 'Optional past posting time (YYYY-MM-DD HH:MM:SS UTC, ISO with zone, or Unix timestamp). Default now. Future times are refused. Moderators of the category only.'],
 				'sticky'          => ['type' => 'boolean', 'description' => 'Pin the topic to the top of its category (needs moderator rights there).'],
 				'locked'          => ['type' => 'boolean', 'description' => 'Lock the topic so members cannot reply (needs moderator rights there).'],
 				'poll'            => [
@@ -134,11 +134,12 @@ final class CreateTopicTool extends AbstractTool
 
 			$fields = ['subject' => $subject, 'message' => $body];
 
-			if (isset($arguments['icon_id']) && $this->kuSetting('topicIcons', 0)) {
-				$fields['icon_id'] = (int) $arguments['icon_id'];
-			}
-
 			[$topic, $message] = $category->newTopic($fields, null, ['category_id' => (int) $category->id]);
+
+			// As Kunena's post controller: the topic icon only with topic icons on and the right to edit the topic.
+			if (isset($arguments['icon_id']) && $this->kuSetting('topicIcons', 0) && $topic->isAuthorised('edit')) {
+				$topic->icon_id = max(0, (int) $arguments['icon_id']);
+			}
 
 			$saved = $this->kuSavePost($topic, $message, $category, [
 				'notify'       => ($arguments['notify'] ?? false) === true,

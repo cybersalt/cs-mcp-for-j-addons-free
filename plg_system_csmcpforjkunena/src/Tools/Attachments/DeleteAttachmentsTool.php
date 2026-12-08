@@ -84,8 +84,12 @@ final class DeleteAttachmentsTool extends AbstractTool
 				$file  = JPATH_ROOT . '/' . $attachment->folder . '/' . $attachment->filename;
 				$attachment->delete();
 
-				if (is_file($file)) {
-					@unlink($file);
+				// Only ever a file inside Kunena's attachments folder, whatever the row says.
+				$real = realpath($file);
+				$root = realpath(JPATH_ROOT . '/media/kunena/attachments');
+
+				if ($real !== false && $root !== false && str_starts_with($real, $root . DIRECTORY_SEPARATOR) && is_file($real)) {
+					@unlink($real);
 				}
 
 				if ($mesid > 0) {

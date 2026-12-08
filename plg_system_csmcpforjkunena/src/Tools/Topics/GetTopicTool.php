@@ -107,7 +107,7 @@ final class GetTopicTool extends AbstractTool
 			'ok'          => true,
 			'topic'       => $topic,
 			'posts_total' => $this->kuCount('kunena_messages', 'thread = ' . $id),
-			'posts'       => array_map(fn (array $p): array => $this->kuFormatMessageRow($p, true), $posts),
+			'posts'       => array_map(fn (array $p): array => $this->kuStripContact($this->kuFormatMessageRow($p, true), $actor, (int) $p['userid']), $posts),
 			'attachments' => array_map(static fn (array $a): array => [
 				'id' => (int) $a['id'], 'message_id' => (int) $a['mesid'], 'user_id' => (int) $a['userid'], 'name' => (string) $a['filename_real'],
 				'type' => (string) $a['filetype'], 'size' => (int) $a['size'], 'inline' => (bool) $a['inline'], 'protected' => (int) $a['protected'],

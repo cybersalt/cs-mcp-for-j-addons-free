@@ -73,9 +73,16 @@ final class GetMessageTool extends AbstractTool
 			)->loadAssocList() ?: [];
 		}
 
+		// Private parts: the same gate as list_kunena_private_messages (core.admin on com_kunena), or your own.
+		if (!$actor->authorise('core.admin', 'com_kunena')) {
+			$private = array_values(array_filter($private, static fn (array $p): bool => (int) $p['author_id'] === (int) $actor->id));
+		}
+
+		$message = $this->kuStripContact($this->kuFormatMessageRow($row, true), $actor, (int) $row['userid']);
+
 		return ToolResult::json([
 			'ok'          => true,
-			'message'     => $this->kuFormatMessageRow($row, true),
+			'message'     => $message,
 			'is_first_post' => $topic && (int) $topic['first_post_id'] === $id,
 			'topic'       => $topic ? $this->kuFormatTopicRow($topic, $this->kuDiscussMap()) : null,
 			'thank_yous'  => array_map(static fn (array $t): array => ['user_id' => (int) $t['userid'], 'time' => (string) $t['time']], $thanks),

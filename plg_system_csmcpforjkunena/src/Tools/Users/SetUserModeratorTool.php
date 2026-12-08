@@ -17,7 +17,6 @@ use Cybersalt\Plugin\System\Csmcpforjkunena\Tools\KunenaBootTrait;
 use Joomla\CMS\User\User;
 use Kunena\Forum\Libraries\Access\KunenaAccess;
 use Kunena\Forum\Libraries\Forum\Category\KunenaCategoryHelper;
-use Kunena\Forum\Libraries\User\KunenaUserHelper;
 
 /**
  * Kunena's admin "Moderate" for a user (UsersController::setModerate()): set
@@ -71,9 +70,9 @@ final class SetUserModeratorTool extends AbstractTool
 		$this->requireCanEditTargetUser($actor, $userId);
 
 		$result = $this->kuRun($actor, function () use ($userId, $cats, $mode): array {
-			$user = KunenaUserHelper::get($userId);
+			$user = $this->kuMember($userId);
 
-			if (!$user->exists()) {
+			if (!$user) {
 				return ['error' => 'No user with id ' . $userId . '.'];
 			}
 

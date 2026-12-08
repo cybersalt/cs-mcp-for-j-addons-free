@@ -71,6 +71,19 @@ final class GetUserTool extends AbstractTool
 			unset($profile['socials']);
 		}
 
+		// Email and IP addresses: the same gate as list_kunena_users (Users: Manage), or your own.
+		$private = $this->kuMaySeeContact($actor, $id);
+
+		if (!$private) {
+			unset($user['email']);
+
+			if ($profile) {
+				unset($profile['ip']);
+			}
+
+			$ips = null;
+		}
+
 		return ToolResult::json([
 			'ok'      => true,
 			'account' => $user,
@@ -87,6 +100,7 @@ final class GetUserTool extends AbstractTool
 			],
 			'recent_posts' => array_map(fn (array $p): array => $this->kuFormatMessageRow($p), $posts),
 			'ips'          => $ips,
+			'note'         => $private ? null : 'Email and IP addresses are left out: they need core.manage on com_users (Users: Manage).',
 		]);
 	}
 }

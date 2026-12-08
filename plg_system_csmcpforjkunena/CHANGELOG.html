@@ -1,7 +1,28 @@
 <div class="changelog-container">
 <h1>📋 MCP for Kunena — Changelog</h1>
-<h2>📝 Unreleased (ships with this add-on's next release)</h2>
-<p>First release (1.0.0). 62 tools for the <strong>Kunena</strong> forum (<code>com_kunena</code>), studied against <strong>Kunena 7.1.1</strong> and <strong>Kunena Discuss 6.0.5</strong> on Joomla 5.4 and 6.</p>
+<h2>🚀 Version 1.0.1 (December 8, 2026)</h2>
+<p>First public release (1.0.1; 1.0.0 was a test build that only ran on our own site). 62 tools for the <strong>Kunena</strong> forum (<code>com_kunena</code>), studied against <strong>Kunena 7.1.1</strong> and <strong>Kunena Discuss 6.0.5 and 6.2.2</strong> on Joomla 5.4 and 6.</p>
+<h3>🔐 Security (from an independent review of the 1.0.0 test build)</h3>
+<ul>
+<li><strong>Kunena's own permissions now decide every forum action.</strong> Kunena treats anyone in its administrator area as a global forum administrator, and these tools run Kunena there, so in 1.0.0 any account with an MCP write token could moderate, delete or ban like a forum administrator. Now each action is checked against the account's real Kunena rights (administrator, moderator of that category, or the post's author).</li>
+<li>Changing a poll needs the right to edit the topic's first post, as in Kunena's own form.</li>
+<li>Members can no longer give themselves a special rank, and their own signature follows Kunena's signature and new-member link rules.</li>
+<li>A category's icon, icon set and CSS class take only safe values (they are printed into the forum's pages); topic order and published state are checked.</li>
+<li><code>set_kunena_config</code>: upload types that can run code (php, html, svg, js…) are always refused; upload rights, guest posting, the sender address and the offline / ban mail texts need a Super User; lists and numbers are type-checked. <code>upload_kunena_attachment</code> refuses those file types whatever Kunena's settings say, checks the size before decoding and writes nothing until the account may edit the post.</li>
+<li>The Kunena Discuss guard also covers topics an article names with <code>{kunena_discuss:N}</code> and topics that were moved or merged (it follows them to where they ended up); merging an article's topic into a hidden one is refused.</li>
+<li>Giving a post a past time is for moderators of the category only; Kunena's flood protection and topic-icon rule now apply; editing a post applies the same link and spam rules as posting.</li>
+<li>Members' email and IP addresses, in every tool, need Users: Manage (or are your own); private post parts need Kunena administrator rights (or are your own).</li>
+<li>Blocking a member now signs them out of the site as well; a ban's IP address must be a real IP address.</li>
+<li><code>moderate_kunena_user_messages</code> "move" moves only the topics the members started (never other people's topics they replied in, never an article's topic), lists them in a dry run, and is capped per call; "trash" checks Kunena's delete right on each post.</li>
+<li>Subscribing other members needs edit rights and can't target a Super User unless you are one. Deleting an attachment's file only ever touches Kunena's attachments folder. Error text no longer passes raw server messages through. <code>query_kunena_table</code> reads only Kunena's and Kunena Discuss's own tables. <code>check_kunena_health</code> warns when Kunena's Joomla access integration is off.</li>
+</ul>
+<h3>🐛 Fixed before release</h3>
+<ul>
+<li><strong>Kunena Discuss 6.2</strong> — <code>start_kunena_discuss_thread</code> now works with Kunena Discuss 6.2 and later, which moved to Joomla's new plugin layout; before, it failed with a type error on those sites. Discuss 6.0 and 6.1 keep working as before. It also refuses articles the account can't view or that are outside their publishing dates.</li>
+<li><strong>A site where Kunena Discuss has not run yet</strong> — <code>start_kunena_discuss_thread</code> and <code>set_kunena_discuss_link</code> ("link") create the plugin's table the way the plugin does on its first run, instead of failing with a database error.</li>
+<li><strong>Members who have never used the forum</strong> — moderator rights, bans and karma can now be set for them (their Kunena profile is created, as Kunena's own user screen does); the MCP account's own profile is created on first use too.</li>
+<li><strong>Banning</strong> no longer fails: Kunena 7.1.1's "recount banned users" query is broken on every database, and the ban itself already records everything it would.</li>
+</ul>
 <h3>✨ New</h3>
 <ul>
 <li><strong>Posting as your own account</strong> — <code>create_kunena_topic</code> and <code>create_kunena_reply</code> post through Kunena's own topic and post classes, with the same checks as its post form, an optional poll, private part, subscription, sticky / locked and a past posting time. A retry cannot post twice.</li>
