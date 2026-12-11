@@ -45,6 +45,7 @@ token_for() {
         plg_system_csmcpforjacymailingfree|plg_system_csmcpforjacymailingpro) echo "acym_" ;;
         plg_system_csmcpforjcommunitybuilder)   echo "cb_" ;;
         plg_system_csmcpforjeventbooking)       echo "eb_" ;;
+        plg_system_csmcpforjhikashoppro)        echo "hikashop" ;;
         plg_system_csmcpforjmembershippro)      echo "mp_" ;;
         plg_system_csmcpforjoverridechecker)    echo "override_checker" ;;
         plg_system_csmcpforjpageprotector)      echo "page_protector" ;;

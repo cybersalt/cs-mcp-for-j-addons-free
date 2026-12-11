@@ -1,0 +1,975 @@
+<?php
+/**
+ * @package     MCP for HikaShop
+ * @copyright   Copyright (C) 2026 Cybersalt Consulting Ltd.
+ * @license     GNU General Public License version 2 or later; see LICENSE.txt
+ */
+
+declare(strict_types=1);
+
+namespace Cybersalt\Plugin\System\Csmcpforjhikashop\Tools;
+
+\defined('_JEXEC') or die;
+
+use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
+use Joomla\CMS\Factory;
+use Joomla\CMS\User\User;
+
+/**
+ * Everything the HikaShop tools share: finding HikaShop, running its own
+ * classes the way its administrator does, its permissions, secret masking and
+ * a small engine for HikaShop's simple record types (zones, taxes, coupons…).
+ *
+ * HikaShop's permissions, as its administrator applies them (6.8.4):
+ *  1. core.manage on com_hikashop for every screen (administrator/components/
+ *     com_hikashop/hikashop.php:56).
+ *  2. core.admin on com_hikashop for Configuration, Views, Emails, Custom
+ *     fields and Mass actions (same file, line 61).
+ *  3. On the Business edition only, HikaShop's own access levels: the
+ *     configuration keys acl_<area>_<view|manage|delete>, each "all" or a list
+ *     of Joomla group ids (hikashopController::authorize(),
+ *     helpers/helper.php:3251). Read = view, create/change = manage,
+ *     delete = delete.
+ * Every tool goes through hkExec(), which checks all three, so the AI never
+ * does more than the account could do in HikaShop itself.
+ */
+trait HikashopBootTrait
+{
+	private static ?bool $hkInstalledCache = null;
+
+	private static array $hkColumnCache = [];
+
+	private static ?array $hkTableListCache = null;
+
+	/** Set while HikaShop code runs under our administrator application. */
+	private static int $hkDepth = 0;
+
+	// -----------------------------------------------------------------------
+	// Presence and identity
+	// -----------------------------------------------------------------------
+
+	/** hikashop_<area>, so a Tool access rule can pick out this add-on's areas. */
+	public function getCategory(): string
+	{
+		return 'hikashop_' . parent::getCategory();
+	}
+
+	protected function hkInstalled(): bool
+	{
+		if (self::$hkInstalledCache !== null) {
+			return self::$hkInstalledCache;
+		}
+
+		self::$hkInstalledCache = is_file(JPATH_ADMINISTRATOR . '/components/com_hikashop/helpers/helper.php')
+			&& $this->hkTableExists('config')
+			&& $this->hkTableExists('product');
+
+		return self::$hkInstalledCache;
+	}
+
+	protected function hkNotInstalledError(): ToolResult
+	{
+		return ToolResult::json([
+			'ok'    => false,
+			'error' => 'HikaShop (com_hikashop) is not installed on this site, or its tables are missing.',
+			'note'  => 'HikaShop Starter is free: hikashop.com. This add-on was built against HikaShop 6.8.4.',
+		], true);
+	}
+
+	/** HikaShop's version, edition name and edition level (0 Starter, 1 Essential, 2 Business). */
+	protected function hkEdition(): array
+	{
+		$rows = $this->db->setQuery(
+			$this->db->getQuery(true)
+				->select([$this->db->quoteName('config_namekey'), $this->db->quoteName('config_value')])
+				->from($this->db->quoteName('#__hikashop_config'))
+				->whereIn($this->db->quoteName('config_namekey'), ['version', 'level', 'Starter', 'Essential', 'Business', 'installcomplete', 'main_currency'], \Joomla\Database\ParameterType::STRING)
+		)->loadAssocList('config_namekey', 'config_value') ?: [];
+
+		$name = (string) ($rows['level'] ?? 'Starter');
+
+		return [
+			'version'          => $rows['version'] ?? null,
+			'edition'          => $name,
+			'level'            => (int) ($rows[$name] ?? 0),
+			'install_complete' => !empty($rows['installcomplete']),
+			'main_currency_id' => isset($rows['main_currency']) ? (int) $rows['main_currency'] : null,
+		];
+	}
+
+	// -----------------------------------------------------------------------
+	// Tables
+	// -----------------------------------------------------------------------
+
+	/** $name without "#__hikashop_", e.g. 'product'. */
+	protected function hkTableExists(string $name): bool
+	{
+		if (self::$hkTableListCache === null) {
+			self::$hkTableListCache = array_map('strtolower', $this->db->getTableList());
+		}
+
+		return \in_array(strtolower($this->db->getPrefix() . 'hikashop_' . $name), self::$hkTableListCache, true);
+	}
+
+	/** Live column => type for a HikaShop table (custom fields add columns, so never assume). */
+	protected function hkColumns(string $table): array
+	{
+		if (!isset(self::$hkColumnCache[$table])) {
+			try {
+				self::$hkColumnCache[$table] = $this->db->getTableColumns('#__hikashop_' . $table, true);
+			} catch (\Throwable $e) {
+				self::$hkColumnCache[$table] = [];
+			}
+		}
+
+		return self::$hkColumnCache[$table];
+	}
+
+	protected function hkCount(string $table, string $where = ''): int
+	{
+		$q = $this->db->getQuery(true)->select('COUNT(*)')->from($this->db->quoteName('#__hikashop_' . $table));
+
+		if ($where !== '') {
+			$q->where($where);
+		}
+
+		return (int) $this->db->setQuery($q)->loadResult();
+	}
+
+	// -----------------------------------------------------------------------
+	// Running HikaShop's own code, with its permissions
+	// -----------------------------------------------------------------------
+
+	/**
+	 * The one entry point for every tool. Checks, in HikaShop's own order:
+	 * signed-in account, core.manage on com_hikashop, core.admin for the
+	 * administrator-only screens, then (Business edition) acl_<area>_<action>.
+	 * Then runs $fn with HikaShop loaded under an administrator application
+	 * whose identity is the MCP account, and turns its return value into a
+	 * ToolResult. Messages HikaShop queued (it reports most failures that way)
+	 * come back as `hikashop_messages`.
+	 *
+	 * @param callable():(ToolResult|array) $fn
+	 */
+	protected function hkExec(User $actor, string $acl, string $action, callable $fn, bool $adminOnly = false): ToolResult
+	{
+		if (!$this->hkInstalled()) {
+			return $this->hkNotInstalledError();
+		}
+
+		if ($actor->guest || (int) $actor->id === 0) {
+			throw new \RuntimeException('HikaShop tools need a signed-in Joomla account.');
+		}
+
+		if (!$actor->authorise('core.manage', 'com_hikashop')) {
+			throw new \RuntimeException(
+				'Refused: the Joomla account this AI app acts for does not have "Access Administration Interface" '
+				. '(core.manage) on HikaShop, which every HikaShop administrator screen needs. '
+				. 'MCP for J never lets the AI do more than that account could do in HikaShop itself.'
+			);
+		}
+
+		if ($adminOnly && !$actor->authorise('core.admin', 'com_hikashop')) {
+			throw new \RuntimeException(
+				'Refused: HikaShop only lets accounts with "Configure ACL & Options" (core.admin) on HikaShop '
+				. 'open this screen (Configuration, Views, Emails, Custom fields and Mass actions).'
+			);
+		}
+
+		[$result, $messages] = $this->hkRun($actor, function () use ($actor, $acl, $action, $fn) {
+			$this->hkRequireHikaAcl($actor, $acl, $action);
+
+			return $fn();
+		});
+
+		if (\is_array($result)) {
+			$isError = isset($result['ok']) && $result['ok'] === false;
+
+			if ($messages !== []) {
+				$result['hikashop_messages'] = $messages;
+			}
+
+			return ToolResult::json($result, $isError);
+		}
+
+		return $result;
+	}
+
+	/**
+	 * HikaShop's own access levels (Business edition only, like HikaShop):
+	 * acl_<area>_<view|manage|delete>, "all" or a comma list of group ids,
+	 * checked with HikaShop's own hikashop_isAllowed() for this account.
+	 */
+	protected function hkRequireHikaAcl(User $actor, string $acl, string $action): void
+	{
+		if ($acl === '' || !\function_exists('hikashop_level') || !hikashop_level(2)) {
+			return;
+		}
+
+		$config = hikashop_config();
+		$key    = 'acl_' . $acl . '_' . $action;
+
+		if (!hikashop_isAllowed($config->get($key, 'all'), (int) $actor->id)) {
+			throw new \RuntimeException(
+				'Refused: HikaShop\'s access level "' . $key . '" (HikaShop → Configuration → Access level) '
+				. 'does not include any group of the account this AI app acts for. '
+				. 'MCP for J never lets the AI do more than that account could do in HikaShop itself.'
+			);
+		}
+	}
+
+	/** Does the account pass HikaShop's own access level? For optional parts of a result. */
+	protected function hkAllowed(User $actor, string $acl, string $action): bool
+	{
+		if (!\function_exists('hikashop_level') || !hikashop_level(2)) {
+			return true;
+		}
+
+		return (bool) hikashop_isAllowed(hikashop_config()->get('acl_' . $acl . '_' . $action, 'all'), (int) $actor->id);
+	}
+
+	/**
+	 * Run $fn with an administrator application installed as the global
+	 * application and the MCP account as its identity, HikaShop's helper and
+	 * languages loaded, then restore. Returns [result, messages].
+	 */
+	protected function hkRun(User $actor, callable $fn): array
+	{
+		if (self::$hkDepth > 0) {
+			return [$fn(), []];
+		}
+
+		$original = Factory::$application;
+		// HikaShop's helper asks for the document (to add its CSS / JS). Under our
+		// administrator application Factory would build an HTML document and keep
+		// it in a global, and the API request would then answer with that instead
+		// of its JSON document: an HTTP 500 for every call. Put the original back.
+		$document = Factory::$document;
+		$obLevel  = ob_get_level();
+		$admin    = null;
+
+		try {
+			$container = Factory::getContainer();
+			// A fresh, empty input: HikaShop's classes read the request in places
+			// (hikaInput::get()); they must not read the MCP request as a form post.
+			$input = class_exists(\Joomla\CMS\Input\Input::class) ? new \Joomla\CMS\Input\Input([]) : new \Joomla\Input\Input([]);
+			$admin = new HikashopAdminApplication($input, $container->get('config'), null, $container);
+			$admin->setDispatcher($container->get(\Joomla\Event\DispatcherInterface::class));
+			$admin->setLogger($container->get(\Psr\Log\LoggerInterface::class));
+			$admin->setSession($container->get(\Joomla\Session\SessionInterface::class));
+			$admin->setUserFactory($container->get(\Joomla\CMS\User\UserFactoryInterface::class));
+			$admin->setMenuFactory($container->get(\Joomla\CMS\Menu\MenuFactoryInterface::class));
+			$admin->loadLanguage();
+			$admin->loadIdentity($actor);
+			Factory::$application = $admin;
+			// HikaShop and its plugins ask the application for its document
+			// ($app->getDocument()->getType()); give it one (put back in finally).
+			$admin->loadDocument();
+			self::$hkDepth++;
+
+			if (!\defined('DS')) {
+				\define('DS', DIRECTORY_SEPARATOR);
+			}
+
+			// In its own scope: helper.php is written to be included at file level and
+			// sets plain variables ($app, $admin, $lang, $db…) that would overwrite
+			// this method's own (seen: $admin became true, the restored application a string).
+			(static function (): void {
+				require_once JPATH_ADMINISTRATOR . '/components/com_hikashop/helpers/helper.php';
+			})();
+
+			$lang = $admin->getLanguage();
+			$lang->load('com_hikashop', JPATH_SITE) || $lang->load('com_hikashop', JPATH_ADMINISTRATOR);
+			$lang->load('com_hikashop', JPATH_ADMINISTRATOR);
+
+			$result = $fn();
+
+			return [$result, $this->hkMessages($admin)];
+		} finally {
+			self::$hkDepth = max(0, self::$hkDepth - 1);
+			Factory::$application = $original;
+			Factory::$document    = $document;
+
+			while (ob_get_level() > $obLevel) {
+				ob_end_clean();
+			}
+		}
+	}
+
+	/** Messages HikaShop queued on our application (errors and warnings mostly). */
+	private function hkMessages(?object $app): array
+	{
+		if ($app === null || !method_exists($app, 'getMessageQueue')) {
+			return [];
+		}
+
+		$out = [];
+
+		foreach ((array) $app->getMessageQueue(true) as $m) {
+			$text = trim(strip_tags((string) ($m['message'] ?? '')));
+
+			if ($text !== '') {
+				$out[] = ['type' => (string) ($m['type'] ?? 'message'), 'message' => $text];
+			}
+		}
+
+		return $out;
+	}
+
+	/** A HikaShop class (inside hkRun()). */
+	protected function hkClass(string $name): object
+	{
+		$obj = hikashop_get('class.' . $name);
+
+		if (!\is_object($obj)) {
+			throw new \RuntimeException('HikaShop\'s class.' . $name . ' is not available on this site.');
+		}
+
+		return $obj;
+	}
+
+	/** HikaShop's edition test (inside hkRun()). */
+	protected function hkLevel(int $level): bool
+	{
+		return \function_exists('hikashop_level') && hikashop_level($level);
+	}
+
+	// -----------------------------------------------------------------------
+	// Secrets and personal data
+	// -----------------------------------------------------------------------
+
+	/** Does a config / params key hold a credential? Matched by pattern so new keys are caught too. */
+	protected function hkIsSecretKey(string $key): bool
+	{
+		return (bool) preg_match(
+			'/(api_?key|apikey|secret|password|passwd|passphrase|pwd|_pass$|^pass$|token|private_?key|access_?key|signature|webhook|encrypt|credential|client_id$|merchant_?key|license|licence|_key$|^key$|hash$|salt)/i',
+			$key
+		);
+	}
+
+	/** "••••" plus the last 4 characters (only when long enough to keep them safe). */
+	protected function hkMask(mixed $value): string
+	{
+		$value = \is_scalar($value) ? (string) $value : json_encode($value);
+
+		if ($value === '' || $value === false) {
+			return '';
+		}
+
+		return '••••' . (mb_strlen((string) $value) > 8 ? mb_substr((string) $value, -4) : '');
+	}
+
+	protected function hkIsMasked(mixed $value): bool
+	{
+		return \is_string($value) && str_starts_with($value, '••••');
+	}
+
+	/** Mask every secret-looking key of a params object / array, recursively. */
+	protected function hkMaskParams(mixed $params, bool $reveal = false): mixed
+	{
+		if ($reveal || (!\is_array($params) && !\is_object($params))) {
+			return $params;
+		}
+
+		$out = [];
+
+		foreach ((array) $params as $k => $v) {
+			if (\is_array($v) || \is_object($v)) {
+				$out[$k] = $this->hkMaskParams($v);
+			} elseif ($this->hkIsSecretKey((string) $k) && $v !== '' && $v !== null) {
+				$out[$k] = $this->hkMask($v);
+			} else {
+				$out[$k] = $v;
+			}
+		}
+
+		return $out;
+	}
+
+	/** reveal: true needs core.admin on com_hikashop (a Super User passes). Asking without it is refused. */
+	protected function hkMayReveal(array $arguments, User $actor): bool
+	{
+		if (empty($arguments['reveal'])) {
+			return false;
+		}
+
+		if (!$actor->authorise('core.admin', 'com_hikashop')) {
+			throw new \RuntimeException(
+				'reveal: true needs "Configure ACL & Options" (core.admin) on HikaShop. Run the tool without reveal to see masked values.'
+			);
+		}
+
+		return true;
+	}
+
+	/** Decode a HikaShop params column (serialized or JSON) safely. */
+	protected function hkDecodeParams(mixed $raw): mixed
+	{
+		if (!\is_string($raw) || $raw === '') {
+			return $raw;
+		}
+
+		if (\function_exists('hikashop_unserialize')) {
+			$v = hikashop_unserialize($raw);
+
+			return $v === false ? $raw : $v;
+		}
+
+		$first = substr($raw, 0, 1);
+
+		if ($first === '{' || $first === '[') {
+			$v = json_decode($raw, true);
+
+			return json_last_error() === JSON_ERROR_NONE ? $v : $raw;
+		}
+
+		return $raw;
+	}
+
+	// -----------------------------------------------------------------------
+	// Argument helpers
+	// -----------------------------------------------------------------------
+
+	protected function hkLimit(array $a, int $default = 50, int $max = 200): int
+	{
+		$v = isset($a['limit']) ? (int) $a['limit'] : $default;
+
+		return max(1, min($max, $v));
+	}
+
+	protected function hkOffset(array $a): int
+	{
+		return max(0, (int) ($a['offset'] ?? 0));
+	}
+
+	protected function hkLike(string $value): string
+	{
+		return '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value) . '%';
+	}
+
+	/** Positive int ids from an array argument, at most $max. */
+	protected function hkIds(array $a, string $key, int $max = 200): array
+	{
+		$ids = array_values(array_unique(array_filter(array_map('intval', (array) ($a[$key] ?? [])), static fn (int $i) => $i > 0)));
+
+		if ($ids === []) {
+			throw new \InvalidArgumentException($key . ' must list at least one positive id.');
+		}
+
+		if (\count($ids) > $max) {
+			throw new \InvalidArgumentException($key . ' lists ' . \count($ids) . ' ids; the most at once is ' . $max . '.');
+		}
+
+		return $ids;
+	}
+
+	/** A date argument (ISO 8601 / "Y-m-d H:i:s" / unix) as a unix time, or null. */
+	protected function hkTime(mixed $value, string $field): ?int
+	{
+		if ($value === null || $value === '') {
+			return null;
+		}
+
+		if (\is_int($value) || (\is_string($value) && ctype_digit($value))) {
+			return (int) $value;
+		}
+
+		$t = strtotime((string) $value);
+
+		if ($t === false) {
+			throw new \InvalidArgumentException($field . ': "' . $value . '" is not a date (use YYYY-MM-DD or YYYY-MM-DD HH:MM:SS).');
+		}
+
+		return $t;
+	}
+
+	protected function hkDate(mixed $unix): ?string
+	{
+		$unix = (int) $unix;
+
+		return $unix > 0 ? gmdate('Y-m-d H:i:s', $unix) . ' UTC' : null;
+	}
+
+	protected function hkPagingSchema(): array
+	{
+		return [
+			'limit'  => ['type' => 'integer', 'description' => 'Rows to return, 1-200 (default 50).'],
+			'offset' => ['type' => 'integer', 'description' => 'Rows to skip, for paging.'],
+		];
+	}
+
+	// -----------------------------------------------------------------------
+	// Simple record types: one engine for list / get / save / delete
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Record types HikaShop stores in one table and saves through its own
+	 * class (so its plugins see the change). Keys:
+	 *  table, pk (primary key; string for tax rates), class (class.<x>),
+	 *  acl (HikaShop access-level area), admin (core.admin screen),
+	 *  label, search (LIKE columns), filters (column => int|string),
+	 *  order (default sort column), dir, params (serialized params column,
+	 *  masked on read, merged on write), readonly (columns a save never
+	 *  writes), personal (columns shown only to accounts that may manage
+	 *  users), level (HikaShop edition level the type needs).
+	 */
+	private static array $hkEntities = [
+		'zone' => [
+			'table' => 'zone', 'pk' => 'zone_id', 'class' => 'zone', 'acl' => 'zone', 'label' => 'zone',
+			'search' => ['zone_name', 'zone_name_english', 'zone_namekey', 'zone_code_2', 'zone_code_3'],
+			'filters' => ['zone_type' => 'string', 'zone_published' => 'int', 'zone_currency_id' => 'int'],
+			'order' => 'zone_name_english', 'readonly' => [],
+		],
+		'currency' => [
+			'table' => 'currency', 'pk' => 'currency_id', 'class' => 'currency', 'acl' => 'currency', 'label' => 'currency',
+			'search' => ['currency_name', 'currency_code', 'currency_symbol'],
+			'filters' => ['currency_published' => 'int', 'currency_displayed' => 'int'],
+			'order' => 'currency_code', 'readonly' => ['currency_modified'],
+		],
+		'tax' => [
+			'table' => 'tax', 'pk' => 'tax_namekey', 'pk_string' => true, 'class' => 'tax', 'acl' => 'tax', 'label' => 'tax rate',
+			'search' => ['tax_namekey'], 'filters' => [], 'order' => 'tax_namekey', 'readonly' => [],
+		],
+		'taxation' => [
+			'table' => 'taxation', 'pk' => 'taxation_id', 'class' => 'taxation', 'acl' => 'taxation', 'label' => 'tax rule',
+			'search' => ['tax_namekey', 'zone_namekey', 'category_namekey', 'taxation_note'],
+			'filters' => ['taxation_published' => 'int', 'tax_namekey' => 'string', 'category_namekey' => 'string', 'zone_namekey' => 'string', 'taxation_type' => 'string'],
+			'order' => 'taxation_ordering', 'readonly' => [],
+		],
+		'discount' => [
+			'table' => 'discount', 'pk' => 'discount_id', 'class' => 'discount', 'acl' => 'discount', 'label' => 'discount or coupon',
+			'search' => ['discount_code'],
+			'filters' => ['discount_type' => 'string', 'discount_published' => 'int'],
+			'order' => 'discount_id', 'dir' => 'DESC', 'readonly' => ['discount_used_times'],
+		],
+		'payment' => [
+			'table' => 'payment', 'pk' => 'payment_id', 'class' => 'payment', 'acl' => 'plugins', 'label' => 'payment method',
+			'search' => ['payment_name', 'payment_type', 'payment_alias'],
+			'filters' => ['payment_published' => 'int', 'payment_type' => 'string'],
+			'order' => 'payment_ordering', 'params' => 'payment_params', 'readonly' => [],
+		],
+		'shipping' => [
+			'table' => 'shipping', 'pk' => 'shipping_id', 'class' => 'shipping', 'acl' => 'plugins', 'label' => 'shipping method',
+			'search' => ['shipping_name', 'shipping_type', 'shipping_alias'],
+			'filters' => ['shipping_published' => 'int', 'shipping_type' => 'string'],
+			'order' => 'shipping_ordering', 'params' => 'shipping_params', 'readonly' => [],
+		],
+		'warehouse' => [
+			'table' => 'warehouse', 'pk' => 'warehouse_id', 'class' => 'warehouse', 'acl' => 'warehouse', 'label' => 'warehouse',
+			'search' => ['warehouse_name'], 'filters' => ['warehouse_published' => 'int'],
+			'order' => 'warehouse_ordering', 'readonly' => ['warehouse_created', 'warehouse_modified'],
+		],
+		'badge' => [
+			'table' => 'badge', 'pk' => 'badge_id', 'class' => 'badge', 'acl' => 'badge', 'label' => 'badge',
+			'search' => ['badge_name'], 'filters' => ['badge_published' => 'int', 'badge_product_id' => 'string', 'badge_category_id' => 'string'],
+			'order' => 'badge_ordering', 'readonly' => [],
+		],
+		'characteristic' => [
+			'table' => 'characteristic', 'pk' => 'characteristic_id', 'class' => 'characteristic', 'acl' => 'characteristic', 'label' => 'characteristic or value',
+			'search' => ['characteristic_value', 'characteristic_alias'], 'filters' => ['characteristic_parent_id' => 'int'],
+			'order' => 'characteristic_ordering', 'readonly' => [],
+		],
+		'orderstatus' => [
+			'table' => 'orderstatus', 'pk' => 'orderstatus_id', 'class' => 'orderstatus', 'acl' => 'orderstatus', 'label' => 'order status',
+			'search' => ['orderstatus_name', 'orderstatus_namekey'], 'filters' => ['orderstatus_published' => 'int'],
+			'order' => 'orderstatus_ordering', 'readonly' => [], 'delete_action' => 'manage',
+		],
+		'vote' => [
+			'table' => 'vote', 'pk' => 'vote_id', 'class' => 'vote', 'acl' => 'vote', 'label' => 'review or vote',
+			'search' => ['vote_comment', 'vote_pseudo'],
+			'filters' => ['vote_published' => 'int', 'vote_ref_id' => 'int', 'vote_type' => 'string', 'vote_user_id' => 'int'],
+			'order' => 'vote_date', 'dir' => 'DESC', 'readonly' => ['vote_ip', 'vote_useful'], 'personal' => ['vote_email', 'vote_ip'],
+		],
+		'field' => [
+			'table' => 'field', 'pk' => 'field_id', 'class' => 'field', 'acl' => 'field', 'admin' => true, 'label' => 'custom field',
+			'search' => ['field_realname', 'field_namekey'],
+			'filters' => ['field_table' => 'string', 'field_published' => 'int', 'field_type' => 'string'],
+			'order' => 'field_ordering', 'readonly' => ['field_core'],
+		],
+		'address' => [
+			'table' => 'address', 'pk' => 'address_id', 'class' => 'address', 'acl' => 'user', 'label' => 'customer address',
+			'search' => ['address_firstname', 'address_lastname', 'address_company', 'address_city', 'address_post_code', 'address_street'],
+			'filters' => ['address_user_id' => 'int', 'address_type' => 'string', 'address_published' => 'int', 'address_default' => 'int'],
+			'order' => 'address_id', 'dir' => 'DESC', 'readonly' => [], 'delete_one' => true,
+			'delete_note' => 'HikaShop does not delete an address an order uses: it unpublishes it instead (address_published 0), so orders keep their address.',
+		],
+		'withdrawal' => [
+			'table' => 'withdrawal', 'pk' => 'withdrawal_id', 'class' => 'withdrawal', 'acl' => 'withdrawal', 'label' => 'withdrawal request',
+			'search' => ['withdrawal_reason', 'withdrawal_note'],
+			'filters' => ['withdrawal_status' => 'string', 'withdrawal_order_id' => 'int'],
+			'order' => 'withdrawal_created', 'dir' => 'DESC', 'readonly' => ['withdrawal_created', 'withdrawal_modified', 'withdrawal_stock_returned'],
+		],
+		'massaction' => [
+			'table' => 'massaction', 'pk' => 'massaction_id', 'class' => 'massaction', 'acl' => 'massaction', 'admin' => true, 'label' => 'mass action',
+			'search' => ['massaction_name', 'massaction_description'],
+			'filters' => ['massaction_published' => 'int', 'massaction_table' => 'string'],
+			'order' => 'massaction_id', 'readonly' => ['massaction_lasttime'],
+		],
+	];
+
+	protected function hkEntity(string $key): array
+	{
+		if (!isset(self::$hkEntities[$key])) {
+			throw new \LogicException('Unknown HikaShop record type ' . $key);
+		}
+
+		return self::$hkEntities[$key] + ['dir' => 'ASC', 'readonly' => [], 'personal' => [], 'admin' => false, 'params' => null, 'pk_string' => false, 'delete_action' => 'delete', 'level' => 0, 'delete_one' => false, 'delete_note' => null];
+	}
+
+	protected function hkListSchema(string $key): array
+	{
+		$e     = $this->hkEntity($key);
+		$props = [
+			'search' => ['type' => 'string', 'description' => 'Text to look for in: ' . implode(', ', $e['search']) . '.'],
+			'ids'    => ['type' => 'array', 'items' => ['type' => $e['pk_string'] ? 'string' : 'integer'], 'description' => 'Only these ' . $e['pk'] . ' values (at most 200).'],
+			'filters' => [
+				'type'                 => 'object',
+				'description'          => 'Exact-match filters. Allowed keys: ' . ($e['filters'] ? implode(', ', array_keys($e['filters'])) : '(none)') . '.',
+				'additionalProperties' => true,
+			],
+			'order_by' => ['type' => 'string', 'description' => 'Column to sort by (any column of #__hikashop_' . $e['table'] . '; default ' . $e['order'] . ').'],
+			'order_dir' => ['type' => 'string', 'enum' => ['ASC', 'DESC']],
+		] + $this->hkPagingSchema();
+
+		if ($e['params']) {
+			$props['reveal'] = ['type' => 'boolean', 'description' => 'Show secret settings in full (needs core.admin on HikaShop). Default: masked.'];
+		}
+
+		return ['type' => 'object', 'properties' => $props, 'additionalProperties' => false];
+	}
+
+	protected function hkGetSchema(string $key): array
+	{
+		$e     = $this->hkEntity($key);
+		$props = ['id' => ['type' => $e['pk_string'] ? 'string' : 'integer', 'description' => 'The ' . $e['pk'] . '.']];
+
+		if ($e['params']) {
+			$props['reveal'] = ['type' => 'boolean', 'description' => 'Show secret settings in full (needs core.admin on HikaShop). Default: masked.'];
+		}
+
+		return ['type' => 'object', 'properties' => $props, 'required' => ['id'], 'additionalProperties' => false];
+	}
+
+	protected function hkSaveSchema(string $key, string $extraHelp = ''): array
+	{
+		$e     = $this->hkEntity($key);
+		$props = [
+			'id'   => ['type' => $e['pk_string'] ? 'string' : 'integer', 'description' => 'The ' . $e['pk'] . ' to change. Leave out to create a new ' . $e['label'] . '.'],
+			'data' => [
+				'type'                 => 'object',
+				'description'          => 'Columns of #__hikashop_' . $e['table'] . ' to set (only these change). Use the column names list_/get_ return.'
+					. ($e['params'] ? ' Settings go in "' . $e['params'] . '" as an object of keys to change (merged into the current settings; a masked "••••" value is refused).' : '')
+					. ($extraHelp !== '' ? ' ' . $extraHelp : ''),
+				'additionalProperties' => true,
+			],
+		];
+
+		return ['type' => 'object', 'properties' => $props, 'required' => ['data'], 'additionalProperties' => false];
+	}
+
+	protected function hkDeleteSchema(string $key): array
+	{
+		$e = $this->hkEntity($key);
+
+		return [
+			'type'       => 'object',
+			'properties' => [
+				'ids' => ['type' => 'array', 'items' => ['type' => $e['pk_string'] ? 'string' : 'integer'], 'description' => 'The ' . $e['pk'] . ' values to delete (at most 50). There is no undo.'],
+			],
+			'required'             => ['ids'],
+			'additionalProperties' => false,
+		];
+	}
+
+	/** One output row: params decoded and masked, personal columns dropped for accounts that may not manage users. */
+	protected function hkFormatRow(string $key, array $row, User $actor, bool $reveal = false): array
+	{
+		$e = $this->hkEntity($key);
+
+		if ($e['params'] && isset($row[$e['params']])) {
+			$row[$e['params']] = $this->hkMaskParams($this->hkDecodeParams($row[$e['params']]), $reveal);
+		}
+
+		foreach ($row as $col => $v) {
+			if ($col !== $e['params'] && $this->hkIsSecretKey((string) $col) && $v !== '' && $v !== null && !$reveal) {
+				$row[$col] = $this->hkMask($v);
+			}
+		}
+
+		if ($e['personal'] !== [] && !$actor->authorise('core.manage', 'com_users')) {
+			foreach ($e['personal'] as $col) {
+				unset($row[$col]);
+			}
+		}
+
+		return $row;
+	}
+
+	protected function hkGenericList(string $key, array $a, User $actor): ToolResult
+	{
+		$e = $this->hkEntity($key);
+		$this->refuseUnknownArguments($a);
+
+		return $this->hkExec($actor, $e['acl'], 'view', function () use ($key, $e, $a, $actor): array {
+			$reveal = $e['params'] ? $this->hkMayReveal($a, $actor) : false;
+			$cols   = $this->hkColumns($e['table']);
+			$db     = $this->db;
+			$q      = $db->getQuery(true)->from($db->quoteName('#__hikashop_' . $e['table']));
+
+			if (!empty($a['search'])) {
+				$like = $db->quote($this->hkLike((string) $a['search']));
+				$q->where('(' . implode(' OR ', array_map(static fn ($c) => $db->quoteName($c) . ' LIKE ' . $like, $e['search'])) . ')');
+			}
+
+			if (!empty($a['ids'])) {
+				$ids = (array) $a['ids'];
+
+				if (\count($ids) > 200) {
+					throw new \InvalidArgumentException('ids: at most 200.');
+				}
+
+				$q->where($db->quoteName($e['pk']) . ' IN (' . implode(',', array_map($e['pk_string'] ? [$db, 'quote'] : 'intval', $ids)) . ')');
+			}
+
+			foreach ((array) ($a['filters'] ?? []) as $col => $val) {
+				if (!isset($e['filters'][$col])) {
+					throw new \InvalidArgumentException('filters: "' . $col . '" is not a filter here. Allowed: ' . ($e['filters'] ? implode(', ', array_keys($e['filters'])) : '(none)') . '.');
+				}
+
+				$q->where($db->quoteName($col) . ' = ' . ($e['filters'][$col] === 'int' ? (int) $val : $db->quote((string) $val)));
+			}
+
+			$total = (int) $db->setQuery((clone $q)->select('COUNT(*)'))->loadResult();
+
+			$orderBy = (string) ($a['order_by'] ?? $e['order']);
+
+			if (!isset($cols[$orderBy])) {
+				throw new \InvalidArgumentException('order_by: "' . $orderBy . '" is not a column of #__hikashop_' . $e['table'] . '.');
+			}
+
+			$dir = strtoupper((string) ($a['order_dir'] ?? $e['dir'])) === 'DESC' ? 'DESC' : 'ASC';
+			$q->select('*')->order($db->quoteName($orderBy) . ' ' . $dir);
+
+			$rows = $db->setQuery($q, $this->hkOffset($a), $this->hkLimit($a))->loadAssocList() ?: [];
+
+			return [
+				'total'  => $total,
+				'count'  => \count($rows),
+				'offset' => $this->hkOffset($a),
+				'items'  => array_map(fn ($r) => $this->hkFormatRow($key, $r, $actor, $reveal), $rows),
+			];
+		}, $e['admin']);
+	}
+
+	protected function hkGenericGet(string $key, array $a, User $actor, ?callable $extra = null): ToolResult
+	{
+		$e = $this->hkEntity($key);
+		$this->refuseUnknownArguments($a);
+
+		return $this->hkExec($actor, $e['acl'], 'view', function () use ($key, $e, $a, $actor, $extra): array {
+			$reveal = $e['params'] ? $this->hkMayReveal($a, $actor) : false;
+			$row    = $this->hkLoadRow($key, $a['id'] ?? null);
+
+			if ($row === null) {
+				return ['ok' => false, 'error' => 'No ' . $e['label'] . ' with ' . $e['pk'] . ' ' . json_encode($a['id'] ?? null) . '.'];
+			}
+
+			$out = ['item' => $this->hkFormatRow($key, $row, $actor, $reveal)];
+
+			if ($extra !== null) {
+				$out += $extra($row);
+			}
+
+			return $out;
+		}, $e['admin']);
+	}
+
+	protected function hkLoadRow(string $key, mixed $id): ?array
+	{
+		$e = $this->hkEntity($key);
+
+		if ($id === null || $id === '' || (!$e['pk_string'] && (int) $id <= 0)) {
+			throw new \InvalidArgumentException('id: give the ' . $e['pk'] . '.');
+		}
+
+		$db  = $this->db;
+		$row = $db->setQuery(
+			$db->getQuery(true)->select('*')->from($db->quoteName('#__hikashop_' . $e['table']))
+				->where($db->quoteName($e['pk']) . ' = ' . ($e['pk_string'] ? $db->quote((string) $id) : (int) $id)),
+			0,
+			1
+		)->loadAssoc();
+
+		return $row ?: null;
+	}
+
+	/**
+	 * Create or change one record through HikaShop's own class->save(), so
+	 * HikaShop's checks and plugins run. Only the columns given change.
+	 *
+	 * @param callable(object,array|null):(string|null) $prepare optional extra checks; return an error text to refuse
+	 */
+	protected function hkGenericSave(string $key, array $a, User $actor, ?callable $prepare = null): ToolResult
+	{
+		$e = $this->hkEntity($key);
+		$this->refuseUnknownArguments($a);
+
+		return $this->hkExec($actor, $e['acl'], 'manage', function () use ($key, $e, $a, $actor, $prepare): array {
+			$data = $a['data'] ?? null;
+
+			if (!\is_array($data) || $data === []) {
+				return ['ok' => false, 'error' => 'data must be an object with at least one column to set. Nothing was saved.'];
+			}
+
+			$cols   = $this->hkColumns($e['table']);
+			$isNew  = !isset($a['id']) || $a['id'] === '' || $a['id'] === null;
+			$before = $isNew ? null : $this->hkLoadRow($key, $a['id']);
+
+			if (!$isNew && $before === null) {
+				return ['ok' => false, 'error' => 'No ' . $e['label'] . ' with ' . $e['pk'] . ' ' . json_encode($a['id']) . '. Nothing was saved.'];
+			}
+
+			$obj = new \stdClass();
+
+			foreach ($data as $col => $val) {
+				$col = (string) $col;
+
+				if (!isset($cols[$col])) {
+					return ['ok' => false, 'error' => '"' . $col . '" is not a column of #__hikashop_' . $e['table'] . '. Nothing was saved.', 'columns' => array_keys($cols)];
+				}
+
+				if ($col === $e['pk'] && !$e['pk_string']) {
+					return ['ok' => false, 'error' => 'Pass the id as "id", not inside data. Nothing was saved.'];
+				}
+
+				if (\in_array($col, $e['readonly'], true)) {
+					return ['ok' => false, 'error' => $col . ' is kept up to date by HikaShop itself and is not set by hand. Nothing was saved.'];
+				}
+
+				if ($col === $e['params']) {
+					$current = $before !== null ? $this->hkDecodeParams($before[$col] ?? '') : null;
+					$merged  = \is_object($current) ? clone $current : (object) (\is_array($current) ? $current : []);
+
+					if (!\is_array($val)) {
+						return ['ok' => false, 'error' => $col . ' must be an object of settings to change. Nothing was saved.'];
+					}
+
+					foreach ($val as $pk => $pv) {
+						if ($this->hkIsMasked($pv)) {
+							return ['ok' => false, 'error' => $col . '.' . $pk . ' is a masked value ("••••"); send the real value or leave the key out. Nothing was saved.'];
+						}
+
+						$merged->$pk = $pv;
+					}
+
+					$obj->$col = $merged;
+					continue;
+				}
+
+				if ($this->hkIsMasked($val)) {
+					return ['ok' => false, 'error' => $col . ' is a masked value ("••••"); send the real value or leave it out. Nothing was saved.'];
+				}
+
+				$obj->$col = \is_array($val) || \is_object($val) ? json_encode($val) : $val;
+			}
+
+			if (!$isNew) {
+				$pk       = $e['pk'];
+				$obj->$pk = $e['pk_string'] ? (string) $a['id'] : (int) $a['id'];
+			}
+
+			if ($prepare !== null) {
+				$err = $prepare($obj, $before);
+
+				if (\is_string($err) && $err !== '') {
+					return ['ok' => false, 'error' => $err . ' Nothing was saved.'];
+				}
+			}
+
+			$class  = $this->hkClass($e['class']);
+			$status = $class->save($obj);
+
+			if ($status === false || $status === null || $status === 0) {
+				return ['ok' => false, 'error' => 'HikaShop refused to save the ' . $e['label'] . ' (its save() returned false). HikaShop inserts with INSERT IGNORE, so a value that must be unique (a code or namekey) that already exists fails without a message; otherwise see hikashop_messages.'];
+			}
+
+			$id    = $e['pk_string'] ? (string) ($obj->{$e['pk']} ?? $a['id'] ?? $status) : (int) (\is_numeric($status) && (int) $status > 0 ? $status : ($obj->{$e['pk']} ?? 0));
+			$after = $this->hkLoadRow($key, $id);
+
+			return [
+				'ok'      => $after !== null,
+				'created' => $isNew,
+				'id'      => $id,
+				'item'    => $after !== null ? $this->hkFormatRow($key, $after, $actor) : null,
+			];
+		}, $e['admin']);
+	}
+
+	/** Delete through HikaShop's own class->delete(), then check the rows are gone. */
+	protected function hkGenericDelete(string $key, array $a, User $actor, ?callable $guard = null): ToolResult
+	{
+		$e = $this->hkEntity($key);
+		$this->refuseUnknownArguments($a);
+
+		return $this->hkExec($actor, $e['acl'], $e['delete_action'], function () use ($key, $e, $a, $guard): array {
+			$ids = array_values(array_unique(array_map($e['pk_string'] ? 'strval' : 'intval', (array) ($a['ids'] ?? []))));
+			$ids = array_values(array_filter($ids, static fn ($v) => $v !== '' && $v !== 0));
+
+			if ($ids === [] || \count($ids) > 50) {
+				return ['ok' => false, 'error' => 'ids: list 1 to 50 ' . $e['pk'] . ' values. Nothing was deleted.'];
+			}
+
+			$found = [];
+
+			foreach ($ids as $id) {
+				if ($this->hkLoadRow($key, $id) !== null) {
+					$found[] = $id;
+				}
+			}
+
+			if ($found === []) {
+				return ['ok' => false, 'error' => 'None of those ' . $e['label'] . ' ids exist. Nothing was deleted.'];
+			}
+
+			if ($guard !== null) {
+				$err = $guard($found);
+
+				if (\is_string($err) && $err !== '') {
+					return ['ok' => false, 'error' => $err . ' Nothing was deleted.'];
+				}
+			}
+
+			$class = $this->hkClass($e['class']);
+
+			if ($e['delete_one']) {
+				// This class's delete() takes ONE id and casts it with (int): an array
+				// would become 1 and delete record 1 (class.address). One at a time.
+				foreach ($found as $one) {
+					$single = $one;
+					$class->delete($single);
+				}
+			} else {
+				$copy = $found;
+				$class->delete($copy);
+			}
+
+			$gone = [];
+			$kept = [];
+
+			foreach ($found as $id) {
+				if ($this->hkLoadRow($key, $id) === null) {
+					$gone[] = $id;
+				} else {
+					$kept[] = $id;
+				}
+			}
+
+			return [
+				'ok'          => $kept === [],
+				'deleted'     => $gone,
+				'not_deleted' => $kept,
+				'missing'     => array_values(array_diff($ids, $found)),
+			] + ($kept !== [] && $e['delete_note'] ? ['note' => $e['delete_note']] : []);
+		}, $e['admin']);
+	}
+}

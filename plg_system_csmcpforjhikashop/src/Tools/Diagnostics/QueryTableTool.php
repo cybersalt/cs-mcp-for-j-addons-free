@@ -1,0 +1,199 @@
+<?php
+/**
+ * @package     MCP for HikaShop
+ * @copyright   Copyright (C) 2026 Cybersalt Consulting Ltd.
+ * @license     GNU General Public License version 2 or later; see LICENSE.txt
+ */
+
+declare(strict_types=1);
+
+namespace Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Diagnostics;
+
+\defined('_JEXEC') or die;
+
+use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
+use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
+use Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\HikashopBootTrait;
+use Joomla\CMS\User\User;
+
+/**
+ * Read-only, structured reads of one HikaShop table. No raw SQL, no joins:
+ * the table must be a #__hikashop_* table, every column is checked against the
+ * live schema, and WHERE is a list of {column, op, value} from a fixed
+ * operator list. Each table needs HikaShop's own "view" access for the area it
+ * belongs to; config, payment tokens, mass actions and custom fields need
+ * core.admin like their HikaShop screens. Secret columns and settings are masked.
+ */
+final class QueryTableTool extends AbstractTool
+{
+	use HikashopBootTrait;
+
+	private const OPERATORS = ['=', '!=', '<', '<=', '>', '>=', 'LIKE', 'NOT LIKE', 'IN', 'IS NULL', 'IS NOT NULL'];
+
+	/** table => [HikaShop access-level area, core.admin screen] */
+	private const AREAS = [
+		'product' => ['product', false], 'price' => ['product', false], 'variant' => ['product', false],
+		'product_category' => ['product', false], 'product_related' => ['product', false], 'file' => ['product', false],
+		'category' => ['category', false],
+		'order' => ['order', false], 'order_product' => ['order', false], 'history' => ['order', false],
+		'download' => ['order', false], 'entry' => ['entry', false],
+		'user' => ['user', false], 'address' => ['user', false], 'geolocation' => ['user', false],
+		'discount' => ['discount', false], 'zone' => ['zone', false], 'zone_link' => ['zone', false],
+		'currency' => ['currency', false], 'tax' => ['tax', false], 'taxation' => ['taxation', false],
+		'payment' => ['plugins', false], 'shipping' => ['plugins', false], 'shipping_price' => ['plugins', false],
+		'plugin' => ['plugins', false], 'warehouse' => ['warehouse', false], 'badge' => ['badge', false],
+		'characteristic' => ['characteristic', false], 'orderstatus' => ['orderstatus', false],
+		'vote' => ['vote', false], 'vote_user' => ['vote', false], 'log' => ['log', false],
+		'withdrawal' => ['withdrawal', false], 'cart' => ['cart', false], 'cart_product' => ['cart', false],
+		'waitlist' => ['waitlist', false], 'limit' => ['limit', false], 'filter' => ['filter', false],
+		'banner' => ['banner', false], 'click' => ['affiliates', false], 'widget' => ['report', false],
+		'config' => ['config', true], 'field' => ['field', true], 'massaction' => ['massaction', true],
+		'massaction_processed' => ['massaction', true], 'payment_token' => ['plugins', true],
+	];
+
+	/** Columns holding serialized settings: decoded and masked like the method tools do. */
+	private const PARAMS = ['payment_params', 'shipping_params', 'plugin_params', 'order_payment_params', 'order_shipping_params', 'user_params', 'cart_params', 'token_params'];
+
+	public function getName(): string { return 'query_hikashop_table'; }
+
+	public function getDescription(): string
+	{
+		return 'Read rows from one HikaShop table (#__hikashop_<table>; see list_hikashop_tables), read-only. '
+			. 'where is a list of {column, op, value} with op one of ' . implode(', ', self::OPERATORS) . '; '
+			. 'columns are checked against the live table. No raw SQL. Each table needs HikaShop\'s access for its area '
+			. '(orders for order tables, customers for user/address…); config, payment_token, field and massaction need core.admin. '
+			. 'Keys, tokens, passwords and secret settings are masked (reveal: true with core.admin shows them).';
+	}
+
+	public function getInputSchema(): array
+	{
+		return [
+			'type'       => 'object',
+			'properties' => [
+				'table'   => ['type' => 'string', 'description' => 'Table name without "#__hikashop_", e.g. "order".'],
+				'columns' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Columns to return (default all).'],
+				'where'   => [
+					'type'  => 'array',
+					'items' => [
+						'type'       => 'object',
+						'properties' => [
+							'column' => ['type' => 'string'],
+							'op'     => ['type' => 'string', 'enum' => self::OPERATORS],
+							'value'  => ['description' => 'A string or number; for IN an array; ignored for IS NULL / IS NOT NULL.'],
+						],
+						'required' => ['column', 'op'],
+					],
+					'description' => 'Conditions, all must match (AND). At most 12.',
+				],
+				'order_by'  => ['type' => 'string'],
+				'order_dir' => ['type' => 'string', 'enum' => ['ASC', 'DESC']],
+				'reveal'    => ['type' => 'boolean', 'description' => 'Show secrets in full (needs core.admin on HikaShop).'],
+			] + $this->hkPagingSchema(),
+			'required'             => ['table'],
+			'additionalProperties' => false,
+		];
+	}
+
+	public function getRequiredPermission(): string { return 'use'; }
+
+	public function getMcpAnnotations(): array { return ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]; }
+
+	protected function run(array $arguments, User $actor): ToolResult
+	{
+		$this->refuseUnknownArguments($arguments);
+
+		$table = strtolower(trim((string) ($arguments['table'] ?? '')));
+		$table = preg_replace('/^(#__)?hikashop_/', '', $table) ?? $table;
+
+		if (!preg_match('/^[a-z_]+$/', $table) || !isset(self::AREAS[$table])) {
+			return ToolResult::error('"' . $table . '" is not a HikaShop table this tool reads. Tables: ' . implode(', ', array_keys(self::AREAS)) . '.');
+		}
+
+		[$area, $adminOnly] = self::AREAS[$table];
+
+		return $this->hkExec($actor, $area, 'view', function () use ($table, $arguments, $actor): array {
+			if (!$this->hkTableExists($table)) {
+				return ['ok' => false, 'error' => '#__hikashop_' . $table . ' does not exist in this database (an older HikaShop or another edition).'];
+			}
+
+			$reveal = $this->hkMayReveal($arguments, $actor);
+			$schema = $this->hkColumns($table);
+			$db     = $this->db;
+			$cols   = $arguments['columns'] ?? [];
+
+			foreach ((array) $cols as $c) {
+				if (!isset($schema[$c])) {
+					return ['ok' => false, 'error' => 'columns: "' . $c . '" is not a column of #__hikashop_' . $table . '.', 'columns' => array_keys($schema)];
+				}
+			}
+
+			$q     = $db->getQuery(true)->from($db->quoteName('#__hikashop_' . $table));
+			$where = (array) ($arguments['where'] ?? []);
+
+			if (\count($where) > 12) {
+				return ['ok' => false, 'error' => 'where: at most 12 conditions.'];
+			}
+
+			foreach ($where as $i => $w) {
+				$col = (string) ($w['column'] ?? '');
+				$op  = strtoupper((string) ($w['op'] ?? ''));
+
+				if (!isset($schema[$col])) {
+					return ['ok' => false, 'error' => 'where[' . $i . ']: "' . $col . '" is not a column of #__hikashop_' . $table . '.'];
+				}
+
+				if (!\in_array($op, self::OPERATORS, true)) {
+					return ['ok' => false, 'error' => 'where[' . $i . ']: operator "' . $op . '" is not allowed.'];
+				}
+
+				if ($this->hkIsSecretKey($col) && !$reveal && !\in_array($op, ['IS NULL', 'IS NOT NULL'], true)) {
+					return ['ok' => false, 'error' => 'where[' . $i . ']: ' . $col . ' holds secrets and can only be tested with IS NULL / IS NOT NULL (or reveal: true with core.admin).'];
+				}
+
+				$qc = $db->quoteName($col);
+
+				if ($op === 'IS NULL' || $op === 'IS NOT NULL') {
+					$q->where($qc . ' ' . $op);
+				} elseif ($op === 'IN') {
+					$vals = (array) ($w['value'] ?? []);
+
+					if ($vals === [] || \count($vals) > 200) {
+						return ['ok' => false, 'error' => 'where[' . $i . ']: IN needs 1 to 200 values.'];
+					}
+
+					$q->where($qc . ' IN (' . implode(',', array_map(static fn ($v) => $db->quote((string) $v), $vals)) . ')');
+				} else {
+					$q->where($qc . ' ' . $op . ' ' . $db->quote((string) ($w['value'] ?? '')));
+				}
+			}
+
+			$total = (int) $db->setQuery((clone $q)->select('COUNT(*)'))->loadResult();
+
+			if (!empty($arguments['order_by'])) {
+				if (!isset($schema[$arguments['order_by']])) {
+					return ['ok' => false, 'error' => 'order_by: not a column.'];
+				}
+
+				$q->order($db->quoteName($arguments['order_by']) . ' ' . (strtoupper((string) ($arguments['order_dir'] ?? 'ASC')) === 'DESC' ? 'DESC' : 'ASC'));
+			}
+
+			$q->select($cols ? array_map([$db, 'quoteName'], $cols) : '*');
+			$rows = $db->setQuery($q, $this->hkOffset($arguments), $this->hkLimit($arguments))->loadAssocList() ?: [];
+
+			foreach ($rows as &$row) {
+				foreach ($row as $k => $v) {
+					if (\in_array($k, self::PARAMS, true)) {
+						$row[$k] = $this->hkMaskParams($this->hkDecodeParams($v), $reveal);
+					} elseif (($this->hkIsSecretKey($k) || $k === 'order_token' || ($table === 'config' && $k === 'config_value' && $this->hkIsSecretKey((string) ($row['config_namekey'] ?? ''))))
+						&& !$reveal && $v !== '' && $v !== null) {
+						$row[$k] = $this->hkMask($v);
+					}
+				}
+			}
+
+			unset($row);
+
+			return ['table' => '#__hikashop_' . $table, 'total' => $total, 'count' => \count($rows), 'offset' => $this->hkOffset($arguments), 'rows' => $rows];
+		}, $adminOnly);
+	}
+}
