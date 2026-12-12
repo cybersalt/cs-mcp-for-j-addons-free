@@ -71,6 +71,11 @@ final class DeleteCustomersTool extends AbstractTool
 				return ['ok' => false, 'error' => 'Customers ' . implode(', ', $withOrders) . ' have orders. Pass allow_with_orders: true to delete them anyway. Nothing was deleted.'];
 			}
 
+			// class.user delete() deletes every published address of the customer one by
+			// one, passing the default on to the next each time, and the last one inserts
+			// an empty row (see hkAddressDropLastDefault()). All of them go, so clear the flag.
+			$db->setQuery('UPDATE #__hikashop_address SET address_default = 0 WHERE address_user_id IN (' . implode(',', $found) . ') AND address_published = 1')->execute();
+
 			$copy = $found;
 			$this->hkClass('user')->delete($copy);
 			$left = array_map('intval', $db->setQuery('SELECT user_id FROM #__hikashop_user WHERE user_id IN (' . implode(',', $found) . ')')->loadColumn() ?: []);

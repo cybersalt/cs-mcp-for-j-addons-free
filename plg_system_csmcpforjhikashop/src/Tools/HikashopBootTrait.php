@@ -905,6 +905,33 @@ trait HikashopBootTrait
 		}, $e['admin']);
 	}
 
+	/**
+	 * class.address delete() bug (6.8.4): after deleting a default address it makes
+	 * MIN(address_id) of the customer's other published addresses of that type the
+	 * default; with none left MIN is NULL, it saves address_id 0 and so INSERTs an
+	 * empty row (address_user_id 0). Clearing the flag first, only when no other
+	 * address would take it over, skips that step. class.user delete() goes the
+	 * same way, one address at a time.
+	 */
+	protected function hkAddressDropLastDefault(int $addressId): void
+	{
+		$db  = $this->db;
+		$row = $db->setQuery('SELECT address_user_id, address_type, address_default FROM #__hikashop_address WHERE address_id = ' . $addressId)->loadObject();
+
+		if (!$row || empty($row->address_default)) {
+			return;
+		}
+
+		$others = (int) $db->setQuery(
+			'SELECT COUNT(*) FROM #__hikashop_address WHERE address_user_id = ' . (int) $row->address_user_id
+			. ' AND address_published = 1 AND address_type = ' . $db->quote((string) $row->address_type) . ' AND address_id <> ' . $addressId
+		)->loadResult();
+
+		if ($others === 0) {
+			$db->setQuery('UPDATE #__hikashop_address SET address_default = 0 WHERE address_id = ' . $addressId)->execute();
+		}
+	}
+
 	/** Delete through HikaShop's own class->delete(), then check the rows are gone. */
 	protected function hkGenericDelete(string $key, array $a, User $actor, ?callable $guard = null): ToolResult
 	{
@@ -945,6 +972,10 @@ trait HikashopBootTrait
 				// This class's delete() takes ONE id and casts it with (int): an array
 				// would become 1 and delete record 1 (class.address). One at a time.
 				foreach ($found as $one) {
+					if ($key === 'address') {
+						$this->hkAddressDropLastDefault((int) $one);
+					}
+
 					$single = $one;
 					$class->delete($single);
 				}
