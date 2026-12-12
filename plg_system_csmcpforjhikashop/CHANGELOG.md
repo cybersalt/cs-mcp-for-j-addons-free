@@ -3,7 +3,7 @@
 `plg_system_csmcpforjhikashop`. Versions are independent of every other add-on
 in this repo and of cs-mcp-for-j core — see the repo README for why.
 
-## 📝 Unreleased (1.0.0)
+## 🚀 Version 1.0.0 (December 11, 2026)
 
 - 🚀 **New free add-on: 100 tools for HikaShop** (built against HikaShop Business 6.8.4, for Starter, Essential and Business):
   - **Products:** list, read everything, create, change any column (custom fields too), prices per currency and quantity (Business: per group, user, zone and dates), categories, related products, options and bundles, images and downloadable files, trash, restore and delete.
