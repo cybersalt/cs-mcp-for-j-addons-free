@@ -1,17 +1,35 @@
 <div class="changelog-container">
-<h1>📋 MCP for HikaShop — Changelog</h1>
+<h1>MCP for HikaShop — Changelog</h1>
 <p><code>plg_system_csmcpforjhikashop</code>. Versions are independent of every other add-on
 in this repo and of cs-mcp-for-j core — see the repo README for why.</p>
+<h2>🔒 Version 1.0.1 (December 12, 2026)</h2>
+<ul>
+<li>🔒 <strong>Security hardening from an independent review</strong> (no High findings):<ul>
+<li><code>query_hikashop_table</code> no longer lets an account without Configure ACL &amp; Options compare or sort on columns that are masked in its output (settings, keys, tokens), masks HikaShop's log and order-history data as <code>list_hikashop_logs</code> does, and hides reviewers' e-mail and IP from accounts that can't manage users, like the review tools.</li>
+<li>The list tools no longer sort on secret or settings columns unless <code>reveal</code> is allowed.</li>
+<li>Creating, changing or deleting <strong>payment and shipping methods</strong> now needs Configure ACL &amp; Options on HikaShop (reading them still needs Access Administration Interface), because a changed method decides where the shop's money goes.</li>
+<li><code>set_hikashop_config</code>: settings about uploads, file folders and Joomla user groups can be changed by a Super User only, and a key that differs from an existing one only in upper / lower case is refused (the protected keys are checked without case too).</li>
+<li><code>add_hikashop_product_file</code> refuses PHP and other server scripts, HTML pages and server settings files (and SVG downloads) itself, whatever HikaShop's allowed-extension settings say, on every part of the file name; names with control characters or a trailing space or dot are refused too.</li>
+<li>Names, titles, descriptions, review texts and answers, withdrawal reasons, order notes, status comments and HikaShop custom fields (products, categories, orders, customers, addresses) now go through Joomla's text filters for the account the AI acts for, like Joomla's own editors.</li>
+<li>More payment-plugin secret names are masked (<code>sha_in</code> / <code>sha_out</code>, <code>md5</code>, <code>shared</code>, <code>hmac</code>), so is any payment or shipping setting the plugin itself labels as a password, key or secret, and short secrets no longer show their last 4 characters.</li>
+<li>Deleting orders or customers also needs Joomla's Delete permission on HikaShop, and clearing the log by date or completely (it holds the payment notifications) needs Configure ACL &amp; Options; HikaShop's own retention purge doesn't.</li>
+<li><code>list_hikashop_tables</code> shows only the names of the administrator-only tables (configuration, custom fields, mass actions, payment tokens) to accounts without Configure ACL &amp; Options, and <code>get_hikashop_component_info</code> counts only what the account may see.</li>
+<li>Image columns (such as a badge's image) take a file name only, never a path.</li>
+</ul>
+</li>
+<li>🐛 <code>save_hikashop_review</code> now says plainly that it changes and moderates existing reviews only: HikaShop 6.8.4's administrator can't create a review (its save refuses one without an id, and with id 0 fails after the insert), so asking for a new one is refused with that explanation instead of HikaShop's unclear error.</li>
+<li>🐛 <code>save_hikashop_review</code> changes to the comment, rating or the shop's answer are saved again. HikaShop kept only the published flag unless the review's product was sent too, as its own edit form does; the add-on now sends it.</li>
+</ul>
 <h2>🚀 Version 1.0.0 (December 11, 2026)</h2>
 <ul>
-<li>🚀 <strong>New free add-on: 100 tools for HikaShop</strong> (built against HikaShop Business 6.8.4, for Starter, Essential and Business):
-<ul>
+<li>🚀 <strong>New free add-on: 100 tools for HikaShop</strong> (built against HikaShop Business 6.8.4, for Starter, Essential and Business):<ul>
 <li><strong>Products:</strong> list, read everything, create, change any column (custom fields too), prices per currency and quantity (Business: per group, user, zone and dates), categories, related products, options and bundles, images and downloadable files, trash, restore and delete.</li>
 <li><strong>Variants:</strong> attach or detach characteristics, generate the combinations, choose the default variant, delete variants; each variant is edited like a product.</li>
 <li><strong>Orders:</strong> list with filters, read everything (lines, addresses, customer, history), create an order for a customer (Orders → New), add, change or remove order lines, change the status the way the order screen does (history, stock, invoice number, optional customer mail), change addresses, customer or custom fields, add a history note, delete.</li>
 <li><strong>Customers (also new ones for a Joomla user or a guest e-mail) and addresses</strong>, <strong>coupons and discounts</strong>, <strong>categories, manufacturers and tax categories</strong>, <strong>zones, currencies, tax rates and tax rules</strong>, <strong>payment and shipping methods</strong> (their secret settings masked), <strong>warehouses, badges, characteristics, order statuses, reviews, custom fields, withdrawal requests</strong>.</li>
 <li><strong>Sales report</strong> by day, week, month, year, status, product, customer, payment, shipping, coupon or country, always per currency; <strong>store health check</strong>; <strong>HikaShop's log</strong>; <strong>settings</strong>; read-only <strong>table queries</strong>.</li>
-</ul></li>
+</ul>
+</li>
 <li>🔒 <strong>HikaShop's own permissions in every tool:</strong> Access Administration Interface on HikaShop for everything, Configure ACL &amp; Options for its administrator-only screens (configuration, custom fields, mass actions), and on the Business edition HikaShop's access levels (view / manage / delete per area). Keys, passwords and tokens are masked; secret values can't be written back masked.</li>
 <li>🔧 Writes go through HikaShop's own classes, so HikaShop's plugins see every change.</li>
 <li>🐛 Deleting a customer's last default address (or the customer) no longer leaves an empty address row behind. HikaShop 6.8.4's own address delete inserts one when no other address can become the default; the add-on now clears that flag first, and only when no other address would take it over.</li>

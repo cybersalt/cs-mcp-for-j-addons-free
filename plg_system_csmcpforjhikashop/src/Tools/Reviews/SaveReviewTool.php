@@ -25,7 +25,7 @@ final class SaveReviewTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Create or change one record of HikaShop customer reviews and votes (HikaShop → Customers → Votes). E-mail and IP show only to accounts that may manage users through HikaShop\'s own save, so its checks and plugins run. Only the columns you give change. To moderate: vote_published 1 / 0. You can also edit vote_comment, vote_rating, vote_answer (the shop\'s reply).';
+		return 'Change one HikaShop customer review or vote, created by shoppers in the shop (HikaShop → Customers → Votes). E-mail and IP show only to accounts that may manage users through HikaShop\'s own save, so its checks and plugins run. Only the columns you give change. To moderate: vote_published 1 / 0. You can also edit vote_comment, vote_rating, vote_answer (the shop\'s reply).';
 	}
 
 	public function getInputSchema(): array { return $this->hkSaveSchema('vote', 'To moderate: vote_published 1 / 0. You can also edit vote_comment, vote_rating, vote_answer (the shop\'s reply).'); }
@@ -36,6 +36,23 @@ final class SaveReviewTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
-		return $this->hkGenericSave('vote', $arguments, $actor);
+		return $this->hkGenericSave('vote', $arguments, $actor, static function (object $obj, ?array $before): ?string {
+			// HikaShop 6.8.4 class.vote save() can't create a review in the
+			// administrator: without vote_id it refuses, and with vote_id 0 it saves
+			// the row and then fails on the product average (it "re-saves" the old
+			// product of a vote that has none). Shoppers write reviews in the shop.
+			if ($before === null) {
+				return 'HikaShop creates reviews only from the shop (its administrator can\'t add one). Give the id of an existing review to change or moderate it.';
+			}
+
+			// Without vote_ref_id, save() swaps in the stored row and keeps only
+			// vote_published, so every other change would be dropped silently.
+			// Its own edit form always posts vote_ref_id.
+			if (!isset($obj->vote_ref_id)) {
+				$obj->vote_ref_id = (int) $before['vote_ref_id'];
+			}
+
+			return null;
+		});
 	}
 }

@@ -51,8 +51,11 @@ final class QueryTableTool extends AbstractTool
 		'massaction_processed' => ['massaction', true], 'payment_token' => ['plugins', true],
 	];
 
-	/** Columns holding serialized settings: decoded and masked like the method tools do. */
-	private const PARAMS = ['payment_params', 'shipping_params', 'plugin_params', 'order_payment_params', 'order_shipping_params', 'user_params', 'cart_params', 'token_params'];
+	/** Columns holding serialized settings or gateway data: decoded and masked like the method and log tools do. */
+	private const PARAMS = ['payment_params', 'shipping_params', 'plugin_params', 'order_payment_params', 'order_shipping_params', 'user_params', 'cart_params', 'token_params', 'log_data', 'history_data'];
+
+	/** table => columns shown only to accounts that may manage users (as the review tools do). */
+	private const PERSONAL = ['vote' => ['vote_email', 'vote_ip']];
 
 	public function getName(): string { return 'query_hikashop_table'; }
 
@@ -116,14 +119,24 @@ final class QueryTableTool extends AbstractTool
 				return ['ok' => false, 'error' => '#__hikashop_' . $table . ' does not exist in this database (an older HikaShop or another edition).'];
 			}
 
-			$reveal = $this->hkMayReveal($arguments, $actor);
-			$schema = $this->hkColumns($table);
-			$db     = $this->db;
-			$cols   = $arguments['columns'] ?? [];
+			$reveal   = $this->hkMayReveal($arguments, $actor);
+			$schema   = $this->hkColumns($table);
+			$db       = $this->db;
+			$cols     = $arguments['columns'] ?? [];
+			$personal = $actor->authorise('core.manage', 'com_users') ? [] : (self::PERSONAL[$table] ?? []);
+
+			// A masked column may not be compared or sorted on: each answer would
+			// tell part of its value (LIKE 'sk_live_a%', then the next character).
+			$masked = fn (string $c): bool => !$reveal
+				&& ($this->hkIsSecretKey($c) || \in_array($c, self::PARAMS, true) || $c === 'order_token' || ($table === 'config' && $c === 'config_value'));
 
 			foreach ((array) $cols as $c) {
 				if (!isset($schema[$c])) {
 					return ['ok' => false, 'error' => 'columns: "' . $c . '" is not a column of #__hikashop_' . $table . '.', 'columns' => array_keys($schema)];
+				}
+
+				if (\in_array($c, $personal, true)) {
+					return ['ok' => false, 'error' => 'columns: ' . $c . ' is personal data, shown only to accounts that may manage users.'];
 				}
 			}
 
@@ -146,8 +159,12 @@ final class QueryTableTool extends AbstractTool
 					return ['ok' => false, 'error' => 'where[' . $i . ']: operator "' . $op . '" is not allowed.'];
 				}
 
-				if ($this->hkIsSecretKey($col) && !$reveal && !\in_array($op, ['IS NULL', 'IS NOT NULL'], true)) {
-					return ['ok' => false, 'error' => 'where[' . $i . ']: ' . $col . ' holds secrets and can only be tested with IS NULL / IS NOT NULL (or reveal: true with core.admin).'];
+				if ($masked($col) && !\in_array($op, ['IS NULL', 'IS NOT NULL'], true)) {
+					return ['ok' => false, 'error' => 'where[' . $i . ']: ' . $col . ' holds secrets or settings and can only be tested with IS NULL / IS NOT NULL (or reveal: true with core.admin).'];
+				}
+
+				if (\in_array($col, $personal, true)) {
+					return ['ok' => false, 'error' => 'where[' . $i . ']: ' . $col . ' is personal data, shown only to accounts that may manage users.'];
 				}
 
 				$qc = $db->quoteName($col);
@@ -174,16 +191,30 @@ final class QueryTableTool extends AbstractTool
 					return ['ok' => false, 'error' => 'order_by: not a column.'];
 				}
 
+				if ($masked((string) $arguments['order_by']) || \in_array($arguments['order_by'], $personal, true)) {
+					return ['ok' => false, 'error' => 'order_by: ' . $arguments['order_by'] . ' holds secrets, settings or personal data, so it is not sortable here.'];
+				}
+
 				$q->order($db->quoteName($arguments['order_by']) . ' ' . (strtoupper((string) ($arguments['order_dir'] ?? 'ASC')) === 'DESC' ? 'DESC' : 'ASC'));
+			}
+
+			// The plugin type tells which settings it labels as secret (hkPluginSecretKeys).
+			if ($cols && \in_array($table, ['payment', 'shipping'], true) && \in_array($table . '_params', $cols, true) && !\in_array($table . '_type', $cols, true)) {
+				$cols[] = $table . '_type';
 			}
 
 			$q->select($cols ? array_map([$db, 'quoteName'], $cols) : '*');
 			$rows = $db->setQuery($q, $this->hkOffset($arguments), $this->hkLimit($arguments))->loadAssocList() ?: [];
 
 			foreach ($rows as &$row) {
+				foreach ($personal as $p) {
+					unset($row[$p]);
+				}
+
 				foreach ($row as $k => $v) {
 					if (\in_array($k, self::PARAMS, true)) {
-						$row[$k] = $this->hkMaskParams($this->hkDecodeParams($v), $reveal);
+						$extra   = \in_array($table, ['payment', 'shipping'], true) ? $this->hkPluginSecretKeys($table, (string) ($row[$table . '_type'] ?? '')) : [];
+						$row[$k] = $this->hkMaskParams($this->hkDecodeParams($v), $reveal, $extra);
 					} elseif (($this->hkIsSecretKey($k) || $k === 'order_token' || ($table === 'config' && $k === 'config_value' && $this->hkIsSecretKey((string) ($row['config_namekey'] ?? ''))))
 						&& !$reveal && $v !== '' && $v !== null) {
 						$row[$k] = $this->hkMask($v);

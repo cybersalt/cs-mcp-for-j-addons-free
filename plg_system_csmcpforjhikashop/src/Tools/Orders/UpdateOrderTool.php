@@ -78,7 +78,7 @@ final class UpdateOrderTool extends AbstractTool
 					return ['ok' => false, 'error' => $col . ' is not changed by this tool (totals, payment and status follow HikaShop\'s own flows). Nothing was saved.'];
 				}
 
-				$order->$col = \is_array($val) || \is_object($val) ? json_encode($val) : $val;
+				$order->$col = \is_array($val) || \is_object($val) ? json_encode($val) : ($this->hkFiltersColumn('order', (string) $col) ? $this->hkFilterText($val) : $val);
 			}
 
 			$userId = (int) ($order->order_user_id ?? $before['order_user_id']);
@@ -102,7 +102,7 @@ final class UpdateOrderTool extends AbstractTool
 			}
 
 			$order->history = (object) [
-				'history_reason'   => (string) ($arguments['reason'] ?? ('Order changed by MCP for HikaShop (' . $actor->username . ')')),
+				'history_reason'   => (string) $this->hkFilterText((string) ($arguments['reason'] ?? ('Order changed by MCP for HikaShop (' . $actor->username . ')'))),
 				'history_notified' => 0,
 				'history_type'     => 'modification',
 			];

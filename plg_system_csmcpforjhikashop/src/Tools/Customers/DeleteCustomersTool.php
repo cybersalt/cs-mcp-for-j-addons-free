@@ -27,7 +27,7 @@ final class DeleteCustomersTool extends AbstractTool
 	{
 		return 'Delete HikaShop customer records through HikaShop\'s own delete (Customers → Delete; their addresses go too, HikaShop\'s plugins run). '
 			. 'The Joomla accounts are NOT deleted. A customer who has orders is refused unless allow_with_orders: true (the orders then point at a '
-			. 'missing customer). There is no undo. Needs confirm: true.';
+			. 'missing customer). There is no undo. Needs confirm: true and Joomla\'s Delete permission (core.delete) on HikaShop.';
 	}
 
 	public function getInputSchema(): array
@@ -52,7 +52,11 @@ final class DeleteCustomersTool extends AbstractTool
 	{
 		$this->refuseUnknownArguments($arguments);
 
-		return $this->hkExec($actor, 'user', 'delete', function () use ($arguments): array {
+		return $this->hkExec($actor, 'user', 'delete', function () use ($arguments, $actor): array {
+			if (!$actor->authorise('core.delete', 'com_hikashop')) {
+				return ['ok' => false, 'error' => 'Deleting customers needs Joomla\'s Delete permission (core.delete) on HikaShop. Nothing was deleted.'];
+			}
+
 			if (empty($arguments['confirm'])) {
 				return ['ok' => false, 'error' => 'Deleting customers cannot be undone. Pass confirm: true. Nothing was deleted.'];
 			}

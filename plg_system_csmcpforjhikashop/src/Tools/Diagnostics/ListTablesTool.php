@@ -49,9 +49,10 @@ final class ListTablesTool extends AbstractTool
 	{
 		$this->refuseUnknownArguments($arguments);
 
-		return $this->hkExec($actor, '', 'view', function () use ($arguments): array {
+		return $this->hkExec($actor, '', 'view', function () use ($arguments, $actor): array {
 			$prefix = strtolower($this->db->getPrefix() . 'hikashop_');
 			$tables = [];
+			$admin  = $actor->authorise('core.admin', 'com_hikashop');
 
 			foreach ($this->db->getTableList() as $t) {
 				if (!str_starts_with(strtolower($t), $prefix)) {
@@ -59,7 +60,14 @@ final class ListTablesTool extends AbstractTool
 				}
 
 				$name = substr($t, \strlen($prefix));
-				$row  = ['table' => $name, 'rows' => $this->hkCount($name)];
+
+				// Tables of HikaShop's administrator-only screens: name only, like query_hikashop_table refuses them.
+				if (!$admin && \in_array($name, ['config', 'field', 'massaction', 'massaction_processed', 'payment_token'], true)) {
+					$tables[] = ['table' => $name, 'needs' => 'Configure ACL & Options (core.admin) on HikaShop'];
+					continue;
+				}
+
+				$row = ['table' => $name, 'rows' => $this->hkCount($name)];
 
 				if (!empty($arguments['with_columns'])) {
 					$row['columns'] = $this->hkColumns($name);

@@ -25,7 +25,7 @@ final class DeleteShippingMethodsTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Delete records of HikaShop shipping methods (an instance of a hikashopshipping plugin with its price and settings; HikaShop → System → Shipping methods). Secret settings are masked through HikaShop\'s own delete. There is no undo.';
+		return 'Delete records of HikaShop shipping methods (an instance of a hikashopshipping plugin with its price and settings; HikaShop → System → Shipping methods). Deleted through HikaShop\'s own delete. Needs core.admin on HikaShop (Configure ACL & Options). There is no undo.';
 	}
 
 	public function getInputSchema(): array { return $this->hkDeleteSchema('shipping'); }

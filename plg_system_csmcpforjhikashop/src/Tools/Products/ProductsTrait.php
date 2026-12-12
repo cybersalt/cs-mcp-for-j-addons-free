@@ -62,6 +62,8 @@ trait ProductsTrait
 
 			if (\is_array($val) || \is_object($val)) {
 				$val = json_encode($val);
+			} elseif ($this->hkFiltersColumn('product', $col)) {
+				$val = $this->hkFilterText($val);
 			}
 
 			$obj->$col = $val;

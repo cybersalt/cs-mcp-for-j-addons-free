@@ -70,16 +70,17 @@ final class GetComponentInfoTool extends AbstractTool
 					? 'Business edition: HikaShop\'s own access levels (Configuration → Access level) apply on top of Joomla\'s permissions.'
 					: 'Starter / Essential: HikaShop applies its access levels only on Business, so Joomla\'s permissions on com_hikashop decide.',
 				'main_currency' => $cur,
-				'counts'        => [
-					'products'   => $this->hkCount('product', "product_type = 'main'"),
-					'variants'   => $this->hkCount('product', "product_type = 'variant'"),
-					'trashed'    => $this->hkCount('product', "product_type = 'trash'"),
-					'categories' => $this->hkCount('category', "category_type = 'product'"),
-					'orders'     => $this->hkCount('order', "order_type = 'sale'"),
-					'customers'  => $this->hkCount('user'),
-					'coupons'    => $this->hkCount('discount', "discount_type = 'coupon'"),
-					'discounts'  => $this->hkCount('discount', "discount_type = 'discount'"),
-				],
+				// Only for the areas this account may view (HikaShop's access levels on Business).
+				'counts'        => array_filter([
+					'products'   => $acl['product']['view'] ? $this->hkCount('product', "product_type = 'main'") : null,
+					'variants'   => $acl['product']['view'] ? $this->hkCount('product', "product_type = 'variant'") : null,
+					'trashed'    => $acl['product']['view'] ? $this->hkCount('product', "product_type = 'trash'") : null,
+					'categories' => $acl['category']['view'] ? $this->hkCount('category', "category_type = 'product'") : null,
+					'orders'     => $acl['order']['view'] ? $this->hkCount('order', "order_type = 'sale'") : null,
+					'customers'  => $acl['user']['view'] ? $this->hkCount('user') : null,
+					'coupons'    => $acl['discount']['view'] ? $this->hkCount('discount', "discount_type = 'coupon'") : null,
+					'discounts'  => $acl['discount']['view'] ? $this->hkCount('discount', "discount_type = 'discount'") : null,
+				], static fn ($v) => $v !== null),
 				'this_account' => [
 					'core_manage' => $actor->authorise('core.manage', 'com_hikashop'),
 					'core_admin'  => $actor->authorise('core.admin', 'com_hikashop'),

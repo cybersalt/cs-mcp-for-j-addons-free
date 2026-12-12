@@ -75,13 +75,15 @@ final class SetOrderStatusTool extends AbstractTool
 			$order->order_id     = $id;
 			$order->order_status = $status;
 			$order->history      = new \stdClass();
-			$order->history->history_reason   = (string) ($arguments['reason'] ?? ('Status changed by MCP for HikaShop (' . $actor->username . ')'));
+			$order->history->history_reason   = (string) $this->hkFilterText((string) ($arguments['reason'] ?? ('Status changed by MCP for HikaShop (' . $actor->username . ')')));
 			$order->history->history_notified = !empty($arguments['notify']) ? 1 : 0;
 			$order->history->history_type     = 'modification';
 
 			if (!empty($arguments['comment'])) {
-				$order->history->history_data = (string) $arguments['comment'];
-				$order->order_status_notification_comment = (string) $arguments['comment'];
+				// Shown in the order history and put in the customer's e-mail.
+				$comment = (string) $this->hkFilterText((string) $arguments['comment']);
+				$order->history->history_data = $comment;
+				$order->order_status_notification_comment = $comment;
 			}
 
 			$class = $this->hkClass('order');

@@ -25,7 +25,7 @@ final class DeletePaymentMethodsTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Delete records of HikaShop payment methods (an instance of a hikashoppayment plugin with its settings; HikaShop → System → Payment methods). Secret settings are masked through HikaShop\'s own delete. There is no undo.';
+		return 'Delete records of HikaShop payment methods (an instance of a hikashoppayment plugin with its settings; HikaShop → System → Payment methods). Deleted through HikaShop\'s own delete. Needs core.admin on HikaShop (Configure ACL & Options). There is no undo.';
 	}
 
 	public function getInputSchema(): array { return $this->hkDeleteSchema('payment'); }

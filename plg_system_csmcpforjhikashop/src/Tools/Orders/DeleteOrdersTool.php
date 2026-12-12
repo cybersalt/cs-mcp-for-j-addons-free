@@ -28,7 +28,7 @@ final class DeleteOrdersTool extends AbstractTool
 	{
 		return 'Permanently delete HikaShop orders through HikaShop\'s own delete (its plugins run; the lines and history go too). '
 			. 'There is no undo, and accounting usually needs orders kept: cancelling with set_hikashop_order_status is the normal way. '
-			. 'Needs confirm: true.';
+			. 'Needs confirm: true and Joomla\'s Delete permission (core.delete) on HikaShop.';
 	}
 
 	public function getInputSchema(): array
@@ -49,7 +49,12 @@ final class DeleteOrdersTool extends AbstractTool
 	{
 		$this->refuseUnknownArguments($arguments);
 
-		return $this->hkExec($actor, 'order', 'delete', function () use ($arguments): array {
+		return $this->hkExec($actor, 'order', 'delete', function () use ($arguments, $actor): array {
+			// Orders are accounting records: on top of HikaShop's checks, Joomla's Delete permission.
+			if (!$actor->authorise('core.delete', 'com_hikashop')) {
+				return ['ok' => false, 'error' => 'Deleting orders needs Joomla\'s Delete permission (core.delete) on HikaShop. Nothing was deleted.'];
+			}
+
 			if (empty($arguments['confirm'])) {
 				return ['ok' => false, 'error' => 'Deleting orders cannot be undone. Pass confirm: true. Nothing was deleted.'];
 			}

@@ -28,6 +28,13 @@ final class SetConfigTool extends AbstractTool
 	/** Keys HikaShop manages itself, or that change the edition / licence. */
 	private const FORBIDDEN = ['version', 'level', 'installcomplete', 'Starter', 'Essential', 'Business', 'license', 'website', 'default_params'];
 
+	/**
+	 * Keys only a Super User may change: what may be uploaded and where files
+	 * go (a changed list or folder could let a script in, or make paid
+	 * downloads public), and which Joomla groups customers are put in.
+	 */
+	private const SUPER_USER_ONLY = '/(allow|upload|folder|path|group)/i';
+
 	public function getName(): string { return 'set_hikashop_config'; }
 
 	public function getDescription(): string
@@ -35,7 +42,7 @@ final class SetConfigTool extends AbstractTool
 		return 'Change HikaShop settings (HikaShop → Configuration) through HikaShop\'s own save. Only the keys you give change. '
 			. 'A key that does not exist yet is refused unless create: true (a key nothing reads is usually a typo). '
 			. 'HikaShop\'s access levels (acl_*), the version / edition keys and masked "••••" values are refused. '
-			. 'Needs core.admin on HikaShop.';
+			. 'Needs core.admin on HikaShop; keys about uploads, file folders and user groups need a Super User.';
 	}
 
 	public function getInputSchema(): array
@@ -59,7 +66,7 @@ final class SetConfigTool extends AbstractTool
 	{
 		$this->refuseUnknownArguments($arguments);
 
-		return $this->hkExec($actor, 'config', 'manage', function () use ($arguments): array {
+		return $this->hkExec($actor, 'config', 'manage', function () use ($arguments, $actor): array {
 			$values = (array) ($arguments['values'] ?? []);
 
 			if ($values === []) {
@@ -72,19 +79,31 @@ final class SetConfigTool extends AbstractTool
 					->whereIn($db->quoteName('config_namekey'), array_map('strval', array_keys($values)), \Joomla\Database\ParameterType::STRING)
 			)->loadAssocList('config_namekey', 'config_value') ?: [];
 
-			foreach ($values as $k => $v) {
-				$k = (string) $k;
+			$existingLower = array_change_key_case(array_flip(array_map('strval', array_keys($existing))), CASE_LOWER);
 
-				if (\in_array($k, self::FORBIDDEN, true) || preg_match('/^(menu_|params_)[0-9]+$/', $k)) {
+			foreach ($values as $k => $v) {
+				$k  = (string) $k;
+				$kl = strtolower($k);
+
+				// The table compares keys without case: "ACL_order_view" would overwrite acl_order_view.
+				if (isset($existingLower[$kl]) && !\array_key_exists($k, $existing)) {
+					return ['ok' => false, 'error' => '"' . $k . '" differs only in upper / lower case from an existing setting. Use its exact name (see get_hikashop_config). Nothing was saved.'];
+				}
+
+				if (\in_array($kl, array_map('strtolower', self::FORBIDDEN), true) || preg_match('/^(menu_|params_)[0-9]+$/i', $k)) {
 					return ['ok' => false, 'error' => '"' . $k . '" is managed by HikaShop itself (install, edition, licence or menu settings). Nothing was saved.'];
 				}
 
-				if (str_starts_with($k, 'acl_')) {
+				if (str_starts_with($kl, 'acl_')) {
 					return ['ok' => false, 'error' => '"' . $k . '" is one of HikaShop\'s access levels. Change those in HikaShop → Configuration → Access level (or with MCP for HikaShop Pro\'s set_hikashop_access_levels). Nothing was saved.'];
 				}
 
 				if (!preg_match('/^[A-Za-z0-9_.\-]+$/', $k)) {
 					return ['ok' => false, 'error' => '"' . $k . '" is not a valid config key. Nothing was saved.'];
+				}
+
+				if (preg_match(self::SUPER_USER_ONLY, $k) && !$actor->authorise('core.admin')) {
+					return ['ok' => false, 'error' => '"' . $k . '" decides what may be uploaded, where files are kept or which Joomla groups customers get, so only a Super User may change it. Nothing was saved.'];
 				}
 
 				if (!\array_key_exists($k, $existing) && empty($arguments['create'])) {

@@ -25,7 +25,7 @@ final class SavePaymentMethodTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Create or change one record of HikaShop payment methods (an instance of a hikashoppayment plugin with its settings; HikaShop → System → Payment methods). Secret settings are masked through HikaShop\'s own save, so its checks and plugins run. Only the columns you give change. A new method needs payment_type = the plugin element (e.g. "paypal", "banktransfer"), payment_name, payment_published.';
+		return 'Create or change one record of HikaShop payment methods (an instance of a hikashoppayment plugin with its settings; HikaShop → System → Payment methods). Runs through HikaShop\'s own save, so its checks and plugins run. Secret settings are masked, and a masked value can\'t be written back. Needs core.admin on HikaShop (Configure ACL & Options): a changed method decides where the shop\'s money goes. Only the columns you give change. A new method needs payment_type = the plugin element (e.g. "paypal", "banktransfer"), payment_name, payment_published.';
 	}
 
 	public function getInputSchema(): array { return $this->hkSaveSchema('payment', 'A new method needs payment_type = the plugin element (e.g. "paypal", "banktransfer"), payment_name, payment_published.'); }

@@ -3,6 +3,22 @@
 `plg_system_csmcpforjhikashop`. Versions are independent of every other add-on
 in this repo and of cs-mcp-for-j core — see the repo README for why.
 
+## 🔒 Version 1.0.1 (December 12, 2026)
+
+- 🔒 **Security hardening from an independent review** (no High findings):
+  - `query_hikashop_table` no longer lets an account without Configure ACL & Options compare or sort on columns that are masked in its output (settings, keys, tokens), masks HikaShop's log and order-history data as `list_hikashop_logs` does, and hides reviewers' e-mail and IP from accounts that can't manage users, like the review tools.
+  - The list tools no longer sort on secret or settings columns unless `reveal` is allowed.
+  - Creating, changing or deleting **payment and shipping methods** now needs Configure ACL & Options on HikaShop (reading them still needs Access Administration Interface), because a changed method decides where the shop's money goes.
+  - `set_hikashop_config`: settings about uploads, file folders and Joomla user groups can be changed by a Super User only, and a key that differs from an existing one only in upper / lower case is refused (the protected keys are checked without case too).
+  - `add_hikashop_product_file` refuses PHP and other server scripts, HTML pages and server settings files (and SVG downloads) itself, whatever HikaShop's allowed-extension settings say, on every part of the file name; names with control characters or a trailing space or dot are refused too.
+  - Names, titles, descriptions, review texts and answers, withdrawal reasons, order notes, status comments and HikaShop custom fields (products, categories, orders, customers, addresses) now go through Joomla's text filters for the account the AI acts for, like Joomla's own editors.
+  - More payment-plugin secret names are masked (`sha_in` / `sha_out`, `md5`, `shared`, `hmac`), so is any payment or shipping setting the plugin itself labels as a password, key or secret, and short secrets no longer show their last 4 characters.
+  - Deleting orders or customers also needs Joomla's Delete permission on HikaShop, and clearing the log by date or completely (it holds the payment notifications) needs Configure ACL & Options; HikaShop's own retention purge doesn't.
+  - `list_hikashop_tables` shows only the names of the administrator-only tables (configuration, custom fields, mass actions, payment tokens) to accounts without Configure ACL & Options, and `get_hikashop_component_info` counts only what the account may see.
+  - Image columns (such as a badge's image) take a file name only, never a path.
+- 🐛 `save_hikashop_review` now says plainly that it changes and moderates existing reviews only: HikaShop 6.8.4's administrator can't create a review (its save refuses one without an id, and with id 0 fails after the insert), so asking for a new one is refused with that explanation instead of HikaShop's unclear error.
+- 🐛 `save_hikashop_review` changes to the comment, rating or the shop's answer are saved again. HikaShop kept only the published flag unless the review's product was sent too, as its own edit form does; the add-on now sends it.
+
 ## 🚀 Version 1.0.0 (December 11, 2026)
 
 - 🚀 **New free add-on: 100 tools for HikaShop** (built against HikaShop Business 6.8.4, for Starter, Essential and Business):

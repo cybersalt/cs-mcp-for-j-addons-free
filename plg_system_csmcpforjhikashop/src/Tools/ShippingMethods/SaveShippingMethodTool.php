@@ -25,7 +25,7 @@ final class SaveShippingMethodTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Create or change one record of HikaShop shipping methods (an instance of a hikashopshipping plugin with its price and settings; HikaShop → System → Shipping methods). Secret settings are masked through HikaShop\'s own save, so its checks and plugins run. Only the columns you give change. A new method needs shipping_type = the plugin element (e.g. "manual"), shipping_name, shipping_price, shipping_currency_id, shipping_published.';
+		return 'Create or change one record of HikaShop shipping methods (an instance of a hikashopshipping plugin with its price and settings; HikaShop → System → Shipping methods). Runs through HikaShop\'s own save, so its checks and plugins run. Secret settings are masked, and a masked value can\'t be written back. Needs core.admin on HikaShop (Configure ACL & Options): a changed method decides where the shop\'s money and parcels go. Only the columns you give change. A new method needs shipping_type = the plugin element (e.g. "manual"), shipping_name, shipping_price, shipping_currency_id, shipping_published.';
 	}
 
 	public function getInputSchema(): array { return $this->hkSaveSchema('shipping', 'A new method needs shipping_type = the plugin element (e.g. "manual"), shipping_name, shipping_price, shipping_currency_id, shipping_published.'); }

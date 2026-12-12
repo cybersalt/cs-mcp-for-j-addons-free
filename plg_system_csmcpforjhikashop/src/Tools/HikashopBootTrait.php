@@ -185,7 +185,8 @@ trait HikashopBootTrait
 		if ($adminOnly && !$actor->authorise('core.admin', 'com_hikashop')) {
 			throw new \RuntimeException(
 				'Refused: HikaShop only lets accounts with "Configure ACL & Options" (core.admin) on HikaShop '
-				. 'open this screen (Configuration, Views, Emails, Custom fields and Mass actions).'
+				. 'open this screen (Configuration, Views, Emails, Custom fields and Mass actions). '
+				. 'MCP for HikaShop also keeps changes to payment and shipping methods to those accounts.'
 			);
 		}
 
@@ -355,12 +356,12 @@ trait HikashopBootTrait
 	protected function hkIsSecretKey(string $key): bool
 	{
 		return (bool) preg_match(
-			'/(api_?key|apikey|secret|password|passwd|passphrase|pwd|_pass$|^pass$|token|private_?key|access_?key|signature|webhook|encrypt|credential|client_id$|merchant_?key|license|licence|_key$|^key$|hash$|salt)/i',
+			'/(api_?key|apikey|secret|password|passwd|passphrase|pwd|_pass$|^pass$|token|private_?key|access_?key|signature|webhook|encrypt|credential|client_id$|merchant_?key|license|licence|_key$|^key$|hash$|salt|sha_?(in|out)|md5|shared|hmac)/i',
 			$key
 		);
 	}
 
-	/** "••••" plus the last 4 characters (only when long enough to keep them safe). */
+	/** "••••" plus the last 4 characters, only for long values (keys, tokens); a password-length secret shows nothing. */
 	protected function hkMask(mixed $value): string
 	{
 		$value = \is_scalar($value) ? (string) $value : json_encode($value);
@@ -369,7 +370,43 @@ trait HikashopBootTrait
 			return '';
 		}
 
-		return '••••' . (mb_strlen((string) $value) > 8 ? mb_substr((string) $value, -4) : '');
+		return '••••' . (mb_strlen((string) $value) >= 24 ? mb_substr((string) $value, -4) : '');
+	}
+
+	/** Columns that hold HTML or free text HikaShop shows to shoppers or in its administrator. */
+	protected function hkIsHtmlColumn(string $col): bool
+	{
+		return (bool) preg_match('/(description|comment|answer|reason|_note$|^note$|_text$|message|content|_name$|_title$|_value$|_pseudo$)/i', $col);
+	}
+
+	/** HikaShop custom-field columns of a table (#__hikashop_field, field_table = $table): free text the shop shows. */
+	protected function hkCustomFieldColumns(string $table): array
+	{
+		static $cache = [];
+
+		if (!isset($cache[$table])) {
+			$cache[$table] = $this->hkTableExists('field')
+				? ($this->db->setQuery('SELECT field_namekey FROM #__hikashop_field WHERE field_table = ' . $this->db->quote($table))->loadColumn() ?: [])
+				: [];
+		}
+
+		return $cache[$table];
+	}
+
+	/** Should a value written to $table.$col go through Joomla's text filters? */
+	protected function hkFiltersColumn(string $table, string $col): bool
+	{
+		return $this->hkIsHtmlColumn($col) || \in_array($col, $this->hkCustomFieldColumns($table), true);
+	}
+
+	/**
+	 * Joomla's text filters (Global Configuration → Text Filters) for the account
+	 * the AI acts for, as Joomla's own editors apply them. Inside hkRun(), where
+	 * the application's identity is that account.
+	 */
+	protected function hkFilterText(mixed $value): mixed
+	{
+		return \is_string($value) && $value !== '' ? \Joomla\CMS\Component\ComponentHelper::filterText($value) : $value;
 	}
 
 	protected function hkIsMasked(mixed $value): bool
@@ -377,8 +414,8 @@ trait HikashopBootTrait
 		return \is_string($value) && str_starts_with($value, '••••');
 	}
 
-	/** Mask every secret-looking key of a params object / array, recursively. */
-	protected function hkMaskParams(mixed $params, bool $reveal = false): mixed
+	/** Mask every secret-looking key of a params object / array, recursively; $extra = more keys to mask. */
+	protected function hkMaskParams(mixed $params, bool $reveal = false, array $extra = []): mixed
 	{
 		if ($reveal || (!\is_array($params) && !\is_object($params))) {
 			return $params;
@@ -388,8 +425,8 @@ trait HikashopBootTrait
 
 		foreach ((array) $params as $k => $v) {
 			if (\is_array($v) || \is_object($v)) {
-				$out[$k] = $this->hkMaskParams($v);
-			} elseif ($this->hkIsSecretKey((string) $k) && $v !== '' && $v !== null) {
+				$out[$k] = $this->hkMaskParams($v, false, $extra);
+			} elseif (($this->hkIsSecretKey((string) $k) || \in_array((string) $k, $extra, true)) && $v !== '' && $v !== null) {
 				$out[$k] = $this->hkMask($v);
 			} else {
 				$out[$k] = $v;
@@ -397,6 +434,45 @@ trait HikashopBootTrait
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Settings a HikaShop payment / shipping plugin labels as secret ("HIKA_PASSWORD",
+	 * "…_CLIENT_SECRET", "DPS Password") even when the key itself looks harmless.
+	 * HikaShop plugins describe their settings in $pluginConfig: key => [label, type, …].
+	 * $group: payment or shipping. Inside hkRun().
+	 */
+	protected function hkPluginSecretKeys(string $group, string $element): array
+	{
+		static $cache = [];
+		$id = $group . '/' . $element;
+
+		if (isset($cache[$id])) {
+			return $cache[$id];
+		}
+
+		$keys = [];
+
+		if ($element !== '' && preg_match('/^[a-z0-9_]+$/i', $element) && \function_exists('hikashop_import')) {
+			try {
+				$plugin = hikashop_import('hikashop' . $group, $element);
+			} catch (\Throwable) {
+				$plugin = null;
+			}
+
+			foreach (\is_object($plugin) && isset($plugin->pluginConfig) && \is_array($plugin->pluginConfig) ? $plugin->pluginConfig : [] as $k => $def) {
+				$label = \is_array($def) ? (string) ($def[0] ?? '') : '';
+				$type  = \is_array($def) ? strtolower((string) ($def[1] ?? '')) : '';
+
+				// "Signature type", "Key Version", "Hash method" describe a setting, they are not one.
+				if ($type === 'password' || ($label !== '' && !preg_match('/(type|version|method)$/i', trim($label))
+					&& ($this->hkIsSecretKey($label) || $this->hkIsSecretKey(\Joomla\CMS\Language\Text::_($label))))) {
+					$keys[] = (string) $k;
+				}
+			}
+		}
+
+		return $cache[$id] = $keys;
 	}
 
 	/** reveal: true needs core.admin on com_hikashop (a Super User passes). Asking without it is refused. */
@@ -524,7 +600,10 @@ trait HikashopBootTrait
 	 *  order (default sort column), dir, params (serialized params column,
 	 *  masked on read, merged on write), readonly (columns a save never
 	 *  writes), personal (columns shown only to accounts that may manage
-	 *  users), level (HikaShop edition level the type needs).
+	 *  users), level (HikaShop edition level the type needs), admin_write
+	 *  (reading needs core.manage, creating / changing / deleting core.admin:
+	 *  payment and shipping methods, where a changed receiver e-mail or
+	 *  notification URL sends the shop's money elsewhere).
 	 */
 	private static array $hkEntities = [
 		'zone' => [
@@ -559,13 +638,13 @@ trait HikashopBootTrait
 			'table' => 'payment', 'pk' => 'payment_id', 'class' => 'payment', 'acl' => 'plugins', 'label' => 'payment method',
 			'search' => ['payment_name', 'payment_type', 'payment_alias'],
 			'filters' => ['payment_published' => 'int', 'payment_type' => 'string'],
-			'order' => 'payment_ordering', 'params' => 'payment_params', 'readonly' => [],
+			'order' => 'payment_ordering', 'params' => 'payment_params', 'readonly' => [], 'admin_write' => true,
 		],
 		'shipping' => [
 			'table' => 'shipping', 'pk' => 'shipping_id', 'class' => 'shipping', 'acl' => 'plugins', 'label' => 'shipping method',
 			'search' => ['shipping_name', 'shipping_type', 'shipping_alias'],
 			'filters' => ['shipping_published' => 'int', 'shipping_type' => 'string'],
-			'order' => 'shipping_ordering', 'params' => 'shipping_params', 'readonly' => [],
+			'order' => 'shipping_ordering', 'params' => 'shipping_params', 'readonly' => [], 'admin_write' => true,
 		],
 		'warehouse' => [
 			'table' => 'warehouse', 'pk' => 'warehouse_id', 'class' => 'warehouse', 'acl' => 'warehouse', 'label' => 'warehouse',
@@ -626,7 +705,7 @@ trait HikashopBootTrait
 			throw new \LogicException('Unknown HikaShop record type ' . $key);
 		}
 
-		return self::$hkEntities[$key] + ['dir' => 'ASC', 'readonly' => [], 'personal' => [], 'admin' => false, 'params' => null, 'pk_string' => false, 'delete_action' => 'delete', 'level' => 0, 'delete_one' => false, 'delete_note' => null];
+		return self::$hkEntities[$key] + ['dir' => 'ASC', 'readonly' => [], 'personal' => [], 'admin' => false, 'admin_write' => false, 'params' => null, 'pk_string' => false, 'delete_action' => 'delete', 'level' => 0, 'delete_one' => false, 'delete_note' => null];
 	}
 
 	protected function hkListSchema(string $key): array
@@ -700,7 +779,8 @@ trait HikashopBootTrait
 		$e = $this->hkEntity($key);
 
 		if ($e['params'] && isset($row[$e['params']])) {
-			$row[$e['params']] = $this->hkMaskParams($this->hkDecodeParams($row[$e['params']]), $reveal);
+			$extra = \in_array($key, ['payment', 'shipping'], true) ? $this->hkPluginSecretKeys($key, (string) ($row[$key . '_type'] ?? '')) : [];
+			$row[$e['params']] = $this->hkMaskParams($this->hkDecodeParams($row[$e['params']]), $reveal, $extra);
 		}
 
 		foreach ($row as $col => $v) {
@@ -758,6 +838,15 @@ trait HikashopBootTrait
 
 			if (!isset($cols[$orderBy])) {
 				throw new \InvalidArgumentException('order_by: "' . $orderBy . '" is not a column of #__hikashop_' . $e['table'] . '.');
+			}
+
+			// Sorting on a masked column tells its value one comparison at a time.
+			if (!$reveal && ($orderBy === $e['params'] || $this->hkIsSecretKey($orderBy))) {
+				throw new \InvalidArgumentException('order_by: ' . $orderBy . ' holds secrets, so it is not sortable' . ($e['params'] ? ' (unless reveal: true with core.admin)' : '') . '.');
+			}
+
+			if (\in_array($orderBy, $e['personal'], true) && !$actor->authorise('core.manage', 'com_users')) {
+				throw new \InvalidArgumentException('order_by: ' . $orderBy . ' is personal data, shown only to accounts that may manage users.');
 			}
 
 			$dir = strtoupper((string) ($a['order_dir'] ?? $e['dir'])) === 'DESC' ? 'DESC' : 'ASC';
@@ -883,6 +972,15 @@ trait HikashopBootTrait
 					return ['ok' => false, 'error' => $col . ' is a masked value ("••••"); send the real value or leave it out. Nothing was saved.'];
 				}
 
+				// An image column holds a file name in HikaShop's upload folder, never a path.
+				if (str_ends_with($col, '_image') && \is_string($val) && $val !== '' && ($val !== basename(str_replace('\\', '/', $val)) || str_starts_with($val, '.'))) {
+					return ['ok' => false, 'error' => $col . ' must be a file name in HikaShop\'s upload folder, without a path. Nothing was saved.'];
+				}
+
+				if ($this->hkFiltersColumn($e['table'], $col)) {
+					$val = $this->hkFilterText($val);
+				}
+
 				$obj->$col = \is_array($val) || \is_object($val) ? json_encode($val) : $val;
 			}
 
@@ -915,7 +1013,7 @@ trait HikashopBootTrait
 				'id'      => $id,
 				'item'    => $after !== null ? $this->hkFormatRow($key, $after, $actor) : null,
 			];
-		}, $e['admin']);
+		}, $e['admin'] || $e['admin_write']);
 	}
 
 	/**
@@ -1014,6 +1112,6 @@ trait HikashopBootTrait
 				'not_deleted' => $kept,
 				'missing'     => array_values(array_diff($ids, $found)),
 			] + ($kept !== [] && $e['delete_note'] ? ['note' => $e['delete_note']] : []);
-		}, $e['admin']);
+		}, $e['admin'] || $e['admin_write']);
 	}
 }

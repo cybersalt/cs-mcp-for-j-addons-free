@@ -27,7 +27,7 @@ final class ClearLogsTool extends AbstractTool
 	{
 		return 'Delete HikaShop log entries: mode "purge" applies HikaShop\'s own retention (older than its log_retention_days setting, '
 			. 'and anything over its row limit), mode "before" deletes entries older than a date, mode "all" empties the log (needs confirm: true). '
-			. 'There is no undo.';
+			. 'There is no undo. Modes "before" and "all" need Configure ACL & Options (core.admin) on HikaShop.';
 	}
 
 	public function getInputSchema(): array
@@ -52,9 +52,14 @@ final class ClearLogsTool extends AbstractTool
 	{
 		$this->refuseUnknownArguments($arguments);
 
-		return $this->hkExec($actor, 'log', 'delete', function () use ($arguments): array {
+		return $this->hkExec($actor, 'log', 'delete', function () use ($arguments, $actor): array {
 			if (!$this->hkTableExists('log')) {
 				return ['ok' => false, 'error' => 'This HikaShop has no log table.'];
+			}
+
+			// The log holds the payment notifications, the record to look at after a dispute or fraud.
+			if ((string) $arguments['mode'] !== 'purge' && !$actor->authorise('core.admin', 'com_hikashop')) {
+				return ['ok' => false, 'error' => 'Modes "before" and "all" need Configure ACL & Options (core.admin) on HikaShop; mode "purge" (HikaShop\'s own retention) does not. Nothing was deleted.'];
 			}
 
 			$log    = $this->hkClass('log');
