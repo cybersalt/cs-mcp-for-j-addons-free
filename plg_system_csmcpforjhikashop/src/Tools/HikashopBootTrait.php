@@ -11,6 +11,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjhikashop\Tools;
 
 \defined('_JEXEC') or die;
 
+use Cybersalt\Component\Csmcpforj\Administrator\MCP\McpException;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Joomla\CMS\Factory;
 use Joomla\CMS\User\User;
@@ -139,6 +140,18 @@ trait HikashopBootTrait
 	// -----------------------------------------------------------------------
 	// Running HikaShop's own code, with its permissions
 	// -----------------------------------------------------------------------
+
+	/**
+	 * For tools that take no arguments (schema properties = an empty object).
+	 * refuseUnknownArguments() fails on that empty object before MCP for J
+	 * 2.17.0 (TypeError in array_keys()), so these tools check here instead.
+	 */
+	protected function hkRefuseArguments(array $arguments): void
+	{
+		if ($arguments !== []) {
+			throw new McpException(-32602, $this->getName() . ' has no argument named ' . implode(', ', array_keys($arguments)) . '.');
+		}
+	}
 
 	/**
 	 * The one entry point for every tool. Checks, in HikaShop's own order:

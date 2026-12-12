@@ -45,7 +45,7 @@ final class CompleteInstallTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
-		$this->refuseUnknownArguments($arguments);
+		$this->hkRefuseArguments($arguments);
 
 		return $this->hkExec($actor, 'config', 'manage', function (): array {
 			$before = $this->hkEdition();

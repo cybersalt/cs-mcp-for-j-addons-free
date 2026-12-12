@@ -39,7 +39,7 @@ final class CheckHealthTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
-		$this->refuseUnknownArguments($arguments);
+		$this->hkRefuseArguments($arguments);
 
 		return $this->hkExec($actor, 'dashboard', 'view', function (): array {
 			$db  = $this->db;
