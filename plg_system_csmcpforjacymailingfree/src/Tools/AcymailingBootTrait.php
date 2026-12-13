@@ -120,8 +120,56 @@ trait AcymailingBootTrait
 	 */
 	protected static array $acymConfigSuperUserOnly = [
 		'smtp_host', 'smtp_port', 'smtp_secured', 'smtp_username', 'amazon_host', 'amazon_username',
-		'bounce_server', 'bounce_port', 'bounce_username',
+		'bounce_server', 'bounce_port', 'bounce_username', 'bounce_connection', 'bounce_secured', 'bounce_certif',
+		// AcyMailing's own list (Controllers/Configuration/Listing.php::removeAdminOnlySettings,
+		// 11.2.0): its Configuration save drops these for anyone without core.admin.
+		'wp_access', 'rest_api', 'autologin_urls', 'autologin_groups', 'autologin_token_duration',
+		'allowed_hosts', 'different_admin_url_toggle', 'different_admin_url_value', 'mailer_method',
 	];
+
+	/** Prefixes AcyMailing keeps for core.admin (same list, same source). */
+	protected static array $acymConfigSuperUserOnlyPrefixes = [
+		'acl_', 'acymailer_', 'amazon_', 'brevo_', 'elasticemail_', 'google_', 'mailgun_', 'outlook_',
+		'postmark_', 'sendgrid_', 'sendinblue_', 'sendmail_', 'smtp_',
+	];
+
+	/**
+	 * Stored password => the connection settings that clear it when changed,
+	 * as AcyMailing's handleConnectionPasswords() does, so a password is never
+	 * sent to a new server or over a weaker connection.
+	 */
+	protected static array $acymConnectionPasswords = [
+		'bounce_password' => ['bounce_server', 'bounce_port', 'bounce_connection', 'bounce_secured', 'bounce_certif'],
+		'smtp_password'   => ['smtp_host', 'smtp_port', 'smtp_secured'],
+	];
+
+	/**
+	 * The OAuth tokens stored beside each password. AcyMailing doesn't clear
+	 * them on a connection change, but an access token handed to a new server
+	 * is as good as the password, so they are cleared with it.
+	 */
+	protected static array $acymConnectionTokens = [
+		'bounce_password' => ['bounce_access_token', 'bounce_access_token_expiration', 'bounce_refresh_token', 'bounce_refresh_token_expiration', 'bounce_token'],
+		'smtp_password'   => ['smtp_token', 'smtp_refresh_token'],
+	];
+
+	/** Only a Super User may write this key (AcyMailing's admin-only list, plus who may use it). */
+	protected function acyIsSuperUserOnlyKey(string $name): bool
+	{
+		$lower = strtolower(trim($name));
+
+		if (\in_array($lower, self::$acymConfigSuperUserOnly, true)) {
+			return true;
+		}
+
+		foreach (self::$acymConfigSuperUserOnlyPrefixes as $prefix) {
+			if (str_starts_with($lower, $prefix)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
 
 	/** The ACL page behind each table; anything not named needs Configuration. */
 	protected static array $acymTableAreas = [
@@ -139,6 +187,20 @@ trait AcymailingBootTrait
 	];
 
 	private static array $acyState = [];
+
+	/** Subscribers one call may name (subscribe, unsubscribe, delete). */
+	private static int $acyMaxSubscribersPerCall = 500;
+
+	/**
+	 * Refusal when the bulk subscribe / unsubscribe tools are asked to mail
+	 * (welcome or goodbye emails) or to fire triggers, which on Enterprise set
+	 * off automations, follow-ups and scenarios. Any number counts: a per-call
+	 * threshold could simply be split over many calls.
+	 */
+	protected function acyListMailRefusal(User $actor, int $people, string $what): ?string
+	{
+		return $people > 0 ? $this->acyMassMailRefusal($actor, $what . ' for ' . $people . ' subscriber(s)') : null;
+	}
 
 	/** All tools in this add-on share one category so they never collide with core or siblings. */
 	public function getCategory(): string
@@ -237,6 +299,10 @@ trait AcymailingBootTrait
 			if (method_exists($app, 'getMessageQueue')) {
 				foreach ((array) $app->getMessageQueue(true) as $m) {
 					$msg = trim(strip_tags((string) ($m['message'] ?? '')));
+					// Server paths and the real table prefix never leave the site.
+					if ($msg !== '' && class_exists('Cybersalt\\Component\\Csmcpforj\\Administrator\\MCP\\ErrorText')) {
+						$msg = \Cybersalt\Component\Csmcpforj\Administrator\MCP\ErrorText::clean($msg);
+					}
 					if ($msg !== '') {
 						$out[] = '[' . ($m['type'] ?? 'message') . '] ' . $msg;
 					}
@@ -325,15 +391,19 @@ trait AcymailingBootTrait
 			return;
 		}
 
-		if (!$actor->authorise('core.manage', 'com_acym') && !$actor->authorise('core.admin', 'com_acym')) {
+		// Exactly AcyMailing's two gates: core.manage (acym_hasBackofficeAccess),
+		// then the page's acl_ row with only the Super Users group (8) exempt,
+		// as acym_isAllowed() does.
+		if (!$actor->authorise('core.manage', 'com_acym')) {
 			throw new \RuntimeException('Refused: the Joomla account this AI app acts for does not have AcyMailing\'s "Access Administration Interface" permission (core.manage). MCP for J never lets the AI do more than that account could do in AcyMailing itself. A Super User can grant it in AcyMailing\'s Options, on the Permissions tab.');
 		}
 
-		if ($areas === [] || $actor->authorise('core.admin')) {
+		if ($areas === []) {
 			return;
 		}
 
 		$config = $this->acyConfigAll();
+		// Direct and inherited groups, as acym_isAllowed() reads them.
 		$groups = Access::getGroupsByUser((int) $actor->id);
 
 		foreach ($areas as $area) {
@@ -555,6 +625,12 @@ trait AcymailingBootTrait
 			$emails[] = $arguments['email'];
 		}
 
+		// One call never reaches more than this many people (each email is one
+		// lookup, and deletes and unsubscribes cannot be undone).
+		if (\count($ids) + \count($emails) > self::$acyMaxSubscribersPerCall) {
+			throw new \RuntimeException('At most ' . self::$acyMaxSubscribersPerCall . ' subscribers per call (got ' . (\count($ids) + \count($emails)) . '). Nothing was changed. Split the request into smaller batches.');
+		}
+
 		foreach ($emails as $e) {
 			$row = $this->acyFindSubscriber(null, (string) $e);
 			if ($row) {
@@ -664,6 +740,30 @@ trait AcymailingBootTrait
 		return $row ?: null;
 	}
 
+	/**
+	 * A mail plus its translations. With multilingual on, CampaignClass::send()
+	 * queues each subscriber under the translation's mail id (parent_id = the
+	 * campaign's mail), so queue counts and deletes must cover all of them.
+	 *
+	 * @return array<int,int>
+	 */
+	protected function acyMailFamily(int $mailId): array
+	{
+		$ids = array_map('intval', $this->db->setQuery(
+			'SELECT id FROM ' . $this->acyQn($this->acyTable('mail')) . ' WHERE parent_id = ' . (int) $mailId
+		)->loadColumn() ?: []);
+
+		return array_values(array_unique(array_merge([(int) $mailId], $ids)));
+	}
+
+	/** Queue rows waiting for a mail or any of its translations. */
+	protected function acyQueuedCount(int $mailId): int
+	{
+		return (int) $this->db->setQuery(
+			'SELECT COUNT(*) FROM ' . $this->acyQn($this->acyTable('queue')) . ' WHERE mail_id IN (' . implode(',', $this->acyMailFamily($mailId)) . ')'
+		)->loadResult();
+	}
+
 	/** List ids attached to a mail. */
 	protected function acyMailListIds(int $mailId): array
 	{
@@ -720,6 +820,131 @@ trait AcymailingBootTrait
 		];
 	}
 
+	/**
+	 * Who a mail says it is from, where replies and bounces go, and who gets a
+	 * blind copy of every personalised send (each with that person's unsubscribe
+	 * and profile links). Every dry run shows this, so a BCC can't hide from the
+	 * person approving the send.
+	 */
+	protected function acyEnvelope(array $mail): array
+	{
+		return [
+			'from_name'      => (string) ($mail['from_name'] ?? ''),
+			'from_email'     => (string) ($mail['from_email'] ?? ''),
+			'reply_to_name'  => (string) ($mail['reply_to_name'] ?? ''),
+			'reply_to_email' => (string) ($mail['reply_to_email'] ?? ''),
+			'bounce_email'   => (string) ($mail['bounce_email'] ?? ''),
+			'bcc'            => (string) ($mail['bcc'] ?? ''),
+			'custom_headers' => trim((string) ($mail['headers'] ?? '')) !== '',
+			'note'           => 'Empty fields use AcyMailing\'s Configuration defaults. A bcc address receives a copy of every personalised email, including each recipient\'s unsubscribe and profile links.',
+		];
+	}
+
+	/**
+	 * Everything a send-now campaign needs before queueing, shared by
+	 * queue_acym_campaign and preview_acym_campaign_send.
+	 *
+	 * @return array{error?: string, campaign?: array, mail?: array, list_ids?: array<int,int>, reach?: array, summary?: array}
+	 */
+	protected function acyQueuePlan(int $cid, bool $allowScheduled = false): array
+	{
+		$campaign = $this->acyCampaignRow($cid);
+		if (!$campaign) {
+			return ['error' => 'No AcyMailing campaign with id ' . $cid . '.'];
+		}
+		$mailId = (int) $campaign['mail_id'];
+		$mail   = $this->acyMailRow($mailId);
+		$queued = $this->acyQueuedCount($mailId);
+
+		if ($campaign['sending_type'] !== 'now' && !($allowScheduled && $campaign['sending_type'] === 'scheduled')) {
+			return ['error' => 'Campaign ' . $cid . ' has sending_type "' . $campaign['sending_type'] . '". Only classic send-now campaigns are queued here; scheduled and automatic campaigns are Essential/Enterprise features.'];
+		}
+		if ((int) $campaign['draft'] !== 1 || (int) $campaign['sent'] === 1 || $queued > 0) {
+			return ['error' => 'Campaign ' . $cid . ' is not an unsent draft (draft=' . $campaign['draft'] . ', sent=' . $campaign['sent'] . ', queued=' . $queued . ').'];
+		}
+		if (!$mail || trim(strip_tags((string) $mail['body'])) === '' && !str_contains((string) $mail['body'], '<img')) {
+			return ['error' => 'The campaign mail has no body.'];
+		}
+
+		// Segments and A/B splits (Enterprise) narrow or divide the recipients
+		// inside CampaignClass::send() through filter plugins this count cannot
+		// reproduce, so the dry-run number would be wrong. Refuse rather than
+		// approve a send whose size we cannot state.
+		$params = json_decode((string) $campaign['sending_params'], true) ?: [];
+		$odd    = array_keys(array_filter(['segment' => !empty($params['segment']), 'abtest' => !empty($params['abtest']), 'resendTarget' => !empty($params['resendTarget'])]));
+		if ($odd !== []) {
+			return ['error' => 'Campaign ' . $cid . ' uses ' . implode(' / ', $odd)
+				. ' sending parameters. Their recipient set is computed by AcyMailing filter plugins this tool cannot predict, so it will not queue it. Send it from the AcyMailing admin.'];
+		}
+
+		$listIds = $this->acyMailListIds($mailId);
+		if ($listIds === []) {
+			return ['error' => 'Campaign ' . $cid . ' has no target lists (update_acym_campaign list_ids).'];
+		}
+
+		$reach   = $this->acyRecipientCount($listIds);
+		$level   = $this->acyLevel();
+		$cfg     = $this->acyConfigAll();
+		$process = $level === 'starter'
+			? 'Starter: nothing sends until an administrator opens AcyMailing > Queue and processes it (or clicks Send on the campaign summary, which processes in browser batches).'
+			: 'Essential/Enterprise: queue_type=' . ($cfg['queue_type'] ?? '') . ', active_cron=' . ($cfg['active_cron'] ?? '0') . '. With the cron active the queue is delivered automatically in batches of ' . ($cfg['queue_nbmail_auto'] ?? '?') . '.';
+
+		return [
+			'campaign' => $campaign,
+			'mail'     => $mail,
+			'list_ids' => $listIds,
+			'reach'    => $reach,
+			'summary'  => [
+				'campaign_id'          => $cid,
+				'mail_id'              => $mailId,
+				'subject'              => $mail['subject'],
+				'lists'                => $listIds,
+				'recipients'           => $reach,
+				'envelope'             => $this->acyEnvelope($mail),
+				'edition'              => $level,
+				'what_processes_queue' => $process,
+				'mailer'               => $this->acyMailerSummary(),
+			],
+		];
+	}
+
+	/**
+	 * MCP for J 2.17.0+ has a restricted "Send mass mail" switch (Options →
+	 * Restricted tools) plus a "Use restricted tools" permission. Tools that
+	 * only send on one path (resume, activate, welcome mails) check it here for
+	 * that path; tools that always send declare requiresPrivilege() instead.
+	 * On older cores, which have no such switch, nothing changes.
+	 *
+	 * @return string|null The refusal, or null when allowed (the use is logged).
+	 */
+	protected function acyMassMailRefusal(User $actor, string $what): ?string
+	{
+		$rt = 'Cybersalt\\Component\\Csmcpforj\\Administrator\\MCP\\RestrictedTools';
+		if (!class_exists($rt) || !\array_key_exists('mass_mail', $rt::PRIVILEGES)) {
+			return null;
+		}
+
+		if (!$rt::switchedOn('mass_mail')) {
+			return 'Refused: ' . $what . ' sends email to subscribers, and "Send mass mail" is switched off on this site. '
+				. 'A Super User must switch it on in Components → MCP for J → Options → Restricted tools (and switch it off again afterwards). '
+				. 'This cannot be enabled by the AI: tell the user.';
+		}
+		if (!$actor->authorise($rt::ACTION, 'com_csmcpforj')) {
+			return 'Refused: ' . $what . ' sends email to subscribers, and your account lacks the "Use restricted tools" permission '
+				. '(Components → MCP for J → Options → Permissions). This cannot be granted by the AI: tell the user.';
+		}
+
+		$log = 'Cybersalt\\Component\\Csmcpforj\\Administrator\\Log\\ActivityLog';
+		if (class_exists($log)) {
+			try {
+				$log::warning('mcp', 'restricted', 'Restricted action (mass_mail) by ' . $actor->username . ': ' . $what . '.', ['user_id' => (int) $actor->id]);
+			} catch (\Throwable) {
+			}
+		}
+
+		return null;
+	}
+
 	/** What will happen to mail handed to AcyMailing's mailer on this site. */
 	protected function acyMailerSummary(): array
 	{
@@ -746,6 +971,32 @@ trait AcymailingBootTrait
 	protected function acyOffset(array $arguments): int
 	{
 		return max(0, (int) ($arguments['offset'] ?? 0));
+	}
+
+	/**
+	 * A message from AcyMailing's $class->errors or a caught exception, safe to
+	 * hand to the AI. AcymClass::save() puts the raw database error (SQL, real
+	 * table prefix) into errors; only Super Users see that, and even then with
+	 * server paths and the prefix replaced, as MCP for J's ErrorText does.
+	 */
+	protected function acyCleanVendorError(string $message, User $actor): string
+	{
+		$et = 'Cybersalt\\Component\\Csmcpforj\\Administrator\\MCP\\ErrorText';
+		if (class_exists($et) && method_exists($et, 'clean')) {
+			$message = $et::clean($message);
+		}
+
+		if (!$actor->authorise('core.admin') && preg_match('/SQLSTATE|error in your SQL syntax|Duplicate entry|Unknown column|Table \'[^\']*\' doesn\'t exist|#__\w|mysqli|PDOException|Deadlock found|Lock wait timeout|Data too long/', $message)) {
+			return 'AcyMailing reported a database error. A Super User can see the details in AcyMailing or the site\'s logs.';
+		}
+
+		return $message;
+	}
+
+	/** @param array<int,mixed> $errors */
+	protected function acyCleanVendorErrors(array $errors, User $actor): array
+	{
+		return array_values(array_map(fn ($m): string => $this->acyCleanVendorError(\is_scalar($m) ? (string) $m : (string) json_encode($m), $actor), $errors));
 	}
 
 	/** Refusal used by every tool that can send or destroy something. */

@@ -94,7 +94,7 @@ final class UpdateListTool extends AbstractTool
 		$msgs   = $this->acyDrainMessages();
 
 		if ((int) $saved !== $id) {
-			return ToolResult::error('ListClass::save() did not update list ' . $id . ' (returned ' . json_encode($saved) . '): ' . implode('; ', array_merge($class->errors, $msgs)));
+			return ToolResult::error('ListClass::save() did not update list ' . $id . ' (returned ' . json_encode($saved) . '): ' . implode('; ', array_merge($this->acyCleanVendorErrors((array) $class->errors, $actor), $msgs)));
 		}
 
 		$after   = $this->db->setQuery('SELECT * FROM ' . $table . ' WHERE id = ' . $id)->loadAssoc();

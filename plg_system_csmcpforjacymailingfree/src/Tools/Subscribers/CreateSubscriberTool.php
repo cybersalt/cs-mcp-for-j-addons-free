@@ -119,16 +119,16 @@ final class CreateSubscriberTool extends AbstractTool
 		}
 
 		$opts  = [
-			'send_confirmation' => (bool) ($arguments['send_confirmation'] ?? false),
-			'send_welcome'      => (bool) ($arguments['send_welcome'] ?? false),
-			'fire_triggers'     => (bool) ($arguments['fire_triggers'] ?? false),
+			'send_confirmation' => ($arguments['send_confirmation'] ?? false) === true,
+			'send_welcome'      => ($arguments['send_welcome'] ?? false) === true,
+			'fire_triggers'     => ($arguments['fire_triggers'] ?? false) === true,
 		];
 		$class = $this->acyUserClass($opts);
 
 		$before = (int) $this->db->setQuery('SELECT COUNT(*) FROM ' . $this->acyQn($this->acyTable('user')))->loadResult();
 		$id     = $this->withSiteRoot(fn () => $class->save($user));
 		if (empty($id)) {
-			return ToolResult::error('UserClass::save() failed: ' . implode('; ', array_merge($class->errors, $this->acyDrainMessages())));
+			return ToolResult::error('UserClass::save() failed: ' . implode('; ', array_merge($this->acyCleanVendorErrors((array) $class->errors, $actor), $this->acyDrainMessages())));
 		}
 
 		$subscribed = false;

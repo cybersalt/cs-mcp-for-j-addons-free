@@ -33,7 +33,9 @@ final class SetCampaignPausedTool extends AbstractTool
 		return 'Pause (paused: true) or resume (paused: false) the queued sending of an AcyMailing campaign via '
 			. 'QueueClass::unpauseCampaign(), the Queue screen\'s play/pause button. Pausing keeps the queued rows; '
 			. 'nothing sends for that campaign until resumed. Resuming lets the queue processor (admin page on '
-			. 'Starter, cron on Essential+) continue sending, so it requires confirm: true.';
+			. 'Starter, cron on Essential+) continue sending, so it requires confirm: true and, on MCP for J 2.17.0+, '
+			. '"Send mass mail" switched on in MCP for J\'s Options. A scheduled campaign that has not fired yet cannot be '
+			. 'paused (AcyMailing would still send it on its date): cancel its schedule instead.';
 	}
 
 	public function getInputSchema(): array
@@ -69,14 +71,28 @@ final class SetCampaignPausedTool extends AbstractTool
 		if (!$campaign) {
 			return ToolResult::error('No AcyMailing campaign with id ' . $cid . '.');
 		}
-		$paused = (bool) $arguments['paused'];
-		$queued = (int) $this->db->setQuery('SELECT COUNT(*) FROM ' . $this->acyQn($this->acyTable('queue')) . ' WHERE mail_id = ' . (int) $campaign['mail_id'])->loadResult();
+		$paused = (bool) ($arguments['paused'] ?? true);
+		$queued = $this->acyQueuedCount((int) $campaign['mail_id']);
 
-		if (!$paused && ($arguments['confirm'] ?? false) !== true) {
-			return $this->acyConfirmRequired('Resuming lets ' . $queued . ' queued email(s) be sent.');
-		}
 		if ($campaign['sending_type'] === 'auto') {
 			return ToolResult::error('Campaign ' . $cid . ' is an automatic campaign; its active flag means "enabled", not "paused". That is an Enterprise feature.');
+		}
+		// AcyMailing fires a scheduled campaign on its date whatever `active`
+		// says (QueueClass::scheduleReady() checks draft, not active), so
+		// "pausing" one that hasn't fired would stop nothing.
+		if ($paused && $queued === 0 && $campaign['sending_type'] === 'scheduled' && (int) $campaign['draft'] === 0 && (int) $campaign['sent'] === 0) {
+			return ToolResult::error('Campaign ' . $cid . ' is scheduled and has not fired yet, so there is nothing queued to pause, and pausing would not stop it firing. Use cancel_acym_campaign_schedule (MCP for AcyMailing Pro) or cancel it in AcyMailing.');
+		}
+
+		if (!$paused) {
+			if (($arguments['confirm'] ?? false) !== true) {
+				return $this->acyConfirmRequired('Resuming lets ' . $queued . ' queued email(s) be sent.');
+			}
+			// Checked on every resume, whatever the count says: a count can miss
+			// rows (as it did for translations) and resuming nothing is harmless.
+			if (($refusal = $this->acyMassMailRefusal($actor, 'Resuming campaign ' . $cid . ' (' . $queued . ' queued)')) !== null) {
+				return ToolResult::error($refusal);
+			}
 		}
 
 		(new \AcyMailing\Classes\QueueClass())->unpauseCampaign($cid, $paused ? 0 : 1);

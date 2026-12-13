@@ -60,6 +60,12 @@ final class CreateCampaignTool extends AbstractTool
 	{
 		$this->acyRequire($actor, 'campaigns');
 
+		// The core does not enforce additionalProperties, so an undeclared key
+		// (headers, say) would otherwise be accepted silently.
+		if (method_exists($this, 'refuseUnknownArguments')) {
+			$this->refuseUnknownArguments($arguments);
+		}
+
 		if ($this->acyAdminBase() === null) {
 			return $this->notInstalledError();
 		}
@@ -112,7 +118,7 @@ final class CreateCampaignTool extends AbstractTool
 		$mailClass = new \AcyMailing\Classes\MailClass();
 		$mailId    = $mailClass->save($mail);
 		if (empty($mailId)) {
-			return ToolResult::error('MailClass::save() failed: ' . implode('; ', array_merge($mailClass->errors, $this->acyDrainMessages())));
+			return ToolResult::error('MailClass::save() failed: ' . implode('; ', array_merge($this->acyCleanVendorErrors((array) $mailClass->errors, $actor), $this->acyDrainMessages())));
 		}
 
 		$campaign                 = new \stdClass();
@@ -129,7 +135,7 @@ final class CreateCampaignTool extends AbstractTool
 		if (empty($campaignId)) {
 			$mailClass->delete([(int) $mailId]);
 
-			return ToolResult::error('CampaignClass::save() failed (the mail row was removed again): ' . implode('; ', array_merge($campaignClass->errors, $this->acyDrainMessages())));
+			return ToolResult::error('CampaignClass::save() failed (the mail row was removed again): ' . implode('; ', array_merge($this->acyCleanVendorErrors((array) $campaignClass->errors, $actor), $this->acyDrainMessages())));
 		}
 
 		if ($lists['ids'] !== []) {

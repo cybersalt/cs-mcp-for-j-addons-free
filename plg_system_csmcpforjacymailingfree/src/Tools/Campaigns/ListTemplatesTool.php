@@ -26,6 +26,9 @@ final class ListTemplatesTool extends AbstractTool
 
 	private const TYPES = ['template', 'welcome', 'unsubscribe', 'notification', 'override', 'automation', 'followup', 'mailbox_action', 'scenario'];
 
+	/** Mail types that only AcyMailing Enterprise features create. */
+	public const ENTERPRISE_TYPES = ['override', 'automation', 'followup', 'mailbox_action', 'scenario'];
+
 	public function getName(): string { return 'list_acym_templates'; }
 
 	public function getDescription(): string
@@ -34,7 +37,7 @@ final class ListTemplatesTool extends AbstractTool
 			. 'template_id: id, name, subject, whether it is a drag-and-drop template, thumbnail, and body size. '
 			. 'Pass type to list other non-campaign mails instead: welcome / unsubscribe (attached to lists), '
 			. 'notification (system emails such as acy_confirm), override (Joomla core email overrides), '
-			. 'automation, followup. Set include_body: true for the HTML.';
+			. 'automation, followup. Set include_body: true for the HTML. Overrides need AcyMailing\'s Emails override page.';
 	}
 
 	public function getInputSchema(): array
@@ -57,15 +60,31 @@ final class ListTemplatesTool extends AbstractTool
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
-		$this->acyRequire($actor, 'mails', 'campaigns');
+		$type = \in_array($arguments['type'] ?? '', self::TYPES, true) ? $arguments['type'] : 'template';
+
+		// Email overrides replace Joomla's own emails and have their own page in
+		// AcyMailing (Emails override); the rest sit under Templates or Emails.
+		if ($type === 'override') {
+			$this->acyRequire($actor, 'override');
+		} else {
+			$this->acyRequire($actor, 'mails', 'campaigns');
+		}
 
 		if ($this->acyAdminBase() === null) {
 			return $this->notInstalledError();
 		}
 
-		$type = \in_array($arguments['type'] ?? '', self::TYPES, true) ? $arguments['type'] : 'template';
-		$rows = $this->db->setQuery(
-			'SELECT id, name, subject, type, drag_editor, thumbnail, creation_date, language, parent_id, body FROM '
+		// Overrides, automation, follow-up, scenario and mailbox-action mails
+		// belong to AcyMailing Enterprise features.
+		if (\in_array($type, self::ENTERPRISE_TYPES, true) && $this->acyLevelRank($level = $this->acyLevel()) < 2) {
+			return ToolResult::error('"' . $type . '" mails belong to an AcyMailing Enterprise feature, and this site runs ' . ucfirst($level) . ' (as AcyMailing\'s own edition check reports).');
+		}
+
+		// Bodies are only read when asked for; the size comes from SQL.
+		$withBody = !empty($arguments['include_body']);
+		$rows     = $this->db->setQuery(
+			'SELECT id, name, subject, type, drag_editor, thumbnail, creation_date, language, parent_id, LENGTH(body) AS body_bytes'
+			. ($withBody ? ', body' : '') . ' FROM '
 			. $this->acyQn($this->acyTable('mail')) . ' WHERE type = ' . $this->db->quote($type) . ' ORDER BY id'
 		)->loadAssocList() ?: [];
 
@@ -76,10 +95,7 @@ final class ListTemplatesTool extends AbstractTool
 			if ($search !== '' && !str_contains(strtolower($r['name'] . ' ' . $r['subject']), $search)) {
 				continue;
 			}
-			$r['body_bytes'] = \strlen((string) $r['body']);
-			if (empty($arguments['include_body'])) {
-				unset($r['body']);
-			}
+			$r['body_bytes']  = $withBody ? \strlen((string) $r['body']) : (int) $r['body_bytes'];
 			$r['id']          = (int) $r['id'];
 			$r['drag_editor'] = (int) $r['drag_editor'];
 			$out[]            = $r;

@@ -36,6 +36,9 @@ final class SendTestEmailTool extends AbstractTool
 
 	private const MAX_ADDRESSES = 5;
 
+	/** Test sends per hour across the site (counted from AcyMailing's own test_sent history rows). */
+	private const MAX_PER_HOUR = 25;
+
 	public function getName(): string { return 'send_acym_test_email'; }
 
 	public function getDescription(): string
@@ -46,7 +49,11 @@ final class SendTestEmailTool extends AbstractTool
 			. 'sent and to whom. Test sends do not touch the queue, do not mark the campaign sent and do not count '
 			. 'in campaign statistics. An address that is not a subscriber yet is created as one (AcyMailing does '
 			. 'this too) with no lists and no emails sent to it; the response lists any such creations so they can '
-			. 'be removed. Optional test_note is shown at the top of the test email.';
+			. 'be removed. Optional test_note is shown at the top of the test email. The preview shows the envelope '
+			. '(From, Reply-To, bounce address, BCC); a mail with a BCC also needs allow_bcc: true. A campaign needs '
+			. 'AcyMailing\'s Emails page; any other mail (by mail_id) the page that edits it: Templates, Emails override, '
+			. 'Lists (welcome/unsubscribe), Automation, Scenario, Mailbox actions or Configuration (notifications). '
+			. 'At most 25 test emails per hour on the site.';
 	}
 
 	public function getInputSchema(): array
@@ -60,6 +67,7 @@ final class SendTestEmailTool extends AbstractTool
 				'addresses'   => ['type' => 'array', 'items' => ['type' => 'string'], 'minItems' => 1, 'maxItems' => self::MAX_ADDRESSES],
 				'test_note'   => ['type' => 'string'],
 				'confirm'     => ['type' => 'boolean', 'description' => 'Must be true to actually send.'],
+				'allow_bcc'   => ['type' => 'boolean', 'description' => 'Required when the mail has a BCC address (shown in the preview\'s envelope).'],
 			],
 			'additionalProperties' => false,
 		];
@@ -98,6 +106,28 @@ final class SendTestEmailTool extends AbstractTool
 			return ToolResult::error('Pass a campaign_id or mail_id that exists.');
 		}
 
+		// The page that owns this mail in AcyMailing. A campaign is sent from
+		// Emails; any other mail only by id, from the page that edits it.
+		$type = (string) $mail['type'];
+		if (!empty($arguments['campaign_id'])) {
+			$this->acyRequire($actor, 'campaigns');
+		} else {
+			$this->acyRequire($actor, match ($type) {
+				'template'               => 'mails',
+				'override'               => 'override',
+				'welcome', 'unsubscribe' => 'lists',
+				'automation'             => 'automation',
+				'scenario'               => 'scenarios',
+				'mailbox_action'         => 'bounces',
+				'notification'           => 'configuration',
+				default                  => 'campaigns',
+			});
+		}
+		if (\in_array($type, \Cybersalt\Plugin\System\Csmcpforjacymailingfree\Tools\Campaigns\ListTemplatesTool::ENTERPRISE_TYPES, true)
+			&& $this->acyLevelRank($level = $this->acyLevel()) < 2) {
+			return ToolResult::error('"' . $type . '" mails belong to an AcyMailing Enterprise feature, and this site runs ' . ucfirst($level) . '.');
+		}
+
 		$addresses = [];
 		foreach ((array) $arguments['addresses'] as $a) {
 			$a = strtolower(trim((string) $a));
@@ -116,15 +146,26 @@ final class SendTestEmailTool extends AbstractTool
 			$plan[] = ['address' => $a, 'existing_subscriber_id' => ($s = $this->acyFindSubscriber(null, $a)) ? (int) $s['id'] : null];
 		}
 
+		$hasBcc = trim((string) ($mail['bcc'] ?? '')) !== '';
+
 		if (($arguments['confirm'] ?? false) !== true) {
 			return ToolResult::json([
 				'ok'      => false,
 				'sent'    => false,
 				'mail'    => ['id' => $mailId, 'subject' => $mail['subject'], 'type' => $mail['type']],
+				'envelope' => $this->acyEnvelope($mail),
 				'would_send_to' => $plan,
 				'mailer'  => $this->acyMailerSummary(),
-				'message' => 'Nothing sent. Re-run with confirm: true to send these test emails.',
+				'message' => 'Nothing sent. Re-run with confirm: true' . ($hasBcc ? ' and allow_bcc: true' : '') . ' to send these test emails.',
 			]);
+		}
+		if ($hasBcc && ($arguments['allow_bcc'] ?? false) !== true) {
+			return ToolResult::error('This mail sends a blind copy of every email to "' . ($mail['bcc'] ?? '') . '". Nothing was sent. If that is intended, re-run with allow_bcc: true.');
+		}
+
+		$recent = $this->sentLastHour();
+		if ($recent + count($addresses) > self::MAX_PER_HOUR) {
+			return ToolResult::error($recent . ' test emails were sent on this site in the last hour; the limit is ' . self::MAX_PER_HOUR . ' an hour. Nothing was sent. Try again later.');
 		}
 
 		$userClass = $this->acyUserClass();
@@ -132,7 +173,7 @@ final class SendTestEmailTool extends AbstractTool
 		$results   = [];
 		$created   = [];
 
-		$this->withSiteRoot(function () use ($plan, $mailId, $arguments, $userClass, $history, &$results, &$created): void {
+		$this->withSiteRoot(function () use ($plan, $mailId, $arguments, $userClass, $history, $actor, &$results, &$created): void {
 			foreach ($plan as $p) {
 				$receiver = $p['existing_subscriber_id'] ? $userClass->getOneById($p['existing_subscriber_id']) : null;
 				if (!$receiver) {
@@ -142,12 +183,20 @@ final class SendTestEmailTool extends AbstractTool
 					$new->language = $this->acyDefaultLanguage();
 					$uid = $userClass->save($new);
 					if (empty($uid)) {
-						$results[] = ['address' => $p['address'], 'sent' => false, 'error' => 'could not create subscriber: ' . implode('; ', $userClass->errors)];
+						$results[] = ['address' => $p['address'], 'sent' => false, 'error' => 'could not create subscriber: ' . implode('; ', $this->acyCleanVendorErrors((array) $userClass->errors, $actor))];
 						continue;
 					}
 					$created[] = ['id' => (int) $uid, 'email' => $p['address']];
 					$receiver  = $userClass->getOneById((int) $uid);
 				}
+
+				// Checked again before each email, so calls running side by side
+				// can't all pass the check above.
+				if ($this->sentLastHour() >= self::MAX_PER_HOUR) {
+					$results[] = ['address' => $p['address'], 'sent' => false, 'error' => 'not sent: the limit of ' . self::MAX_PER_HOUR . ' test emails an hour was reached'];
+					continue;
+				}
+				$this->recordSend();
 
 				$mailer         = new \AcyMailing\Helpers\MailerHelper();
 				$mailer->report = false;
@@ -155,7 +204,7 @@ final class SendTestEmailTool extends AbstractTool
 					$ok = $mailer->sendOne($mailId, $receiver, ['isTest' => true, 'testNote' => (string) ($arguments['test_note'] ?? '')]);
 				} catch (\Throwable $e) {
 					$ok = false;
-					$mailer->reportMessage = $e->getMessage();
+					$mailer->reportMessage = $this->exceptionTextForClient($e, $actor);
 				}
 				if ($ok) {
 					$history->insert((int) $receiver->id, 'test_sent', [], $mailId);
@@ -182,6 +231,46 @@ final class SendTestEmailTool extends AbstractTool
 			'vendor_messages'     => $this->acyDrainMessages(),
 			'note'                => 'A "sent" result means the mailer accepted the message, not that it was delivered.',
 		]);
+	}
+
+	/**
+	 * Test emails sent in the last hour: the larger of AcyMailing's test_sent
+	 * history rows and this add-on's own log, which is kept in its plugin row
+	 * so deleting the test subscribers (and their history) doesn't reset it.
+	 */
+	private function sentLastHour(): int
+	{
+		$history = (int) $this->db->setQuery(
+			'SELECT COUNT(*) FROM ' . $this->acyQn($this->acyTable('history'))
+			. ' WHERE ' . $this->acyQn('action') . ' = ' . $this->db->quote('test_sent') . ' AND ' . $this->acyQn('date') . ' > ' . (time() - 3600)
+		)->loadResult();
+
+		return max($history, \count($this->sendLog()));
+	}
+
+	/** @return array<int,int> timestamps of this add-on's test emails in the last hour */
+	private function sendLog(): array
+	{
+		$params = json_decode((string) $this->db->setQuery($this->pluginRow('params'))->loadResult(), true) ?: [];
+		$cutoff = time() - 3600;
+
+		return array_values(array_filter(array_map('intval', (array) ($params['test_send_log'] ?? [])), static fn (int $t): bool => $t > $cutoff));
+	}
+
+	private function recordSend(): void
+	{
+		$params = json_decode((string) $this->db->setQuery($this->pluginRow('params'))->loadResult(), true) ?: [];
+		$params['test_send_log'] = array_merge($this->sendLog(), [time()]);
+
+		$this->db->setQuery(
+			'UPDATE #__extensions SET params = ' . $this->db->quote((string) json_encode($params))
+			. " WHERE type = 'plugin' AND folder = 'system' AND element = 'csmcpforjacymailingfree'"
+		)->execute();
+	}
+
+	private function pluginRow(string $column): string
+	{
+		return 'SELECT ' . $this->acyQn($column) . " FROM #__extensions WHERE type = 'plugin' AND folder = 'system' AND element = 'csmcpforjacymailingfree'";
 	}
 
 	/** Remove subscriber keys (plain or quoted-printable) and cap the length. */

@@ -114,12 +114,12 @@ final class UpdateSubscriberTool extends AbstractTool
 			return ToolResult::error('Nothing to update.');
 		}
 
-		$class = $this->acyUserClass(['fire_triggers' => (bool) ($arguments['fire_triggers'] ?? false)]);
+		$class = $this->acyUserClass(['fire_triggers' => ($arguments['fire_triggers'] ?? false) === true]);
 		$count = (int) $this->db->setQuery('SELECT COUNT(*) FROM ' . $this->acyQn($this->acyTable('user')))->loadResult();
 		$saved = $this->withSiteRoot(fn () => $class->save($user));
 
 		if ((int) $saved !== $id) {
-			return ToolResult::error('UserClass::save() did not update subscriber ' . $id . ': ' . implode('; ', array_merge($class->errors, $this->acyDrainMessages())));
+			return ToolResult::error('UserClass::save() did not update subscriber ' . $id . ': ' . implode('; ', array_merge($this->acyCleanVendorErrors((array) $class->errors, $actor), $this->acyDrainMessages())));
 		}
 
 		$after   = $this->acyFindSubscriber($id, null) ?? [];

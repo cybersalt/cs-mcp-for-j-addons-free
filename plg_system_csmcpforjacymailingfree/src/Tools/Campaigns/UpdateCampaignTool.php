@@ -64,6 +64,12 @@ final class UpdateCampaignTool extends AbstractTool
 	{
 		$this->acyRequire($actor, 'campaigns');
 
+		// The core does not enforce additionalProperties, so an undeclared key
+		// (headers, say) would otherwise be accepted silently.
+		if (method_exists($this, 'refuseUnknownArguments')) {
+			$this->refuseUnknownArguments($arguments);
+		}
+
 		if ($this->acyAdminBase() === null) {
 			return $this->notInstalledError();
 		}
@@ -77,7 +83,7 @@ final class UpdateCampaignTool extends AbstractTool
 			return ToolResult::error('No AcyMailing campaign with id ' . $cid . '.');
 		}
 		$mailId = (int) $campaign['mail_id'];
-		$queued = (int) $this->db->setQuery('SELECT COUNT(*) FROM ' . $this->acyQn($this->acyTable('queue')) . ' WHERE mail_id = ' . $mailId)->loadResult();
+		$queued = $this->acyQueuedCount($mailId);
 		if ((int) $campaign['draft'] !== 1 || (int) $campaign['sent'] === 1 || $queued > 0) {
 			return ToolResult::error('Campaign ' . $cid . ' is not an unsent draft (draft=' . $campaign['draft'] . ', sent=' . $campaign['sent'] . ', queued=' . $queued . '). Only drafts are editable.');
 		}
@@ -110,7 +116,7 @@ final class UpdateCampaignTool extends AbstractTool
 			$mailClass = new \AcyMailing\Classes\MailClass();
 			$saved     = $mailClass->save($mail);
 			if ((int) $saved !== $mailId) {
-				return ToolResult::error('MailClass::save() did not update mail ' . $mailId . ': ' . implode('; ', array_merge($mailClass->errors, $this->acyDrainMessages())));
+				return ToolResult::error('MailClass::save() did not update mail ' . $mailId . ': ' . implode('; ', array_merge($this->acyCleanVendorErrors((array) $mailClass->errors, $actor), $this->acyDrainMessages())));
 			}
 		}
 

@@ -44,7 +44,8 @@ final class CancelCampaignSendingTool extends AbstractTool
 			. 'Queue screen\'s Cancel button does. Emails already sent stay sent. If nothing had been sent yet the '
 			. 'campaign returns to an editable draft and its empty statistics row is removed; otherwise it stays '
 			. 'sent with total_subscribers corrected to the number actually sent. Requires confirm: true; without it '
-			. 'reports how many queued emails would be cancelled.';
+			. 'reports how many queued emails would be cancelled. Refused when nothing is queued (as AcyMailing only '
+			. 'offers Cancel on queued campaigns) and for automatic campaigns.';
 	}
 
 	public function getInputSchema(): array
@@ -78,8 +79,26 @@ final class CancelCampaignSendingTool extends AbstractTool
 		}
 		$mailId  = (int) $campaign['mail_id'];
 		$t       = fn (string $s): string => $this->acyQn($this->acyTable($s));
-		$queued  = (int) $this->db->setQuery('SELECT COUNT(*) FROM ' . $t('queue') . ' WHERE mail_id = ' . $mailId)->loadResult();
-		$hasStat = (int) $this->db->setQuery('SELECT COUNT(*) FROM ' . $t('user_stat') . ' WHERE mail_id = ' . $mailId)->loadResult();
+		$queued  = $this->acyQueuedCount($mailId);
+		// Delivered to anyone yet? Detailed rows can have been purged (the
+		// "delete detailed stats" setting), so the mail_stat totals count too,
+		// and translations count as the same campaign.
+		$family  = implode(',', $this->acyMailFamily($mailId));
+		$hasStat = max(
+			(int) $this->db->setQuery('SELECT COUNT(*) FROM ' . $t('user_stat') . ' WHERE mail_id IN (' . $family . ')')->loadResult(),
+			(int) $this->db->setQuery('SELECT COALESCE(SUM(sent), 0) FROM ' . $t('mail_stat') . ' WHERE mail_id IN (' . $family . ')')->loadResult()
+		);
+
+		// AcyMailing only offers Cancel on a campaign that is in the queue. Run
+		// on anything else, its statements would switch a disabled automatic
+		// campaign back on, or turn a sent campaign whose detailed statistics
+		// were purged back into a draft that could be sent to everyone again.
+		if ($queued === 0) {
+			return ToolResult::error('Nothing of campaign ' . $cid . ' is waiting in the queue, so there is nothing to cancel. Nothing was changed. (To stop a scheduled campaign that has not fired yet, use cancel_acym_campaign_schedule.)');
+		}
+		if ($campaign['sending_type'] === 'auto') {
+			return ToolResult::error('Campaign ' . $cid . ' is an automatic campaign (Enterprise); its queued mails belong to the generated child campaigns. Cancel those in AcyMailing\'s Queue. Nothing was changed.');
+		}
 
 		if (($arguments['confirm'] ?? false) !== true) {
 			return ToolResult::json([
@@ -89,7 +108,7 @@ final class CancelCampaignSendingTool extends AbstractTool
 			]);
 		}
 
-		$this->db->setQuery('DELETE FROM ' . $t('queue') . ' WHERE mail_id = ' . $mailId)->execute();
+		$this->db->setQuery('DELETE FROM ' . $t('queue') . ' WHERE mail_id IN (' . $family . ')')->execute();
 		$removed = $this->db->getAffectedRows();
 		$this->db->setQuery('UPDATE ' . $t('mail_stat') . ' SET total_subscribers = sent WHERE mail_id = ' . $mailId)->execute();
 		$this->db->setQuery('UPDATE ' . $t('campaign') . ' SET active = 1 WHERE mail_id = ' . $mailId)->execute();
@@ -101,7 +120,7 @@ final class CancelCampaignSendingTool extends AbstractTool
 		$after = $this->acyCampaignRow($cid);
 
 		return ToolResult::json([
-			'ok'               => (int) $this->db->setQuery('SELECT COUNT(*) FROM ' . $t('queue') . ' WHERE mail_id = ' . $mailId)->loadResult() === 0,
+			'ok'               => $this->acyQueuedCount($mailId) === 0,
 			'cancelled'        => $removed,
 			'already_delivered_to' => $hasStat,
 			'returned_to_draft' => $hasStat === 0,

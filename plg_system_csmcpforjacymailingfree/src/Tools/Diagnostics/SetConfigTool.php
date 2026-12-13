@@ -41,8 +41,11 @@ use Joomla\CMS\User\User;
  *    (Controllers/Configuration/Listing.php::resetQueueProcess).
  *  - What runs on or is written to the server (sendmail command, report path,
  *    upload folder and file types, PHP overrides): never via MCP.
- *  - Who may use AcyMailing (acl_*) and where mail is sent with the stored
- *    password (SMTP/bounce host, port, username): Super Users only.
+ *  - Who may use AcyMailing (acl_*), where mail is sent with the stored
+ *    password (SMTP/bounce host, port, username, connection) and everything
+ *    in AcyMailing's own removeAdminOnlySettings() list: Super Users only.
+ *  - A changed mail/bounce server, port or connection security clears the
+ *    stored password, as handleConnectionPasswords() does in the vendor save.
  *  - Keys that do not exist yet, unless create: true.
  *  - Names that differ from a real key only in case or by non-ASCII letters.
  *    The column's collation treats them as that key, so `LEVEL` or `lével`
@@ -57,10 +60,16 @@ final class SetConfigTool extends AbstractTool
 	{
 		return match ($key) {
 			'queue_type'       => $value !== 'manual' ? 'essential' : null,
-			'multilingual'     => $value === '1' ? 'essential' : null,
+			// AcyMailing reads these flags with empty(), so any non-empty value
+			// other than "0" switches them on.
+			'multilingual'     => !empty($value) ? 'essential' : null,
 			'captcha'          => $value !== '' && $value !== 'none' ? 'essential' : null,
 			'display_built_by' => $value === '0' ? 'essential' : null,
 			'queue_batch_auto' => (int) $value > 1 ? 'enterprise' : null,
+			// Shown only from Essential in AcyMailing's Configuration (data.php,
+			// queue.php), but honoured by the cron on any edition.
+			'delete_stats_enabled' => !empty($value) ? 'essential' : null,
+			'delete_stats', 'queue_delete_days' => 'essential',
 			default            => null,
 		};
 	}
@@ -74,8 +83,12 @@ final class SetConfigTool extends AbstractTool
 			. 'and licence state (writing `level` would unlock paid features without a licence), every '
 			. 'credential, cron activation keys (saving them makes AcyMailing call acymailing.com), settings that control what runs on or is written to the server (sendmail_path, cron_savepath, uploadfolder, allowed_files, php_overrides), and values the '
 			. 'vendor only allows on a higher edition (non-manual queue_type, multilingual, captcha, hiding the '
-			. 'built-by footer need Essential; queue_batch_auto > 1 needs Enterprise). Unknown keys are refused '
-			. 'unless create: true. acl_* and the SMTP and bounce host, port and username need a Super User. The vendor strips HTML tags from every value. After writing, the tool re-reads '
+			. 'built-by footer and the delete-statistics and queue-cleanup periods need Essential; queue_batch_auto > 1 needs Enterprise). Unknown keys are refused '
+			. 'unless create: true. The settings AcyMailing keeps for administrators need a Super User: acl_*, mailer_method, '
+			. 'every smtp_/amazon_/sendmail_/provider (acymailer, brevo, elasticemail, google, mailgun, outlook, postmark, '
+			. 'sendgrid, sendinblue) setting, the bounce server and connection, autologin, rest_api, allowed_hosts and the '
+			. 'admin URL. As in AcyMailing, changing a mail or bounce server, port or connection security clears its stored '
+			. 'password and sign-in (OAuth) tokens (re-enter or reconnect in AcyMailing). The vendor strips HTML tags from every value. After writing, the tool re-reads '
 			. 'the table and proves that no other setting changed. dry_run: true shows what would be written.';
 	}
 
@@ -112,7 +125,7 @@ final class SetConfigTool extends AbstractTool
 			return ToolResult::error('values must be a non-empty object of {name: value}.');
 		}
 
-		$create  = (bool) ($arguments['create'] ?? false);
+		$create  = ($arguments['create'] ?? false) === true;
 		$before  = $this->acyConfigAll();
 		$byLower = array_change_key_case(array_combine(array_keys($before), array_keys($before)), CASE_LOWER);
 		$isSuper = $actor->authorise('core.admin');
@@ -147,8 +160,8 @@ final class SetConfigTool extends AbstractTool
 				$refused[$key] = 'credential-shaped key - never written through MCP';
 				continue;
 			}
-			if (!$isSuper && (str_starts_with(strtolower($key), 'acl_') || \in_array(strtolower($key), self::$acymConfigSuperUserOnly, true))) {
-				$refused[$key] = 'only a Super User may change who can use AcyMailing or where it sends mail with the stored password';
+			if (!$isSuper && $this->acyIsSuperUserOnlyKey($key)) {
+				$refused[$key] = 'only a Super User may change this: AcyMailing keeps it for administrators (who may use AcyMailing, how and through whom it sends mail, autologin, the REST API and redirect hosts)';
 				continue;
 			}
 			if (!array_key_exists($key, $before) && isset($byLower[strtolower($key)])) {
@@ -173,22 +186,48 @@ final class SetConfigTool extends AbstractTool
 			return ToolResult::json(['ok' => false, 'written' => [], 'refused' => $refused]);
 		}
 
+		// As AcyMailing's own save does: a changed mail server or connection
+		// security clears the stored password, so it is never sent to a new host
+		// or over a weaker connection. The person re-enters it in AcyMailing.
+		$cleared = [];
+		foreach (self::$acymConnectionPasswords as $password => $settings) {
+			// The stored password and OAuth tokens for this connection, if any.
+			$stored = array_values(array_filter(
+				array_merge([$password], self::$acymConnectionTokens[$password] ?? []),
+				static fn (string $k): bool => ($before[$k] ?? '') !== ''
+			));
+			if ($stored === []) {
+				continue;
+			}
+			foreach ($settings as $setting) {
+				if (array_key_exists($setting, $write) && $write[$setting] !== (string) ($before[$setting] ?? '')) {
+					$cleared = array_merge($cleared, $stored);
+					break;
+				}
+			}
+		}
+
 		if (!empty($arguments['dry_run'])) {
-			return ToolResult::json(['ok' => true, 'dry_run' => true, 'would_write' => $diff, 'refused' => $refused]);
+			return ToolResult::json(['ok' => true, 'dry_run' => true, 'would_write' => $diff, 'would_clear_passwords' => $cleared, 'refused' => $refused]);
+		}
+
+		$save = $write;
+		foreach ($cleared as $password) {
+			$save[$password] = '';
 		}
 
 		$ok = false;
 		try {
-			$ok = (bool) acym_config(true)->saveConfig($write);
+			$ok = (bool) acym_config(true)->saveConfig($save);
 		} catch (\Throwable $e) {
-			return ToolResult::error('saveConfig() threw: ' . $e->getMessage());
+			return ToolResult::error('Nothing was saved: ' . $this->exceptionTextForClient($e, $actor));
 		}
 		$messages = $this->acyDrainMessages();
 
 		$after     = $this->acyConfigAll();
 		$collateral = [];
 		foreach ($before as $k => $v) {
-			if (!array_key_exists($k, $write) && ($after[$k] ?? null) !== $v && $k !== 'remindme') {
+			if (!array_key_exists($k, $save) && ($after[$k] ?? null) !== $v && $k !== 'remindme') {
 				$collateral[$k] = ['from' => $v, 'to' => $after[$k] ?? null];
 			}
 		}
@@ -201,6 +240,7 @@ final class SetConfigTool extends AbstractTool
 			'ok'                   => $ok,
 			'written'              => $stored,
 			'refused'              => $refused,
+			'passwords_cleared'    => $cleared === [] ? [] : array_map(static fn (string $p): string => $p . ' (a connection setting changed; re-enter it in AcyMailing\'s Configuration)', $cleared),
 			'other_rows_unchanged' => $collateral === [],
 			'collateral_changes'   => $collateral,
 			'vendor_messages'      => $messages,

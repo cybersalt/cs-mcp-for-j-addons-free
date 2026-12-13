@@ -83,7 +83,7 @@ final class DeleteCampaignTool extends AbstractTool
 			'has_mail_stat'   => $n('mail_stat') > 0,
 		];
 
-		if ((int) $campaign['sent'] === 1 && empty($arguments['allow_sent'])) {
+		if ((int) $campaign['sent'] === 1 && ($arguments['allow_sent'] ?? false) !== true) {
 			return ToolResult::json(['ok' => false, 'deleted' => false, 'blast_radius' => $radius, 'message' => 'Campaign has been sent; deleting it destroys its statistics. Pass allow_sent: true as well as confirm: true if that is intended.']);
 		}
 		if (($arguments['confirm'] ?? false) !== true) {

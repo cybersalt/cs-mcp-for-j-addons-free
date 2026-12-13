@@ -37,7 +37,8 @@ final class SubscribeSubscribersTool extends AbstractTool
 			. 'reported unless allow_resubscribe: true - re-adding an opt-out is a consent problem. Already-subscribed '
 			. 'pairs are left alone. Mail side effects are off by default: send_welcome (each list\'s welcome email, '
 			. 'only to active+confirmed people) and fire_triggers (onAcymAfterUserSubscribe - automations and '
-			. 'follow-ups on Enterprise can queue mail from it). Create unknown people with create_acym_subscriber first.';
+			. 'follow-ups on Enterprise can queue mail from it). On MCP for J 2.17.0+ either option needs "Send mass mail" '
+			. 'switched on in MCP for J\'s Options. Create unknown people with create_acym_subscriber first.';
 	}
 
 	public function getInputSchema(): array
@@ -82,10 +83,14 @@ final class SubscribeSubscribersTool extends AbstractTool
 		if (count($res['ids']) > 500) {
 			return ToolResult::error('At most 500 subscribers per call.');
 		}
+		$welcome = ($arguments['send_welcome'] ?? false) === true;
+		$trigger = ($arguments['fire_triggers'] ?? false) === true;
+		if (($welcome || $trigger) && ($refusal = $this->acyListMailRefusal($actor, count($res['ids']), $welcome ? 'Sending the lists\' welcome emails' : 'Firing subscription triggers (automations, follow-ups, scenarios)')) !== null) {
+			return ToolResult::error($refusal . ' Nothing was changed. Without send_welcome and fire_triggers nothing is mailed.');
+		}
 
-		$allowResub = (bool) ($arguments['allow_resubscribe'] ?? false);
-		$trigger    = (bool) ($arguments['fire_triggers'] ?? false);
-		$class      = $this->acyUserClass(['send_welcome' => (bool) ($arguments['send_welcome'] ?? false), 'fire_triggers' => $trigger]);
+		$allowResub = ($arguments['allow_resubscribe'] ?? false) === true;
+		$class      = $this->acyUserClass(['send_welcome' => $welcome, 'fire_triggers' => $trigger]);
 		$ulTable    = $this->acyQn($this->acyTable('user_has_list'));
 
 		$results = [];

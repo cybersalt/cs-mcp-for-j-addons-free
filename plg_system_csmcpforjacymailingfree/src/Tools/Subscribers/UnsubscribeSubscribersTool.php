@@ -36,7 +36,9 @@ final class UnsubscribeSubscribersTool extends AbstractTool
 			. 'they are on with all_lists: true, via UserClass::unsubscribe(). The subscription row is kept with '
 			. 'status 0 - that is the opt-out record that stops them being re-added - and queued follow-up mail for '
 			. 'those lists is removed. Nothing is mailed by default: send_unsubscribe_email (the list\'s goodbye '
-			. 'email), notify_admins (the acy_notification_unsub admin alert) and fire_triggers are opt-in.';
+			. 'email), notify_admins (the acy_notification_unsub admin alert) and fire_triggers are opt-in. At most 500 '
+			. 'subscribers per call; on MCP for J 2.17.0+ goodbye emails and fire_triggers need "Send mass mail" switched '
+			. 'on in MCP for J\'s Options.';
 	}
 
 	public function getInputSchema(): array
@@ -80,10 +82,16 @@ final class UnsubscribeSubscribersTool extends AbstractTool
 			return ToolResult::error('Pass list_ids (valid ones) or all_lists: true.');
 		}
 
+		$goodbye = ($arguments['send_unsubscribe_email'] ?? false) === true;
+		$trigger = ($arguments['fire_triggers'] ?? false) === true;
+		if (($goodbye || $trigger) && ($refusal = $this->acyListMailRefusal($actor, \count($res['ids']), $goodbye ? 'Sending the lists\' goodbye emails' : 'Firing unsubscribe triggers (automations, follow-ups, scenarios)')) !== null) {
+			return ToolResult::error($refusal . ' Nothing was changed. Without send_unsubscribe_email and fire_triggers nothing is mailed.');
+		}
+
 		$class = $this->acyUserClass([
-			'send_unsubscribe' => (bool) ($arguments['send_unsubscribe_email'] ?? false),
-			'notify_admins'    => (bool) ($arguments['notify_admins'] ?? false),
-			'fire_triggers'    => (bool) ($arguments['fire_triggers'] ?? false),
+			'send_unsubscribe' => $goodbye,
+			'notify_admins'    => ($arguments['notify_admins'] ?? false) === true,
+			'fire_triggers'    => $trigger,
 		]);
 		$ul = $this->acyQn($this->acyTable('user_has_list'));
 

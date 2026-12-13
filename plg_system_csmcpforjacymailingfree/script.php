@@ -159,10 +159,21 @@ class PlgSystemCsmcpforjacymailingfreeInstallerScript implements InstallerScript
 			}
 		}
 
-		// 2. opcache. opcache.restrict_api can make this throw or warn when
-		//    called from outside the configured prefix; treat that as a no-op.
-		if (function_exists('opcache_reset')) {
-			@opcache_reset();
+		// 2. opcache, for this plugin's own files only: opcache_reset() would
+		//    empty the cache for every site sharing the PHP pool.
+		//    opcache.restrict_api can make this throw or warn when called from
+		//    outside the configured prefix; treat that as a no-op.
+		$dir = JPATH_PLUGINS . '/system/csmcpforjacymailingfree';
+		if (function_exists('opcache_invalidate') && is_dir($dir)) {
+			try {
+				foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)) as $file) {
+					if ($file->getExtension() === 'php') {
+						@opcache_invalidate($file->getPathname(), true);
+					}
+				}
+			} catch (\Throwable $e) {
+				// Best effort.
+			}
 		}
 
 		// 3. Joomla's cache groups.

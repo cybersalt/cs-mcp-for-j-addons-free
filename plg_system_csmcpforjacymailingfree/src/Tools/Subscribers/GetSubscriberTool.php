@@ -70,12 +70,22 @@ final class GetSubscriberTool extends AbstractTool
 			'SELECT q.mail_id, q.sending_date, q.try, m.subject FROM ' . $t('queue') . ' q LEFT JOIN ' . $t('mail') . ' m ON m.id = q.mail_id WHERE q.user_id = ' . $id
 		)->loadAssocList() ?: [];
 
-		$stats = $this->db->setQuery(
-			'SELECT COUNT(*) mails, COALESCE(SUM(sent),0) sent, COALESCE(SUM(fail),0) failed, COALESCE(SUM(open > 0),0) opened, COALESCE(SUM(bounce > 0),0) bounced'
-			. ' FROM ' . $t('user_stat') . ' WHERE user_id = ' . $id
-		)->loadAssoc() ?: [];
+		// Per-subscriber delivery records are AcyMailing Essential's detailed
+		// statistics: shown from Essential up, to accounts with the Statistics page.
+		$stats = null;
+		if ($this->acyLevelRank($this->acyLevel()) >= 1) {
+			try {
+				$this->acyRequire($actor, 'stats');
+				$stats = array_map('intval', $this->db->setQuery(
+					'SELECT COUNT(*) mails, COALESCE(SUM(sent),0) sent, COALESCE(SUM(fail),0) failed, COALESCE(SUM(open > 0),0) opened, COALESCE(SUM(bounce > 0),0) bounced'
+					. ' FROM ' . $t('user_stat') . ' WHERE user_id = ' . $id
+				)->loadAssoc() ?: []);
+			} catch (\RuntimeException) {
+				$stats = null;
+			}
+		}
 
-		$hLimit  = (int) ($arguments['history_limit'] ?? 20);
+		$hLimit  = max(0, min(200, (int) ($arguments['history_limit'] ?? 20)));
 		$history = $hLimit > 0 ? ($this->db->setQuery(
 			'SELECT `date`, action, data, source, mail_id, unsubscribe_reason FROM ' . $t('history') . ' WHERE user_id = ' . $id . ' ORDER BY `date` DESC',
 			0,
@@ -86,9 +96,13 @@ final class GetSubscriberTool extends AbstractTool
 		}
 		unset($h);
 
+		// The linked Joomla account's login name and email are Users data: shown
+		// only to an account that may open Joomla's Users manager.
 		$cms = null;
 		if ((int) $row['cms_id'] > 0) {
-			$cms = $this->db->setQuery('SELECT id, username, name, email, block FROM #__users WHERE id = ' . (int) $row['cms_id'])->loadAssoc() ?: ['id' => (int) $row['cms_id'], 'missing' => true];
+			$cms = $actor->authorise('core.manage', 'com_users')
+				? ($this->db->setQuery('SELECT id, username, name, email, block FROM #__users WHERE id = ' . (int) $row['cms_id'])->loadAssoc() ?: ['id' => (int) $row['cms_id'], 'missing' => true])
+				: ['id' => (int) $row['cms_id'], 'details' => 'withheld: needs access to Joomla\'s Users manager'];
 		}
 
 		return ToolResult::json([
@@ -97,7 +111,7 @@ final class GetSubscriberTool extends AbstractTool
 			'fields'               => $fields,
 			'joomla_user'          => $cms,
 			'queued'               => array_map(fn (array $q): array => $this->acyDecodeMail($q), $queue),
-			'delivery_totals'      => array_map('intval', $stats),
+			'delivery_totals'      => $stats ?? 'needs AcyMailing Essential or higher and access to its Statistics page',
 			'history'              => $history,
 			'require_confirmation' => $this->acyRequiresConfirmation(),
 		]);

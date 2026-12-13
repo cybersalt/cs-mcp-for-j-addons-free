@@ -31,6 +31,8 @@ final class CheckSubscriberDuplicatesTool extends AbstractTool
 {
 	use AcymailingBootTrait;
 
+	private const MAX_SCAN = 50000;
+
 	public function getName(): string { return 'check_acym_subscriber_duplicates'; }
 
 	public function getDescription(): string
@@ -73,7 +75,13 @@ final class CheckSubscriberDuplicatesTool extends AbstractTool
 			$where = ' WHERE u.id IN (SELECT user_id FROM ' . $t('user_has_list') . ' WHERE status = 1 AND list_id = ' . (int) $arguments['list_id'] . ')';
 		}
 
-		$rows = $this->db->setQuery('SELECT u.id, u.email, u.active, u.confirmed, u.cms_id FROM ' . $t('user') . ' u' . $where)->loadAssocList() ?: [];
+		// The variant check has to see every address, but only four small
+		// columns, and never more than MAX_SCAN of them in one call.
+		$rows      = $this->db->setQuery('SELECT u.id, u.email, u.active, u.confirmed FROM ' . $t('user') . ' u' . $where . ' ORDER BY u.id', 0, self::MAX_SCAN + 1)->loadAssocList() ?: [];
+		$truncated = count($rows) > self::MAX_SCAN;
+		if ($truncated) {
+			array_pop($rows);
+		}
 
 		$groups  = [];
 		$invalid = [];
@@ -105,8 +113,11 @@ final class CheckSubscriberDuplicatesTool extends AbstractTool
 			$limit
 		)->loadAssocList() ?: [];
 
-		$drift = $this->db->setQuery(
-			'SELECT u.id subscriber_id, u.email subscriber_email, j.id joomla_user_id, j.email joomla_email FROM ' . $t('user') . ' u'
+		// The Joomla account's own email is Users data: only for accounts that
+		// may open Joomla's Users manager.
+		$seeUsers = $actor->authorise('core.manage', 'com_users');
+		$drift    = $this->db->setQuery(
+			'SELECT u.id subscriber_id, u.email subscriber_email, j.id joomla_user_id' . ($seeUsers ? ', j.email joomla_email' : '') . ' FROM ' . $t('user') . ' u'
 			. ' JOIN #__users j ON j.id = u.cms_id' . ($where ? $where . ' AND' : ' WHERE') . ' LOWER(j.email) <> LOWER(u.email)',
 			0,
 			$limit
@@ -114,6 +125,7 @@ final class CheckSubscriberDuplicatesTool extends AbstractTool
 
 		return ToolResult::json([
 			'scanned'                     => count($rows),
+			'scan_truncated_at'           => $truncated ? self::MAX_SCAN : null,
 			'same_mailbox_variants'       => array_slice($variants, 0, $limit),
 			'same_mailbox_group_count'    => count($variants),
 			'extra_copies_per_campaign'   => array_sum(array_map(static fn ($g) => count($g['subscribers']) - 1, $variants)),

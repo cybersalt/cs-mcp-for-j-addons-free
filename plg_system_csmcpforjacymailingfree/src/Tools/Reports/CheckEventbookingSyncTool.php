@@ -61,7 +61,8 @@ final class CheckEventbookingSyncTool extends AbstractTool
 			. 'AcyMailing sync plugin (plg_eventbooking_acym), its default lists, and which published events in '
 			. 'scope feed this list, feed only other lists, or feed NO list (no list on the event and no plugin '
 			. 'default - their registrants reach AcyMailing nowhere). This is the check behind the standard '
-			. 'workaround for Events Booking\'s inability to dedupe Mass Mail across events.';
+			. 'workaround for Events Booking\'s inability to dedupe Mass Mail across events. Needs access to both '
+			. 'AcyMailing\'s Subscribers page and Events Booking\'s back end. At most 200 example emails per bucket.';
 	}
 
 	public function getInputSchema(): array
@@ -90,6 +91,13 @@ final class CheckEventbookingSyncTool extends AbstractTool
 
 		if ($this->acyAdminBase() === null) {
 			return $this->notInstalledError();
+		}
+
+		// The registrant emails are Events Booking's data: the account must be
+		// able to open Events Booking too, not only AcyMailing's Subscribers.
+		// Checked first, so the answer doesn't even say whether it's installed.
+		if (!$actor->authorise('core.manage', 'com_eventbooking')) {
+			return ToolResult::error('Refused: this report lists Events Booking registrants, and the Joomla account this AI app acts for does not have Events Booking\'s "Access Administration Interface" permission (core.manage on com_eventbooking). MCP for J never lets the AI do more than that account could do itself.');
 		}
 
 		$prefix = $this->db->getPrefix();
@@ -125,19 +133,25 @@ final class CheckEventbookingSyncTool extends AbstractTool
 		$registrations = (int) $this->db->setQuery('SELECT COUNT(*)' . $from)->loadResult();
 		$events        = (int) $this->db->setQuery('SELECT COUNT(DISTINCT r.event_id)' . $from)->loadResult();
 		$emails        = array_values(array_unique(array_map(
-			static fn ($e) => strtolower(trim((string) $e)),
+			static fn ($e) => mb_strtolower(trim((string) $e)),
 			$this->db->setQuery('SELECT r.email' . $from)->loadColumn() ?: []
 		)));
 
 		// Mass Mail sends once per registration row per event (its dedupe cannot cross events).
 		$massMail = (int) $this->db->setQuery('SELECT COUNT(*) FROM (SELECT r.event_id, LOWER(r.email) em' . $from . ' GROUP BY r.event_id, LOWER(r.email)) x')->loadResult();
 
+		// Only the subscribers whose email is a registrant's, in chunks, rather
+		// than every subscriber on the site.
 		$acy = [];
-		foreach ($this->db->setQuery(
-			'SELECT LOWER(u.email) em, u.active, u.confirmed, ul.status FROM ' . $this->acyQn($this->acyTable('user')) . ' u'
-			. ' LEFT JOIN ' . $this->acyQn($this->acyTable('user_has_list')) . ' ul ON ul.user_id = u.id AND ul.list_id = ' . $listId
-		)->loadAssocList() ?: [] as $r) {
-			$acy[$r['em']] = $r;
+		foreach (array_chunk($emails, 500) as $chunk) {
+			foreach ($this->db->setQuery(
+				'SELECT LOWER(u.email) em, u.active, u.confirmed, ul.status FROM ' . $this->acyQn($this->acyTable('user')) . ' u'
+				. ' LEFT JOIN ' . $this->acyQn($this->acyTable('user_has_list')) . ' ul ON ul.user_id = u.id AND ul.list_id = ' . $listId
+				. ' WHERE LOWER(u.email) IN (' . implode(',', array_map(fn (string $e): string => $this->db->quote($e), $chunk)) . ')'
+			)->loadAssocList() ?: [] as $r) {
+				// Keyed the same way as the registrant list (PHP's Unicode lower case).
+				$acy[mb_strtolower(trim((string) $r['em']))] = $r;
+			}
 		}
 
 		$conf    = $this->acyRequiresConfirmation();
@@ -157,7 +171,7 @@ final class CheckEventbookingSyncTool extends AbstractTool
 			}
 		}
 
-		$sample = (int) ($arguments['sample'] ?? 20);
+		$sample = max(0, min(200, (int) ($arguments['sample'] ?? 20)));
 		$out    = [];
 		foreach ($buckets as $k => $v) {
 			$out[$k] = ['count' => count($v), 'sample' => array_slice($v, 0, $sample)];

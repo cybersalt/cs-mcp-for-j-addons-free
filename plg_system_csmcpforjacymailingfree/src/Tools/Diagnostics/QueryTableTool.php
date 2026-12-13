@@ -30,9 +30,17 @@ use Joomla\CMS\User\User;
  *     `WHERE key LIKE 'a%'` would be an extraction oracle. In
  *     #__acym_configuration the `value` of any credential-shaped row is
  *     replaced, and `value` cannot be filtered on.
+ *     The row's `name` is always read, even when the caller didn't ask for it,
+ *     because the redaction is decided by name: selecting only `value` must not
+ *     hand out the SMTP password.
  *  4. #__acym_mail text columns are decoded from AcyMailing's double encoding
  *     unless raw: true, so subjects read as written. mail_archive is not stored
  *     that way.
+ *  5. Tables behind a paid edition's feature (detailed statistics: Essential;
+ *     segments, automations, follow-ups, scenarios, mailbox actions, email
+ *     overrides: Enterprise) are refused below that edition, as acym_level()
+ *     decides. AcyMailing records some of them on every edition but only shows
+ *     them from Essential up, and the Pro add-on's tools refuse them too.
  */
 final class QueryTableTool extends AbstractTool
 {
@@ -50,7 +58,9 @@ final class QueryTableTool extends AbstractTool
 			. 'order_by, order_dir, limit (max 500), offset. Credentials are always withheld: subscriber `key` '
 			. '(it authorises unsubscribe/profile links), mailbox passwords, add-on settings, and the value of '
 			. 'any credential-shaped configuration row; those columns cannot be filtered or sorted on either. '
-			. 'Mail name/subject/body/preheader are decoded from AcyMailing\'s double-UTF-8 storage unless raw: true.';
+			. 'Mail name/subject/body/preheader are decoded from AcyMailing\'s double-UTF-8 storage unless raw: true. '
+			. 'Tables for paid features (detailed statistics: Essential; segments, automations, follow-ups, scenarios, '
+			. 'mailbox actions, email overrides: Enterprise) need that AcyMailing edition, as in AcyMailing itself.';
 	}
 
 	public function getInputSchema(): array
@@ -105,6 +115,16 @@ final class QueryTableTool extends AbstractTool
 		}
 		$this->acyRequire($actor, ...(self::$acymTableAreas[$table] ?? ['configuration']));
 
+		$needs = ListTablesTool::tableEdition($table);
+		if ($needs !== 'starter') {
+			$level = $this->acyLevel();
+			if ($this->acyLevelRank($level) < $this->acyLevelRank($needs)) {
+				return ToolResult::error('#__acym_' . $table . ' holds data for an AcyMailing ' . ucfirst($needs) . ' feature, and this site runs '
+					. ucfirst($level) . ' (as AcyMailing\'s own edition check reports; an expired trial counts as Starter). '
+					. 'AcyMailing only shows this data on ' . ucfirst($needs) . ' or higher, so this tool does not read it either.');
+			}
+		}
+
 		if (!$this->acyTableExists($table)) {
 			return ToolResult::error('Table #__acym_' . $table . ' does not exist on this install (mail_stat_detail is AcyMailing 11+ only).');
 		}
@@ -130,7 +150,19 @@ final class QueryTableTool extends AbstractTool
 			}
 		}
 
-		$q = $this->db->getQuery(true)->select($this->acyQn($wanted))->from($this->acyQn($full));
+		// Redaction in #__acym_configuration goes by the row's name, so the name
+		// is read even when only `value` was asked for, and dropped again below.
+		$addedName = $table === 'configuration' && !\in_array('name', $wanted, true);
+		$select    = $addedName ? array_merge($wanted, ['name']) : $wanted;
+
+		$q = $this->db->getQuery(true)->select($this->acyQn($select))->from($this->acyQn($full));
+
+		// Mails that only Enterprise features create (overrides, automation,
+		// follow-up, scenario and mailbox-action mails) stay out below Enterprise.
+		$hiddenTypes = $table === 'mail' && $this->acyLevelRank($this->acyLevel()) < 2;
+		if ($hiddenTypes) {
+			$q->whereNotIn($this->acyQn('type'), \Cybersalt\Plugin\System\Csmcpforjacymailingfree\Tools\Campaigns\ListTemplatesTool::ENTERPRISE_TYPES, \Joomla\Database\ParameterType::STRING);
+		}
 
 		foreach ((array) ($arguments['where'] ?? []) as $i => $w) {
 			$col = (string) ($w['column'] ?? '');
@@ -177,8 +209,11 @@ final class QueryTableTool extends AbstractTool
 			if ($decode) {
 				$r = $this->acyDecodeMail($r);
 			}
-			if ($table === 'configuration' && isset($r['name'], $r['value']) && $this->acyIsSecretName((string) $r['name'])) {
-				$r['value'] = ['redacted' => true, 'set' => $r['value'] !== ''];
+			if ($table === 'configuration' && array_key_exists('value', $r) && $this->acyIsSecretName((string) ($r['name'] ?? ''))) {
+				$r['value'] = ['redacted' => true, 'set' => (string) $r['value'] !== ''];
+			}
+			if ($addedName) {
+				unset($r['name']);
 			}
 		}
 		unset($r);
@@ -190,6 +225,7 @@ final class QueryTableTool extends AbstractTool
 			'offset'           => $offset,
 			'decoded'          => $decode,
 			'withheld_columns' => $redacted,
+			'enterprise_mail_types_hidden' => $hiddenTypes,
 			'rows'             => $rows,
 		]);
 	}

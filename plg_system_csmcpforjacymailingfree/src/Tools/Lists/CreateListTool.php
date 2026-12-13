@@ -78,7 +78,7 @@ final class CreateListTool extends AbstractTool
 		$msgs   = $this->acyDrainMessages();
 
 		if (empty($id)) {
-			return ToolResult::error('ListClass::save() failed: ' . implode('; ', array_merge($class->errors, $msgs)));
+			return ToolResult::error('ListClass::save() failed: ' . implode('; ', array_merge($this->acyCleanVendorErrors((array) $class->errors, $actor), $msgs)));
 		}
 
 		$after = (int) $this->db->setQuery('SELECT COUNT(*) FROM ' . $this->acyQn($this->acyTable('list')))->loadResult();

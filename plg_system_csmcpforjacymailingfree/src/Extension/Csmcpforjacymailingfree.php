@@ -73,6 +73,7 @@ final class Csmcpforjacymailingfree extends CMSPlugin implements SubscriberInter
 
 		// Sending — every path that can reach a real inbox is confirm-gated
 		\Cybersalt\Plugin\System\Csmcpforjacymailingfree\Tools\Sending\SendTestEmailTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjacymailingfree\Tools\Sending\PreviewCampaignSendTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjacymailingfree\Tools\Sending\QueueCampaignTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjacymailingfree\Tools\Sending\GetQueueStatusTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjacymailingfree\Tools\Sending\CancelCampaignSendingTool::class,

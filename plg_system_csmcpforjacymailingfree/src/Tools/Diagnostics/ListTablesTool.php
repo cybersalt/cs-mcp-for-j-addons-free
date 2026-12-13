@@ -40,9 +40,9 @@ final class ListTablesTool extends AbstractTool
 		'mail_has_list'        => ['campaign mail -> target lists', 'starter'],
 		'queue'                => ['pending sends; PK (mail_id, user_id) is what deduplicates recipients', 'starter'],
 		'mail_stat'            => ['per-mail totals: sent, fail, opens, clicks, bounces, unsubscribes', 'starter'],
-		'user_stat'            => ['per-subscriber per-mail delivery/open record', 'starter'],
-		'url'                  => ['tracked link targets', 'starter'],
-		'url_click'            => ['per-subscriber link clicks', 'starter'],
+		'user_stat'            => ['per-subscriber per-mail delivery/open record (detailed statistics)', 'essential'],
+		'url'                  => ['tracked link targets (link statistics)', 'essential'],
+		'url_click'            => ['per-subscriber link clicks (link statistics)', 'essential'],
 		'history'              => ['subscriber audit trail (created, subscribed, unsubscribed, test_sent...)', 'starter'],
 		'configuration'        => ['settings (name PK / value); credentials redacted row by row', 'starter'],
 		'field'                => ['subscriber field definitions; core rows are name/email/language', 'starter'],
@@ -52,7 +52,7 @@ final class ListTablesTool extends AbstractTool
 		'mail_archive'         => ['archived rendered copies of sent mails', 'starter'],
 		'plugin'               => ['AcyMailing add-on registry; settings redacted', 'starter'],
 		'custom_zone'          => ['saved editor zones', 'starter'],
-		'mail_stat_detail'     => ['anonymised per-mail device/source/time breakdown (11.x only)', 'starter'],
+		'mail_stat_detail'     => ['anonymised per-mail device/source/time breakdown (11.x only)', 'essential'],
 		'segment'              => ['segments', 'enterprise'],
 		'automation'           => ['automations', 'enterprise'],
 		'step'                 => ['automation steps (triggers)', 'enterprise'],
@@ -70,14 +70,20 @@ final class ListTablesTool extends AbstractTool
 		'scenario_history_line'=> ['scenario run log', 'enterprise'],
 	];
 
+	/** The edition whose feature a table belongs to; query_acym_table refuses it below that edition. */
+	public static function tableEdition(string $table): string
+	{
+		return self::DESCRIPTIONS[$table][1] ?? 'starter';
+	}
+
 	public function getName(): string { return 'list_acym_tables'; }
 
 	public function getDescription(): string
 	{
 		return 'List the #__acym_* tables that query_acym_table can read, with row counts, a one-line meaning, '
-			. 'which edition\'s feature writes each one, and which columns are always redacted. Tables used by '
-			. 'Enterprise features exist on every edition (the schema is identical); on Starter they are '
-			. 'normally empty.';
+			. 'which edition\'s feature each one belongs to, and which columns are always redacted. Tables used by '
+			. 'Essential or Enterprise features exist on every edition (the schema is identical), but '
+			. 'query_acym_table reads them only on that edition or higher, as AcyMailing shows them.';
 	}
 
 	public function getInputSchema(): array
