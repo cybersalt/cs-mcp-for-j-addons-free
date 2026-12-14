@@ -89,7 +89,11 @@ final class UpdateCustomerTool extends AbstractTool
 					}
 				}
 
-				$obj->$col = \is_array($val) || \is_object($val) ? json_encode($val) : ($this->hkFiltersColumn('user', (string) $col) ? $this->hkFilterText($val) : $val);
+				try {
+					$obj->$col = \is_array($val) || \is_object($val) ? $this->hkCleanList('user', (string) $col, (array) $val) : $this->hkCleanValue('user', (string) $col, $val);
+				} catch (\InvalidArgumentException $ex) {
+					return ['ok' => false, 'error' => $ex->getMessage() . ' Nothing was saved.'];
+				}
 			}
 
 			if (!$this->hkClass('user')->save($obj)) {

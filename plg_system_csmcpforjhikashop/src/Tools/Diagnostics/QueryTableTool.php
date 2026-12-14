@@ -57,6 +57,9 @@ final class QueryTableTool extends AbstractTool
 	/** table => columns shown only to accounts that may manage users (as the review tools do). */
 	private const PERSONAL = ['vote' => ['vote_email', 'vote_ip']];
 
+	/** table => columns never read, compared or sorted on: the cart's session_id is the shopper's session cookie (HikaShop's administrator never shows it). */
+	private const HIDDEN = ['cart' => ['session_id']];
+
 	public function getName(): string { return 'query_hikashop_table'; }
 
 	public function getDescription(): string
@@ -113,14 +116,16 @@ final class QueryTableTool extends AbstractTool
 		}
 
 		[$area, $adminOnly] = self::AREAS[$table];
+		$isCart             = \in_array($table, ['cart', 'cart_product'], true);
 
-		return $this->hkExec($actor, $area, 'view', function () use ($table, $arguments, $actor): array {
+		// Carts and wish lists share the cart tables: HikaShop checks acl_cart_* or acl_wishlist_* by the cart's type.
+		return $this->hkExec($actor, $isCart ? '' : $area, 'view', function () use ($table, $arguments, $actor, $isCart): array {
 			if (!$this->hkTableExists($table)) {
 				return ['ok' => false, 'error' => '#__hikashop_' . $table . ' does not exist in this database (an older HikaShop or another edition).'];
 			}
 
 			$reveal   = $this->hkMayReveal($arguments, $actor);
-			$schema   = $this->hkColumns($table);
+			$schema   = array_diff_key($this->hkColumns($table), array_flip(self::HIDDEN[$table] ?? []));
 			$db       = $this->db;
 			$cols     = $arguments['columns'] ?? [];
 			$personal = $actor->authorise('core.manage', 'com_users') ? [] : (self::PERSONAL[$table] ?? []);
@@ -142,6 +147,21 @@ final class QueryTableTool extends AbstractTool
 
 			$q     = $db->getQuery(true)->from($db->quoteName('#__hikashop_' . $table));
 			$where = (array) ($arguments['where'] ?? []);
+
+			if ($isCart) {
+				$cartOk = $this->hkAllowed($actor, 'cart', 'view');
+				$wishOk = $this->hkAllowed($actor, 'wishlist', 'view');
+
+				if (!$cartOk && !$wishOk) {
+					$this->hkRequireHikaAcl($actor, 'cart', 'view');
+				}
+
+				$cond = !$wishOk ? 'cart_type <> ' . $db->quote('wishlist') : (!$cartOk ? 'cart_type = ' . $db->quote('wishlist') : null);
+
+				if ($cond !== null) {
+					$q->where($table === 'cart' ? $cond : 'cart_id IN (SELECT cart_id FROM #__hikashop_cart WHERE ' . $cond . ')');
+				}
+			}
 
 			if (\count($where) > 12) {
 				return ['ok' => false, 'error' => 'where: at most 12 conditions.'];
@@ -203,7 +223,7 @@ final class QueryTableTool extends AbstractTool
 				$cols[] = $table . '_type';
 			}
 
-			$q->select($cols ? array_map([$db, 'quoteName'], $cols) : '*');
+			$q->select(array_map([$db, 'quoteName'], $cols ?: array_keys($schema)));
 			$rows = $db->setQuery($q, $this->hkOffset($arguments), $this->hkLimit($arguments))->loadAssocList() ?: [];
 
 			foreach ($rows as &$row) {

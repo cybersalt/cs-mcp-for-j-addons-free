@@ -88,7 +88,11 @@ final class SaveCategoryTool extends AbstractTool
 					return ['ok' => false, 'error' => 'category_namekey cannot be changed (tax rules and settings refer to it). Nothing was saved.'];
 				}
 
-				$obj->$col = \is_array($val) || \is_object($val) ? json_encode($val) : ($this->hkFiltersColumn('category', (string) $col) ? $this->hkFilterText($val) : $val);
+				try {
+					$obj->$col = \is_array($val) || \is_object($val) ? $this->hkCleanList('category', (string) $col, (array) $val) : $this->hkCleanValue('category', (string) $col, $val);
+				} catch (\InvalidArgumentException $ex) {
+					return ['ok' => false, 'error' => $ex->getMessage() . ' Nothing was saved.'];
+				}
 			}
 
 			if (isset($obj->category_parent_id)) {

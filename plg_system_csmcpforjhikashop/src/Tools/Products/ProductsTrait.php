@@ -60,13 +60,18 @@ trait ProductsTrait
 				return [null, 'product_parent_id cannot be changed on an existing product.'];
 			}
 
-			if (\is_array($val) || \is_object($val)) {
-				$val = json_encode($val);
-			} elseif ($this->hkFiltersColumn('product', $col)) {
-				$val = $this->hkFilterText($val);
+			// Buying the product puts the buyer in this Joomla group (HikaShop's "group" plugin): Super Users only,
+			// like the group settings of set_hikashop_config.
+			if ($col === 'product_group_after_purchase' && (string) $val !== '' && (string) $val !== '0'
+				&& !\Joomla\CMS\Factory::getApplication()->getIdentity()->authorise('core.admin')) {
+				return [null, 'product_group_after_purchase (the Joomla group a buyer joins) can only be set by a Super User.'];
 			}
 
-			$obj->$col = $val;
+			try {
+				$obj->$col = \is_array($val) || \is_object($val) ? $this->hkCleanList('product', $col, (array) $val) : $this->hkCleanValue('product', $col, $val);
+			} catch (\InvalidArgumentException $ex) {
+				return [null, $ex->getMessage()];
+			}
 		}
 
 		foreach (['product_sale_start', 'product_sale_end'] as $d) {
@@ -110,12 +115,12 @@ trait ProductsTrait
 			$o->price_value        = (string) $p['value'];
 			$o->price_currency_id  = (int) $cur;
 			$o->price_min_quantity = max(0, (int) ($p['min_quantity'] ?? 0));
-			$o->price_access       = (string) ($p['access'] ?? 'all');
-			$o->price_users        = (string) ($p['users'] ?? '');
-			$o->price_zone_id      = (string) ($p['zone'] ?? '');
+			$o->price_access       = (string) $this->hkCleanValue('price', 'price_access', (string) ($p['access'] ?? 'all'));
+			$o->price_users        = (string) $this->hkCleanValue('price', 'price_users', (string) ($p['users'] ?? ''));
+			$o->price_zone_id      = (string) $this->hkCleanValue('price', 'price_zone_id', (string) ($p['zone'] ?? ''));
 			$o->price_start_date   = (int) ($this->hkTime($p['start'] ?? null, 'prices[' . $i . '].start') ?? 0);
 			$o->price_end_date     = (int) ($this->hkTime($p['end'] ?? null, 'prices[' . $i . '].end') ?? 0);
-			$o->price_site_id      = (string) ($p['site_id'] ?? '');
+			$o->price_site_id      = (string) $this->hkCleanValue('price', 'price_site_id', (string) ($p['site_id'] ?? ''));
 
 			if ((float) $o->price_value == 0.0) {
 				// HikaShop's updatePrices() skips a 0 unless it is written exactly as "0.00000".

@@ -70,7 +70,7 @@ final class CreateCustomerTool extends AbstractTool
 				$obj->user_cms_id = (int) $ju['id'];
 				$obj->user_email  = $ju['email'];
 			} elseif (!empty($arguments['email'])) {
-				$email = trim((string) $arguments['email']);
+				$email = trim($this->hkPlainText((string) $arguments['email']));
 
 				if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
 					return ['ok' => false, 'error' => 'email is not a valid e-mail address. Nothing was created.'];

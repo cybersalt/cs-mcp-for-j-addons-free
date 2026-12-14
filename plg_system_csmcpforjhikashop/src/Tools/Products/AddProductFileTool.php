@@ -121,8 +121,8 @@ final class AddProductFileTool extends AbstractTool
 			}
 
 			$row = (object) [
-				'file_name'          => (string) $this->hkFilterText((string) ($arguments['title'] ?? $name)),
-				'file_description'   => (string) $this->hkFilterText((string) ($arguments['description'] ?? '')),
+				'file_name'          => (string) $this->hkCleanValue('file', 'file_name', (string) ($arguments['title'] ?? $name)),
+				'file_description'   => (string) $this->hkCleanValue('file', 'file_description', (string) ($arguments['description'] ?? '')),
 				'file_path'          => $stored,
 				'file_type'          => $kind === 'image' ? 'product' : 'file',
 				'file_ref_id'        => $pid,

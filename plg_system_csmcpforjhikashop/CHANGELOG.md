@@ -3,6 +3,18 @@
 `plg_system_csmcpforjhikashop`. Versions are independent of every other add-on
 in this repo and of cs-mcp-for-j core — see the repo README for why.
 
+## 🔒 Version 1.0.2 (December 14, 2026)
+
+- 🔒 **Security release from a second independent review.**
+- 🔒 **Every value is cleaned the way HikaShop's own forms clean it**, record by record (codes, names, units, keys, e-mail addresses and links included), for every account, Super Users too. Before, only text-like columns went through Joomla's text filters. Descriptions keep their HTML through Joomla's text filters, and the product description is also cleaned when HikaShop's "safe product description" option is on.
+- 🔒 **`save_hikashop_field` checks a new field the way HikaShop's form does**: the table and field type from HikaShop's own lists, a column name of a-z, 0-9 and _ (starting with a letter, at most 50, not a reserved word, not a column that already exists), and the name and table can't change afterwards.
+- 🔒 **`query_hikashop_table` never shows a cart's session id**, and carts and wish lists follow HikaShop's cart and wish list access levels.
+- 🔒 **The Joomla group a buyer joins after buying a product** (`product_group_after_purchase`) can only be set by a Super User.
+- 🔒 **Links** (product, badge, category canonical) take an http(s) address or a path on the site only.
+- 🐛 **A currency's locale and a custom field's options are saved the way HikaShop saves them** (they were unreadable to HikaShop), and only the settings you give change.
+- 🐛 **Creating a zone with `zone_namekey` is refused with an explanation**: HikaShop's save would change the existing zone with that name instead of creating one. HikaShop makes the name; change it afterwards if needed.
+- 🐛 **Creating a tax rate with a name that already exists is refused** instead of silently overwriting that rate.
+
 ## 🔒 Version 1.0.1 (December 12, 2026)
 
 - 🔒 **Security hardening from an independent review** (no High findings):

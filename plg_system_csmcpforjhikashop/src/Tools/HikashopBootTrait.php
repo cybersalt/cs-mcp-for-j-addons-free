@@ -373,30 +373,309 @@ trait HikashopBootTrait
 		return '••••' . (mb_strlen((string) $value) >= 24 ? mb_substr((string) $value, -4) : '');
 	}
 
-	/** Columns that hold HTML or free text HikaShop shows to shoppers or in its administrator. */
-	protected function hkIsHtmlColumn(string $col): bool
-	{
-		return (bool) preg_match('/(description|comment|answer|reason|_note$|^note$|_text$|message|content|_name$|_title$|_value$|_pseudo$)/i', $col);
-	}
+	/**
+	 * How each column is cleaned before HikaShop's class saves it: what HikaShop 6.8.4's own
+	 * form does for that record (its saveForm() methods clean; class->save(), which the tools
+	 * call, does not), because HikaShop prints many of these columns without escaping.
+	 *  text   strip_tags(), then Joomla's InputFilter "string" clean
+	 *  safe   InputFilter "string" clean only (HikaShop keeps safe HTML)
+	 *  html   Joomla's text filters for the account (HikaShop keeps the HTML as typed)
+	 *  key    a name other rows point to: text, and no < > " ` or control characters
+	 *  lkey   a-z, 0-9 and _ only (HikaShop forces this for order statuses and custom fields)
+	 *  htmlsafe  html, then the safe filter (editor custom fields)
+	 *  url    http(s) or a path on the site
+	 *  email  an e-mail address
+	 *  idlist digits and commas; acllist a-z, 0-9 and commas
+	 * '*' = every column not listed. HikaShop custom fields: safe, html for the editor type.
+	 */
+	private static array $hkClean = [
+		'zone'           => ['*' => 'text', 'zone_namekey' => 'key'],
+		'currency'       => ['*' => 'text', 'currency_symbol' => 'safe', 'currency_format' => 'safe'],
+		'tax'            => ['*' => 'text', 'tax_namekey' => 'key'],
+		'taxation'       => ['*' => 'text', 'tax_namekey' => 'key', 'zone_namekey' => 'key', 'category_namekey' => 'key'],
+		'discount'       => ['*' => 'text'],
+		'payment'        => ['*' => 'text', 'payment_description' => 'html'],
+		'shipping'       => ['*' => 'text', 'shipping_description' => 'html'],
+		'warehouse'      => ['*' => 'text'],
+		'badge'          => ['*' => 'text', 'badge_url' => 'url'],
+		'characteristic' => ['*' => 'safe'],
+		'orderstatus'    => ['*' => 'safe', 'orderstatus_namekey' => 'lkey', 'orderstatus_description' => 'html'],
+		'vote'           => ['*' => 'text', 'vote_comment' => 'safe', 'vote_answer' => 'safe', 'vote_email' => 'email'],
+		'field'          => ['*' => 'text', 'field_namekey' => 'lkey', 'field_value' => 'safe', 'field_default' => 'safe'],
+		'address'        => ['*' => 'safe'],
+		'withdrawal'     => ['*' => 'safe'],
+		'massaction'     => ['*' => 'safe'],
+		'product'        => ['*' => 'safe', 'product_description' => 'html', 'product_url' => 'url', 'product_canonical' => 'url', 'product_access' => 'acllist'],
+		'category'       => ['*' => 'safe', 'category_description' => 'html', 'category_product_page_info' => 'html', 'category_namekey' => 'key', 'category_canonical' => 'url', 'category_access' => 'acllist'],
+		'user'           => ['*' => 'safe', 'user_email' => 'email'],
+		'order'          => ['*' => 'safe'],
+		'file'           => ['*' => 'text'],
+		'price'          => ['*' => 'safe', 'price_access' => 'acllist', 'price_users' => 'idlist'],
+		'history'        => ['*' => 'safe'],
+	];
 
-	/** HikaShop custom-field columns of a table (#__hikashop_field, field_table = $table): free text the shop shows. */
+	/** HikaShop custom-field columns of a table (#__hikashop_field, field_table = $table): namekey => field type. */
 	protected function hkCustomFieldColumns(string $table): array
 	{
 		static $cache = [];
 
 		if (!isset($cache[$table])) {
 			$cache[$table] = $this->hkTableExists('field')
-				? ($this->db->setQuery('SELECT field_namekey FROM #__hikashop_field WHERE field_table = ' . $this->db->quote($table))->loadColumn() ?: [])
+				? ($this->db->setQuery('SELECT field_namekey, field_type FROM #__hikashop_field WHERE field_table = ' . $this->db->quote($table))->loadAssocList('field_namekey', 'field_type') ?: [])
 				: [];
 		}
 
 		return $cache[$table];
 	}
 
-	/** Should a value written to $table.$col go through Joomla's text filters? */
-	protected function hkFiltersColumn(string $table, string $col): bool
+	/** The cleaning rule for $table.$col (see $hkClean). */
+	protected function hkCleanRule(string $table, string $col): string
 	{
-		return $this->hkIsHtmlColumn($col) || \in_array($col, $this->hkCustomFieldColumns($table), true);
+		$rules = self::$hkClean[$table] ?? ['*' => 'safe'];
+
+		if (isset($rules[$col])) {
+			return $rules[$col];
+		}
+
+		$fields = $this->hkCustomFieldColumns($table);
+
+		if (isset($fields[$col])) {
+			return $fields[$col] === 'wysiwyg' ? 'htmlsafe' : 'safe';
+		}
+
+		return $rules['*'];
+	}
+
+	/**
+	 * A value for $table.$col, cleaned by its rule (inside hkRun(), where the application's
+	 * identity is the account). Throws InvalidArgumentException when the value is refused.
+	 * Lists and objects are left to the caller.
+	 */
+	protected function hkCleanValue(string $table, string $col, mixed $val): mixed
+	{
+		if (!\is_string($val) || $val === '') {
+			return $val;
+		}
+
+		// Settings HikaShop keeps serialized, given back as the stored string (get_ tools return them so).
+		if (\in_array($table . '.' . $col, ['currency.currency_locale', 'field.field_options'], true)) {
+			$decoded = $this->hkDecodeParams($val);
+
+			if (!\is_array($decoded) && !\is_object($decoded)) {
+				throw new \InvalidArgumentException($col . ' must be an object of settings.');
+			}
+
+			return $this->hkCleanList($table, $col, (array) $decoded);
+		}
+
+		$rule = $this->hkCleanRule($table, $col);
+
+		switch ($rule) {
+			case 'htmlsafe': // an editor custom field: HikaShop's admin cleans those too
+				return $this->hkSafeText((string) $this->hkFilterText($val));
+
+			case 'html':
+				$val = (string) $this->hkFilterText($val);
+
+				// HikaShop cleans the product description too unless its "safe product description" option is off.
+				return $table === 'product' && $col === 'product_description' && (int) hikashop_config()->get('safe_product_description', 1)
+					? $this->hkSafeText($val) : $val;
+
+			case 'safe':
+				return $this->hkSafeText($val);
+
+			case 'key':
+				// Checked before cleaning: a name quietly cut short ("a<b" → "a") would point at the wrong record.
+				if (preg_match('/[[:cntrl:]<>"`]/', $val) || $this->hkPlainText($val) !== $val) {
+					throw new \InvalidArgumentException($col . ' is a name other HikaShop records point to: no < > " ` or control characters.');
+				}
+
+				return $val;
+
+			case 'lkey':
+				if (!preg_match('/^[a-z0-9_]{1,50}$/', $val)) {
+					throw new \InvalidArgumentException($col . ' takes a-z, 0-9 and _ only, at most 50 characters (as HikaShop\'s own form).');
+				}
+
+				return $val;
+
+			case 'url':
+				$val = $this->hkPlainText($val);
+
+				if (!$this->hkIsSafeUrl($val)) {
+					throw new \InvalidArgumentException($col . ' must be an http(s) address or a path on this site.');
+				}
+
+				return $val;
+
+			case 'email':
+				$val = trim($this->hkPlainText($val));
+
+				if (!filter_var($val, FILTER_VALIDATE_EMAIL)) {
+					throw new \InvalidArgumentException($col . ' is not a valid e-mail address.');
+				}
+
+				return $val;
+
+			case 'idlist':
+				if (!preg_match('/^[0-9,]*$/', $val)) {
+					throw new \InvalidArgumentException($col . ' takes ids separated by commas.');
+				}
+
+				return $val;
+
+			case 'acllist':
+				if (!preg_match('/^[a-z0-9,]*$/', $val)) {
+					throw new \InvalidArgumentException($col . ' takes "all" or group ids separated by commas.');
+				}
+
+				return $val;
+
+			default: // text
+				return $this->hkPlainText($val);
+		}
+	}
+
+	/**
+	 * A list or object value for $table.$col, in the format HikaShop's own form stores it:
+	 * id lists the class turns into ",1,2," (discounts) or that HikaShop keeps as ",1,2,"
+	 * (badges, custom-field products / payment / shipping), the currency's locale and a custom
+	 * field's options PHP-serialized, anything else JSON (as before) with every value cleaned.
+	 */
+	protected function hkCleanList(string $table, string $col, array $val): mixed
+	{
+		$ints = static function (array $v) use ($col): array {
+			foreach ($v as $x) {
+				if (!is_numeric($x)) {
+					throw new \InvalidArgumentException($col . ' takes a list of ids.');
+				}
+			}
+
+			return array_values(array_map('intval', $v));
+		};
+
+		switch ($table . '.' . $col) {
+			case 'discount.discount_product_id':
+			case 'discount.discount_category_id':
+			case 'discount.discount_user_id':
+			case 'discount.discount_exclude_product_id':
+			case 'discount.discount_exclude_category_id':
+				return $ints($val); // class.discount save() stores ",1,2,"
+
+			case 'discount.discount_zone_id':
+				return array_values(array_map(fn ($x) => $this->hkCleanValue('zone', 'zone_namekey', (string) $x), $val));
+
+			case 'badge.badge_discount_id':
+			case 'badge.badge_category_id':
+			case 'badge.badge_product_id':
+			case 'field.field_products':
+			case 'field.field_payment_id':
+			case 'field.field_shipping_id':
+				return ($v = $ints($val)) === [] ? '' : ',' . implode(',', $v) . ',';
+
+			case 'currency.currency_locale':
+				// As classes/currency.php saveForm().
+				$out = [];
+
+				foreach ($val as $k => $v) {
+					$k = (string) $k;
+
+					if (!preg_match('/^[a-z_]+$/', $k) || \is_array($v) || \is_object($v)) {
+						throw new \InvalidArgumentException('currency_locale.' . $k . ' is not a locale setting.');
+					}
+
+					$out[$k] = match (true) {
+						$k === 'mon_grouping'       => (string) preg_replace('#[^0-9,]#', '', (string) $v),
+						$k === 'rounding_increment' => $v === '' || $v === null ? '' : (float) $v,
+						\in_array($k, ['mon_thousands_sep', 'mon_decimal_point', 'negative_sign', 'positive_sign'], true) => mb_substr(strip_tags((string) $v), 0, 1),
+						default                     => (int) $v,
+					};
+				}
+
+				return serialize($out);
+
+			case 'field.field_options':
+				// As classes/field.php saveForm(): every value through Joomla's text filters, then serialized.
+				return serialize($this->hkCleanTree($val, fn (string $s): string => trim((string) $this->hkFilterText($s))));
+
+			default:
+				return json_encode($this->hkCleanTree($val, fn (string $s): string => $this->hkSafeText($s)));
+		}
+	}
+
+	/** Every string (keys too) of a nested list cleaned with $fn; keys that are not plain names are refused. */
+	protected function hkCleanTree(array $val, callable $fn, int $depth = 0): array
+	{
+		if ($depth > 4) {
+			throw new \InvalidArgumentException('That value is nested too deeply.');
+		}
+
+		$out = [];
+
+		foreach ($val as $k => $v) {
+			if (!\is_int($k) && !preg_match('/^[A-Za-z0-9_\-. ]{1,100}$/', (string) $k)) {
+				throw new \InvalidArgumentException('"' . $k . '" is not a setting name.');
+			}
+
+			$out[$k] = \is_array($v) || \is_object($v) ? $this->hkCleanTree((array) $v, $fn, $depth + 1) : (\is_string($v) ? $fn($v) : $v);
+		}
+
+		return $out;
+	}
+
+	/**
+	 * One setting of a payment or shipping method, as HikaShop's plugin form saves it
+	 * (controllers/plugins.php): strip_tags() on every value except the two HikaShop keeps
+	 * as HTML. Nested settings are cleaned the same way.
+	 */
+	protected function hkCleanParam(string $key, mixed $value): mixed
+	{
+		if (\is_array($value) || \is_object($value)) {
+			return $this->hkCleanTree((array) $value, fn (string $s): string => strip_tags($s));
+		}
+
+		if (!\is_string($value)) {
+			return $value;
+		}
+
+		return \in_array($key, ['information', 'shipping_override_address_text'], true) ? (string) $this->hkFilterText($value) : strip_tags($value);
+	}
+
+	/** HikaShop's "safe HTML" filter: Joomla's InputFilter "string" clean (forbidden tags and attributes removed). */
+	protected function hkSafeText(string $value): string
+	{
+		return (string) \Joomla\CMS\Filter\InputFilter::getInstance([], [], 1, 1)->clean($value, 'string');
+	}
+
+	/** What HikaShop's forms do to a plain text value: strip_tags(), then the safe HTML filter. */
+	protected function hkPlainText(string $value): string
+	{
+		return $this->hkSafeText(strip_tags($value));
+	}
+
+	/**
+	 * A link HikaShop prints, unescaped, as an href: http(s) or a path on the site. Never another scheme
+	 * (javascript:, data:), nothing that leaves the attribute (quotes, < >), no white space (browsers drop it
+	 * inside a scheme), and no entities ("javascript&colon;") unless it already starts with http(s)://.
+	 */
+	protected function hkIsSafeUrl(string $url): bool
+	{
+		if ($url === '') {
+			return true;
+		}
+
+		if (preg_match('/[[:cntrl:]\s"\'<>`\\\\]/', $url)) {
+			return false;
+		}
+
+		if (preg_match('#^https?://#i', $url)) {
+			return true;
+		}
+
+		// A path on the site: no scheme and no entities before the query string ("index.php?a=1&b=2" is fine).
+		$path = explode('?', $url, 2)[0];
+
+		return !str_contains($path, '&') && !preg_match('#^[^/\#]*:#', $path);
 	}
 
 	/**
@@ -610,7 +889,7 @@ trait HikashopBootTrait
 			'table' => 'zone', 'pk' => 'zone_id', 'class' => 'zone', 'acl' => 'zone', 'label' => 'zone',
 			'search' => ['zone_name', 'zone_name_english', 'zone_namekey', 'zone_code_2', 'zone_code_3'],
 			'filters' => ['zone_type' => 'string', 'zone_published' => 'int', 'zone_currency_id' => 'int'],
-			'order' => 'zone_name_english', 'readonly' => [],
+			'order' => 'zone_name_english', 'readonly' => [], 'auto_namekey' => 'zone_namekey',
 		],
 		'currency' => [
 			'table' => 'currency', 'pk' => 'currency_id', 'class' => 'currency', 'acl' => 'currency', 'label' => 'currency',
@@ -705,7 +984,7 @@ trait HikashopBootTrait
 			throw new \LogicException('Unknown HikaShop record type ' . $key);
 		}
 
-		return self::$hkEntities[$key] + ['dir' => 'ASC', 'readonly' => [], 'personal' => [], 'admin' => false, 'admin_write' => false, 'params' => null, 'pk_string' => false, 'delete_action' => 'delete', 'level' => 0, 'delete_one' => false, 'delete_note' => null];
+		return self::$hkEntities[$key] + ['dir' => 'ASC', 'readonly' => [], 'personal' => [], 'auto_namekey' => null, 'admin' => false, 'admin_write' => false, 'params' => null, 'pk_string' => false, 'delete_action' => 'delete', 'level' => 0, 'delete_one' => false, 'delete_note' => null];
 	}
 
 	protected function hkListSchema(string $key): array
@@ -961,7 +1240,7 @@ trait HikashopBootTrait
 							return ['ok' => false, 'error' => $col . '.' . $pk . ' is a masked value ("••••"); send the real value or leave the key out. Nothing was saved.'];
 						}
 
-						$merged->$pk = $pv;
+						$merged->$pk = $this->hkCleanParam((string) $pk, $pv);
 					}
 
 					$obj->$col = $merged;
@@ -977,11 +1256,32 @@ trait HikashopBootTrait
 					return ['ok' => false, 'error' => $col . ' must be a file name in HikaShop\'s upload folder, without a path. Nothing was saved.'];
 				}
 
-				if ($this->hkFiltersColumn($e['table'], $col)) {
-					$val = $this->hkFilterText($val);
-				}
+				try {
+					// The currency's locale and a custom field's options: only the keys given change, as for params.
+					if ($before !== null && \in_array($e['table'] . '.' . $col, ['currency.currency_locale', 'field.field_options'], true)) {
+						$current = $this->hkDecodeParams($before[$col] ?? '');
+						$given   = \is_string($val) ? $this->hkDecodeParams($val) : $val;
 
-				$obj->$col = \is_array($val) || \is_object($val) ? json_encode($val) : $val;
+						if ((\is_array($current) || \is_object($current)) && (\is_array($given) || \is_object($given))) {
+							$val = array_merge((array) $current, (array) $given);
+						}
+					}
+
+					$obj->$col = \is_array($val) || \is_object($val) ? $this->hkCleanList($e['table'], $col, (array) $val) : $this->hkCleanValue($e['table'], $col, $val);
+				} catch (\InvalidArgumentException $ex) {
+					return ['ok' => false, 'error' => $ex->getMessage() . ' Nothing was saved.'];
+				}
+			}
+
+			// HikaShop's save() reads a given namekey on a new record as "update the record with this
+			// name" (helpers/helper.php hikashopClass::save()), so nothing would be created.
+			if ($isNew && $e['auto_namekey'] && isset($obj->{$e['auto_namekey']})) {
+				return ['ok' => false, 'error' => 'Leave ' . $e['auto_namekey'] . ' out when creating a ' . $e['label'] . ': HikaShop makes it (with a given one its save changes the existing record of that name instead). You can change it afterwards. Nothing was saved.'];
+			}
+
+			// A record keyed by its name (tax rates): a new one with a name that exists would overwrite it.
+			if ($isNew && $e['pk_string'] && isset($obj->{$e['pk']}) && $this->hkLoadRow($key, (string) $obj->{$e['pk']}) !== null) {
+				return ['ok' => false, 'error' => 'A ' . $e['label'] . ' named "' . $obj->{$e['pk']} . '" already exists: change it with id "' . $obj->{$e['pk']} . '", or pick another name. Nothing was saved.'];
 			}
 
 			if (!$isNew) {

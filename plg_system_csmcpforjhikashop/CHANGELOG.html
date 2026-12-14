@@ -2,6 +2,18 @@
 <h1>MCP for HikaShop — Changelog</h1>
 <p><code>plg_system_csmcpforjhikashop</code>. Versions are independent of every other add-on
 in this repo and of cs-mcp-for-j core — see the repo README for why.</p>
+<h2>🔒 Version 1.0.2 (December 14, 2026)</h2>
+<ul>
+<li>🔒 <strong>Security release from a second independent review.</strong></li>
+<li>🔒 <strong>Every value is cleaned the way HikaShop's own forms clean it</strong>, record by record (codes, names, units, keys, e-mail addresses and links included), for every account, Super Users too. Before, only text-like columns went through Joomla's text filters. Descriptions keep their HTML through Joomla's text filters, and the product description is also cleaned when HikaShop's "safe product description" option is on.</li>
+<li>🔒 <strong><code>save_hikashop_field</code> checks a new field the way HikaShop's form does</strong>: the table and field type from HikaShop's own lists, a column name of a-z, 0-9 and _ (starting with a letter, at most 50, not a reserved word, not a column that already exists), and the name and table can't change afterwards.</li>
+<li>🔒 <strong><code>query_hikashop_table</code> never shows a cart's session id</strong>, and carts and wish lists follow HikaShop's cart and wish list access levels.</li>
+<li>🔒 <strong>The Joomla group a buyer joins after buying a product</strong> (<code>product_group_after_purchase</code>) can only be set by a Super User.</li>
+<li>🔒 <strong>Links</strong> (product, badge, category canonical) take an http(s) address or a path on the site only.</li>
+<li>🐛 <strong>A currency's locale and a custom field's options are saved the way HikaShop saves them</strong> (they were unreadable to HikaShop), and only the settings you give change.</li>
+<li>🐛 <strong>Creating a zone with <code>zone_namekey</code> is refused with an explanation</strong>: HikaShop's save would change the existing zone with that name instead of creating one. HikaShop makes the name; change it afterwards if needed.</li>
+<li>🐛 <strong>Creating a tax rate with a name that already exists is refused</strong> instead of silently overwriting that rate.</li>
+</ul>
 <h2>🔒 Version 1.0.1 (December 12, 2026)</h2>
 <ul>
 <li>🔒 <strong>Security hardening from an independent review</strong> (no High findings):<ul>

@@ -50,7 +50,7 @@ final class AddOrderNoteTool extends AbstractTool
 		return $this->hkExec($actor, 'order', 'manage', function () use ($arguments, $actor): array {
 			$id   = $this->hkOrderId($arguments);
 			$row  = $this->hkOrderRow($id);
-			$note = trim((string) $this->hkFilterText((string) $arguments['note']));
+			$note = trim((string) $this->hkCleanValue('history', 'history_data', (string) $this->hkFilterText((string) $arguments['note'])));
 
 			if ($note === '') {
 				return ['ok' => false, 'error' => 'note is empty.'];

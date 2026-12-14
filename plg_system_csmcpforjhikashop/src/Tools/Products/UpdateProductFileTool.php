@@ -69,7 +69,7 @@ final class UpdateProductFileTool extends AbstractTool
 
 			foreach ($map as $arg => $col) {
 				if (\array_key_exists($arg, $arguments)) {
-					$obj->$col = \is_bool($arguments[$arg]) ? (int) $arguments[$arg] : (\in_array($col, ['file_description', 'file_name'], true) ? $this->hkFilterText($arguments[$arg]) : $arguments[$arg]);
+					$obj->$col = \is_bool($arguments[$arg]) ? (int) $arguments[$arg] : (\in_array($col, ['file_description', 'file_name'], true) ? $this->hkCleanValue('file', $col, $arguments[$arg]) : $arguments[$arg]);
 				}
 			}
 
