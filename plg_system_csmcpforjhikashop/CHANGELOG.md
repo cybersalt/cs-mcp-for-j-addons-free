@@ -3,7 +3,7 @@
 `plg_system_csmcpforjhikashop`. Versions are independent of every other add-on
 in this repo and of cs-mcp-for-j core — see the repo README for why.
 
-## 📝 Unreleased (ships with the next release)
+## 🐛 Version 1.0.3 (December 15, 2026)
 
 - 🐛 **Lists are saved the way HikaShop's own forms save them.** Until now these were stored as JSON, which HikaShop doesn't read, so the setting had no effect:
   - a payment method's currencies (`payment_currency` → `,1,2,`), its shipping methods (`payment_shipping_methods`, one per line, each `<type>_<id>`) and its images (image names only), and a shipping method's currencies and images;
