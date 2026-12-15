@@ -741,12 +741,13 @@ trait OperationRunTrait
 		try {
 			$app = Factory::getApplication();
 
-			if (!(int) $app->get('sef', 1)) {
-				return [['checked' => false, 'note' => 'Search engine friendly URLs are off, so the copy\'s pages don\'t depend on RewriteBase.'], null];
+			if (!(int) $app->get('sef', 1) || !(int) $app->get('sef_rewrite', 0)) {
+				return [['checked' => false, 'note' => 'URL rewriting is off in Global Configuration (pages go through index.php), so the copy\'s pages don\'t depend on RewriteBase.'], null];
 			}
 
-			$db   = Factory::getContainer()->get(DatabaseInterface::class);
-			$path = (string) $db->setQuery(
+			// The first few public menu items: one may redirect (a login page, a menu alias), so the check uses the first that opens on live.
+			$db    = Factory::getContainer()->get(DatabaseInterface::class);
+			$paths = $db->setQuery(
 				$db->getQuery(true)
 					->select($db->quoteName('path'))
 					->from($db->quoteName('#__menu'))
@@ -759,17 +760,16 @@ trait OperationRunTrait
 					->where($db->quoteName('path') . ' <> ' . $db->quote(''))
 					->order($db->quoteName('lft') . ' ASC'),
 				0,
-				1
-			)->loadResult();
+				3
+			)->loadColumn();
 
-			if ($path === '') {
+			if (!$paths) {
 				return [['checked' => false, 'note' => 'No published public menu item to fetch.'], null];
 			}
 
 			$ownAddress = class_exists('stgStageAddress') && method_exists('stgStageAddress', 'url') ? (string) \stgStageAddress::url() : '';
 			$liveBase   = rtrim(\Joomla\CMS\Uri\Uri::root(), '/') . '/';
 			$stageBase  = $ownAddress !== '' ? $ownAddress . '/' : $liveBase . rtrim((string) \stageIt::_getStgFolder(), '/') . '/';
-			$route      = ((int) $app->get('sef_rewrite', 0) ? '' : 'index.php/') . implode('/', array_map('rawurlencode', explode('/', $path)));
 
 			// With live_site empty, Uri::root() takes its host (and port) from this request's Host header, and a stage
 			// with its own address names any host. Every connection goes to the address and port this request arrived
@@ -802,7 +802,15 @@ trait OperationRunTrait
 				}
 			};
 
-			$facts = ['checked' => true, 'live_url' => $liveBase . $route, 'live_status' => $status($liveBase . $route), 'stage_url' => $stageBase . $route];
+			foreach ($paths as $path) {
+				$route = implode('/', array_map('rawurlencode', explode('/', (string) $path)));
+				$facts = ['checked' => true, 'live_url' => $liveBase . $route, 'live_status' => $status($liveBase . $route), 'stage_url' => $stageBase . $route];
+
+				if ($facts['live_status'] === 200 || $facts['live_status'] === null) {
+					break;
+				}
+			}
+
 			$facts['stage_status'] = $status($facts['stage_url']);
 
 			if ($facts['stage_status'] === null || $facts['live_status'] === null) {
