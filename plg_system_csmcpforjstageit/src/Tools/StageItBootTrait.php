@@ -143,6 +143,22 @@ trait StageItBootTrait
 			}
 		}
 
+		// StageIt's steps word their messages with Text::_('COM_STAGEIT_…'). Its admin page has
+		// com_stageit's language loaded; an MCP call (the api application) does not, so a push
+		// finished with the raw key "COM_STAGEIT_SYNC_COMPLETE" (GitHub addons-free #20).
+		static $languageLoaded = false;
+
+		if (!$languageLoaded) {
+			$languageLoaded = true;
+
+			try {
+				$lang = \Joomla\CMS\Factory::getApplication()->getLanguage();
+				$lang->load('com_stageit', JPATH_ADMINISTRATOR) || $lang->load('com_stageit', $base);
+			} catch (\Throwable $e) {
+				// Messages stay as keys; the operation itself doesn't depend on them.
+			}
+		}
+
 		return class_exists('vbJson') && class_exists('stageIt');
 	}
 
