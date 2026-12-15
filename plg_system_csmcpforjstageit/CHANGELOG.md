@@ -1,5 +1,10 @@
 # MCP for StageIt — Changelog
 
+## 📝 Unreleased (ships with the next release)
+
+- 🐛 **A staging copy built through MCP now opens its inner pages** ([#22](https://github.com/cybersalt/cs-mcp-for-j-addons-free/issues/22)). When the live site's `.htaccess` sets `RewriteBase /`, the copy needs `RewriteBase /stageit/`, or every page except the home page gives 404. StageIt's Build dialog asks about this with its "Let StageIt adjust RewriteBase" box, but `deploy_stageit` never gave that answer, so the copy kept live's value. Now it does: by default the copy's RewriteBase is adjusted, unless StageIt's Options say never (pass the new `fix_rewritebase: true` to adjust it anyway, or `false` to leave it, unless the Options say always). The finished build reports the live and copy values, and fetches one inner page of the copy and of live to check it opens.
+- 🐛 **Messages from StageIt are words, not language keys** ([#20](https://github.com/cybersalt/cs-mcp-for-j-addons-free/issues/20)). A finished push said `COM_STAGEIT_SYNC_COMPLETE`, because StageIt's language file wasn't loaded for MCP calls. It is now, for every tool.
+
 ## 🚀 Version 1.1.3 (December 4, 2026)
 
 - 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.

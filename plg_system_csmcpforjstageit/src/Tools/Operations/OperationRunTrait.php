@@ -142,6 +142,15 @@ trait OperationRunTrait
 				'steps'   => 0,
 			];
 
+			// The Build dialog's "Let StageIt adjust RewriteBase" choice (GitHub addons-free #22).
+			if ($op === 'Deploy') {
+				$state['rewritebase'] = $this->rewriteBasePlan($cli, $arguments);
+
+				if ($state['rewritebase']['note'] !== null) {
+					$warnings[] = $state['rewritebase']['note'];
+				}
+			}
+
 			\vbLog::_audit('MCP: stageit ' . $def['label'] . ' started by ' . $who);
 		}
 
@@ -383,6 +392,15 @@ trait OperationRunTrait
 
 				\vbJson::_cliBeginStep(\is_array($state['jdata']) ? $state['jdata'] : []);
 				$_GET['action']   = $action;
+
+				// What stageit.js adds to the build's first request when the RewriteBase box is ticked:
+				// init leaves a marker that finaliseStage reads (stgAjaxDeploy::_handleHtaccessFix()).
+				unset($_GET['rewritebase_fix']);
+
+				if ($op === 'Deploy' && $action === 'init' && !empty($state['rewritebase']['fix'])) {
+					$_GET['rewritebase_fix'] = '1';
+				}
+
 				$GLOBALS['start'] = microtime(true);
 				$vars             = null;
 
@@ -556,6 +574,20 @@ trait OperationRunTrait
 				if ($facts['stg_tables'] === 0) {
 					$problems[] = 'no ' . \stageIt::_getStgPrefix() . ' tables were created';
 				}
+
+				if ($facts['stage_complete']) {
+					[$facts['rewritebase'], $rbProblem] = $this->rewriteBaseOutcome($cli, $state['rewritebase'] ?? null);
+
+					if ($rbProblem !== null) {
+						$problems[] = $rbProblem;
+					}
+
+					[$facts['inner_page'], $pageProblem] = $this->checkStageInnerPage($cli);
+
+					if ($pageProblem !== null) {
+						$problems[] = $pageProblem;
+					}
+				}
 				break;
 
 			case 'Sync':
@@ -590,6 +622,176 @@ trait OperationRunTrait
 		}
 
 		return ['ok' => $problems === [], 'problems' => $problems, 'facts' => $facts];
+	}
+
+	// -----------------------------------------------------------------------
+	// RewriteBase of the staging copy (GitHub addons-free #22)
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Whether this build should point the copy's RewriteBase at the staging
+	 * folder. StageIt's admin decides it in the Build dialog: its Options
+	 * preference "fix" (always) / "skip" (never) / "ask" (the dialog's box).
+	 * An MCP call can't show the box, so "ask" means fix, as the box is meant
+	 * for exactly this case; fix_rewritebase overrides "ask" and "skip".
+	 *
+	 * @return array{live: ?string, expected: ?string, preference: string, own_address: bool, fix: bool, asked: ?bool, note: ?string}
+	 */
+	private function rewriteBasePlan(object $cli, array $arguments): array
+	{
+		$cli->useLiveParams();
+		$config     = \vbParams::_getParams();
+		$preference = (string) ($config->htaccess_rewritebase_preference ?? 'ask');
+		$asked      = \array_key_exists('fix_rewritebase', $arguments) ? $arguments['fix_rewritebase'] === true : null;
+		$live       = $this->readRewriteBase(rtrim($cli->liveRoot(), '/\\') . '/.htaccess');
+		$ownAddress = class_exists('stgStageAddress') && method_exists('stgStageAddress', 'url') && \stgStageAddress::url() !== '';
+		$expected   = $live !== null ? $live . rtrim((string) \stageIt::_getStgFolder(), '/') . '/' : null;
+
+		$fix = $live !== null && !$ownAddress && match (true) {
+			$preference === 'fix' => true,
+			$asked !== null       => $asked,
+			default               => $preference !== 'skip',
+		};
+
+		$note = null;
+
+		if ($live !== null && !$ownAddress && !$fix) {
+			$note = 'The live .htaccess sets "RewriteBase ' . $live . '" and this build leaves the copy\'s RewriteBase as it is ('
+				. ($asked === false ? 'fix_rewritebase is false' : 'StageIt\'s Options say never adjust it')
+				. '), so the copy\'s inner pages will probably give 404. Pass fix_rewritebase: true to have it set to "' . $expected . '".';
+		} elseif ($live !== null && !$ownAddress && $asked === false && $preference === 'fix') {
+			$note = 'fix_rewritebase is false, but StageIt\'s Options say always adjust RewriteBase, so StageIt sets the copy\'s to "' . $expected . '" anyway.';
+		}
+
+		return ['live' => $live, 'expected' => $expected, 'preference' => $preference, 'own_address' => $ownAddress, 'fix' => $fix, 'asked' => $asked, 'note' => $note];
+	}
+
+	/** The first uncommented RewriteBase in an .htaccess, normalised to "/…/" (as stgHtaccessFix reads it), or null. */
+	private function readRewriteBase(string $file): ?string
+	{
+		if (!is_file($file) || !is_readable($file)) {
+			return null;
+		}
+
+		foreach (preg_split('/\r\n|\r|\n/', (string) file_get_contents($file)) as $line) {
+			$line = trim($line);
+
+			if ($line !== '' && $line[0] !== '#' && preg_match('/^RewriteBase\s+(\S+)\s*$/i', $line, $m)) {
+				return '/' . trim($m[1], '/') . ($m[1] === '/' ? '' : '/');
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * After the build: what the copy's RewriteBase is. If this build was meant
+	 * to fix it and StageIt didn't (its "never" preference, or a StageIt
+	 * without the runtime choice), apply StageIt's own stgHtaccessFix to the copy.
+	 *
+	 * @return array{0: array<string,mixed>, 1: ?string} facts, problem
+	 */
+	private function rewriteBaseOutcome(object $cli, ?array $plan): array
+	{
+		if ($plan === null || $plan['live'] === null) {
+			return [['live' => null, 'note' => 'The live .htaccess sets no RewriteBase, so there was nothing to adjust.'], null];
+		}
+
+		$stageFile = rtrim($cli->stageRoot(), '/\\') . '/.htaccess';
+		$stage     = $this->readRewriteBase($stageFile);
+		$facts     = ['live' => $plan['live'], 'stage' => $stage, 'expected' => $plan['expected'], 'preference' => $plan['preference'], 'own_address' => $plan['own_address']];
+
+		if ($plan['own_address']) {
+			$facts['note'] = 'The stage has its own address, so its RewriteBase stays "' . $plan['live'] . '" (StageIt does the same).';
+
+			return [$facts, null];
+		}
+
+		if ($plan['fix'] && $stage !== $plan['expected'] && $stage !== null && class_exists('stgHtaccessFix') && method_exists('stgHtaccessFix', '_apply')) {
+			$cli->useLiveParams();
+			\stgHtaccessFix::_apply();
+			$stage             = $this->readRewriteBase($stageFile);
+			$facts['stage']    = $stage;
+			$facts['fixed_by'] = 'MCP for StageIt, with StageIt\'s own stgHtaccessFix';
+		}
+
+		$facts['adjusted'] = $stage === $plan['expected'];
+
+		if ($plan['fix'] && $stage !== $plan['expected']) {
+			return [$facts, 'the copy\'s .htaccess has "RewriteBase ' . ($stage ?? '(none)') . '", not "' . $plan['expected'] . '", so its inner pages may give 404'];
+		}
+
+		if (!$plan['fix']) {
+			$facts['note'] = $plan['note'];
+		}
+
+		return [$facts, null];
+	}
+
+	/**
+	 * Fetch one inner page (a published public menu item) of the copy, and the
+	 * same page on live for comparison. Only a 404 on the copy where live gives
+	 * 200 counts as a problem: a server that can't call itself, or a stage
+	 * behind a login, is reported but not failed.
+	 *
+	 * @return array{0: array<string,mixed>, 1: ?string} facts, problem
+	 */
+	private function checkStageInnerPage(object $cli): array
+	{
+		try {
+			$app = Factory::getApplication();
+
+			if (!(int) $app->get('sef', 1)) {
+				return [['checked' => false, 'note' => 'Search engine friendly URLs are off, so the copy\'s pages don\'t depend on RewriteBase.'], null];
+			}
+
+			$db   = Factory::getContainer()->get(DatabaseInterface::class);
+			$path = (string) $db->setQuery(
+				$db->getQuery(true)
+					->select($db->quoteName('path'))
+					->from($db->quoteName('#__menu'))
+					->where($db->quoteName('client_id') . ' = 0')
+					->where($db->quoteName('published') . ' = 1')
+					->where($db->quoteName('home') . ' = 0')
+					->where($db->quoteName('access') . ' = 1')
+					->where($db->quoteName('type') . ' = ' . $db->quote('component'))
+					->where($db->quoteName('language') . ' = ' . $db->quote('*'))
+					->where($db->quoteName('path') . ' <> ' . $db->quote(''))
+					->order($db->quoteName('lft') . ' ASC'),
+				0,
+				1
+			)->loadResult();
+
+			if ($path === '') {
+				return [['checked' => false, 'note' => 'No published public menu item to fetch.'], null];
+			}
+
+			$ownAddress = class_exists('stgStageAddress') && method_exists('stgStageAddress', 'url') ? (string) \stgStageAddress::url() : '';
+			$liveBase   = rtrim(\Joomla\CMS\Uri\Uri::root(), '/') . '/';
+			$stageBase  = $ownAddress !== '' ? $ownAddress . '/' : $liveBase . rtrim((string) \stageIt::_getStgFolder(), '/') . '/';
+			$route      = ((int) $app->get('sef_rewrite', 0) ? '' : 'index.php/') . implode('/', array_map('rawurlencode', explode('/', $path)));
+			$http       = \Joomla\CMS\Http\HttpFactory::getHttp();
+			$status     = static function (string $url) use ($http): ?int {
+				try {
+					return (int) $http->get($url, ['User-Agent' => 'MCP for StageIt post-build check'], 8)->getStatusCode();
+				} catch (\Throwable $e) {
+					return null;
+				}
+			};
+
+			$facts = ['checked' => true, 'live_url' => $liveBase . $route, 'live_status' => $status($liveBase . $route), 'stage_url' => $stageBase . $route];
+			$facts['stage_status'] = $status($facts['stage_url']);
+
+			if ($facts['stage_status'] === null || $facts['live_status'] === null) {
+				$facts['note'] = 'The site could not fetch its own pages from the server (common on local or firewalled servers). Open the stage URL to check it.';
+			} elseif ($facts['stage_status'] === 404 && $facts['live_status'] === 200) {
+				return [$facts, 'an inner page of the copy gives 404 (' . $facts['stage_url'] . ') while live\'s gives 200: check the copy\'s .htaccess RewriteBase'];
+			}
+
+			return [$facts, null];
+		} catch (\Throwable $e) {
+			return [['checked' => false, 'note' => 'The inner-page check could not run.'], null];
+		}
 	}
 
 	/**
