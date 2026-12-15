@@ -770,8 +770,26 @@ trait OperationRunTrait
 			$liveBase   = rtrim(\Joomla\CMS\Uri\Uri::root(), '/') . '/';
 			$stageBase  = $ownAddress !== '' ? $ownAddress . '/' : $liveBase . rtrim((string) \stageIt::_getStgFolder(), '/') . '/';
 			$route      = ((int) $app->get('sef_rewrite', 0) ? '' : 'index.php/') . implode('/', array_map('rawurlencode', explode('/', $path)));
-			$http       = \Joomla\CMS\Http\HttpFactory::getHttp();
-			$status     = static function (string $url) use ($http): ?int {
+
+			// With live_site empty, Uri::root() takes its host from this request's Host header. Pin that host to the
+			// address this request arrived on, and don't follow redirects, so the check can only call this server.
+			$scheme     = (string) parse_url($liveBase, PHP_URL_SCHEME);
+			$host       = (string) parse_url($liveBase, PHP_URL_HOST);
+			$port       = (int) (parse_url($liveBase, PHP_URL_PORT) ?: ($scheme === 'https' ? 443 : 80));
+			$serverAddr = (string) ($_SERVER['SERVER_ADDR'] ?? '');
+
+			if (!\in_array($scheme, ['http', 'https'], true) || $host === '' || !filter_var($serverAddr, FILTER_VALIDATE_IP) || !\function_exists('curl_init')) {
+				return [['checked' => false, 'note' => 'The inner-page check needs cURL and the server\'s own address, so it was skipped. Open the stage URL to check it.'], null];
+			}
+
+			$http   = (new \Joomla\Http\HttpFactory())->getHttp([
+				'follow_location' => false,
+				'transport.curl'  => [
+					\CURLOPT_RESOLVE   => [$host . ':' . $port . ':' . (str_contains($serverAddr, ':') ? '[' . $serverAddr . ']' : $serverAddr)],
+					\CURLOPT_PROTOCOLS => \CURLPROTO_HTTP | \CURLPROTO_HTTPS,
+				],
+			], 'curl');
+			$status = static function (string $url) use ($http): ?int {
 				try {
 					return (int) $http->get($url, ['User-Agent' => 'MCP for StageIt post-build check'], 8)->getStatusCode();
 				} catch (\Throwable $e) {
