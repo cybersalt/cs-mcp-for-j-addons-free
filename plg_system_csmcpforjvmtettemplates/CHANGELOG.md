@@ -1,5 +1,12 @@
 # MCP for VMT + ET Templates — Changelog
 
+## 🚀 Version 1.1.0 (December 15, 2026)
+
+- ✨ **New: `export_vmtet_template_settings`.** Your AI app can now save a template style's design as the same settings file the template's **Export settings** button makes: colours, layout choices, sizes and on/off switches. Keep it as a backup, or use it to copy a design to another style or another site with the same template. Text, links, IDs, pictures and code (custom CSS, head and footer code) are never in the file.
+- ✨ **New: `import_vmtet_template_settings`.** Puts a settings file into a style, with the same checks as the template's **Import settings** box: the file must be for the same template, and only choices the setting offers, switches, colours and plain numbers are taken. Anything else is listed as not imported, with the reason. It shows what will change (Now → After) and saves nothing until you ask it to; then it saves only the settings that change and leaves every other setting as it was. It needs Edit permission on Templates, like the style edit screen, and each save shows in Joomla's User Actions Log.
+- 🔧 **Works on every VMT and ET template,** including ones whose installed copy doesn't have the Export / Import Settings tab yet: the rules come from each template's own settings list.
+- 🔧 **Changes made with `set_vmtet_template_params` now show on the site straight away when Joomla's caching is on.** It now clears Joomla's template caches after saving, as Joomla's own Save does, and each save shows in Joomla's User Actions Log.
+
 ## 🚀 Version 1.0.5 (December 4, 2026)
 
 - 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.

@@ -1,5 +1,12 @@
 <div class="changelog-container">
 <h1>📋 MCP for VMT + ET Templates — Changelog</h1>
+<h2>🚀 Version 1.1.0 (December 15, 2026)</h2>
+<ul>
+<li>✨ <strong>New: <code>export_vmtet_template_settings</code>.</strong> Your AI app can now save a template style's design as the same settings file the template's <strong>Export settings</strong> button makes: colours, layout choices, sizes and on/off switches. Keep it as a backup, or use it to copy a design to another style or another site with the same template. Text, links, IDs, pictures and code (custom CSS, head and footer code) are never in the file.</li>
+<li>✨ <strong>New: <code>import_vmtet_template_settings</code>.</strong> Puts a settings file into a style, with the same checks as the template's <strong>Import settings</strong> box: the file must be for the same template, and only choices the setting offers, switches, colours and plain numbers are taken. Anything else is listed as not imported, with the reason. It shows what will change (Now → After) and saves nothing until you ask it to; then it saves only the settings that change and leaves every other setting as it was. It needs Edit permission on Templates, like the style edit screen, and each save shows in Joomla's User Actions Log.</li>
+<li>🔧 <strong>Works on every VMT and ET template,</strong> including ones whose installed copy doesn't have the Export / Import Settings tab yet: the rules come from each template's own settings list.</li>
+<li>🔧 <strong>Changes made with <code>set_vmtet_template_params</code> now show on the site straight away when Joomla's caching is on.</strong> It now clears Joomla's template caches after saving, as Joomla's own Save does, and each save shows in Joomla's User Actions Log.</li>
+</ul>
 <h2>🚀 Version 1.0.5 (December 4, 2026)</h2>
 <ul>
 <li>🔧 <strong>Ready for MCP for J's file check.</strong> The zip now lists every file it installs, with its size and checksum (<code>integrity.json</code>), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.</li>

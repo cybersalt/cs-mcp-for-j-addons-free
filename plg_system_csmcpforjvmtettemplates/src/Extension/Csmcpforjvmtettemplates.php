@@ -20,7 +20,8 @@ use Joomla\Event\SubscriberInterface;
  * MCP add-on for Cybersalt's own VMT (VirtueMartTemplates.net) and ET
  * (EnergizeThemes.com) Joomla templates.
  *
- * v1.0.0 ships 13 tools across 5 categories.
+ * v1.0.0 shipped 13 tools across 5 categories; v1.1.0 adds the template
+ * settings export / import pair (15 tools).
  *
  * ---------------------------------------------------------------------------
  * WHY THIS ONE IS FREE, AND WHAT IT DOES NOT HAVE TO GATE
@@ -120,6 +121,11 @@ final class Csmcpforjvmtettemplates extends CMSPlugin implements SubscriberInter
 		\Cybersalt\Plugin\System\Csmcpforjvmtettemplates\Tools\Config\GetTemplateSchemaTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjvmtettemplates\Tools\Config\GetTemplateStyleTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjvmtettemplates\Tools\Config\SetTemplateParamsTool::class,
+
+		// Settings files — the template's own Export / Import Settings tab,
+		// same file and same rules (SettingsTransferTrait).
+		\Cybersalt\Plugin\System\Csmcpforjvmtettemplates\Tools\Config\ExportTemplateSettingsTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjvmtettemplates\Tools\Config\ImportTemplateSettingsTool::class,
 
 		// Overrides — the reason the add-on exists.
 		\Cybersalt\Plugin\System\Csmcpforjvmtettemplates\Tools\Overrides\ListOverridesTool::class,

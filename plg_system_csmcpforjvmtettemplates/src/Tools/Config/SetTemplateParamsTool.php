@@ -39,6 +39,7 @@ final class SetTemplateParamsTool extends AbstractTool
 {
 	use VmtetBootTrait;
 	use TemplateParamsTrait;
+	use SettingsTransferTrait;
 
 	public function getName(): string { return 'set_vmtet_template_params'; }
 
@@ -88,7 +89,8 @@ final class SetTemplateParamsTool extends AbstractTool
 	}
 
 	public function getRequiredPermission(): string { return 'write'; }
-	public function getMcpAnnotations(): array { return ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]; }
+	// destructiveHint: it overwrites (and with null, deletes) stored option values.
+	public function getMcpAnnotations(): array { return ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false]; }
 
 	protected function run(array $arguments, User $actor): ToolResult
 	{
@@ -193,8 +195,16 @@ final class SetTemplateParamsTool extends AbstractTool
 
 		$dryRun = (bool) ($arguments['dry_run'] ?? false);
 
+		$cacheCleared = null;
+		$logged       = null;
+
 		if (!$dryRun && $effective !== []) {
 			$this->writeParams($styleId, $encoded);
+			$logged = $this->vmtetLogStyleSave($styleId, (string) ($row['title'] ?? ''), $actor);
+
+			// Joomla's own style Save clears these; with caching on, the site
+			// would otherwise keep the old params until the cache expired.
+			$cacheCleared = $this->vmtetClearTemplateCaches();
 		}
 
 		return ToolResult::json([
@@ -214,12 +224,14 @@ final class SetTemplateParamsTool extends AbstractTool
 			'params_bytes_after' => \strlen($encoded),
 			'warnings'           => $validation['warnings'],
 			'decode_note'        => $decodeNote,
+			'cache_cleared'      => $cacheCleared,
+			'action_logged'      => $logged,
 			'takes_effect'       => $dryRun ? 'nothing_written' : 'immediately',
 			'takes_effect_note'  => $dryRun
 				? 'dry_run was set, so the database was not touched.'
-				: 'Template params are read on every page render, so this is live now. Clear the Joomla '
-					. 'page cache if the site is running one — the setting has changed but a cached page has '
-					. 'not.',
+				: 'Template params are read on every page render, so this is live now. Joomla\'s template '
+					. 'caches were cleared, as its own Save does. Clear a page cache (System - Page Cache, a CDN) '
+					. 'if the site runs one — the setting has changed but a cached page has not.',
 			'note'               => 'The whole params blob was rewritten as one value; that is the only way '
 				. 'to write a JSON column safely. Values are stored as strings — see the changes list for '
 				. 'exactly what went in.',
