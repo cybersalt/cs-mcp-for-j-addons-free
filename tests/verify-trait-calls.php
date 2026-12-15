@@ -42,6 +42,8 @@ const BASE_METHODS = [
     // AbstractTool, later additions (all in MCP for J 2.15.0)
     'exceptionTextForClient', 'refuseUnknownArguments', 'resolveTags', 'itemTags',
     'mergeJsonPatch',
+    // AbstractTool, MCP for J 2.17.1 (#78; callers guard it with method_exists for older cores)
+    'keepSchemaOrgRow',
 
     // Joomla-provided, via CMSPlugin and the Aware traits the Extension classes
     // use. Listed rather than reflected because this script runs with no CMS

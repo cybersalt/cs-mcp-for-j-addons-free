@@ -12,6 +12,9 @@ in this repo and of cs-mcp-for-j core — see the repo README for why.</p>
 </ul></li>
 <li>🐛 An empty list (<code>[]</code>) now clears a discount's or coupon's product, category, user, zone and exclusion lists. Before, only <code>""</code> did.</li>
 <li>🐛 A review's e-mail can be set to <code>0</code>, the value HikaShop itself stores when the reviewer gave none.</li>
+<li>🐛 A shipping method (<code>&lt;type&gt;_&lt;id&gt;</code>, e.g. <code>manual_1</code>), an image name or a customer type that isn't exactly in HikaShop's format is refused with a message, instead of being trimmed into a different value. A list sent as one comma-separated string gets the same checks, and id lists take whole numbers only.</li>
+<li>🐛 <code>check_hikashop_health</code> no longer reports a tax rule with several zones as pointing at a zone that doesn't exist.</li>
+<li>🐛 A link that starts with <code>//</code> is no longer accepted as a page of your site.</li>
 </ul>
 <h2>🔒 Version 1.0.2 (December 14, 2026)</h2>
 <ul>

@@ -554,7 +554,7 @@ trait HikashopBootTrait
 	{
 		$ints = static function (array $v) use ($col): array {
 			foreach ($v as $x) {
-				if (!is_numeric($x)) {
+				if (!(\is_int($x) && $x >= 0) && !(\is_string($x) && ctype_digit($x))) {
 					throw new \InvalidArgumentException($col . ' takes a list of ids.');
 				}
 			}
@@ -577,6 +577,15 @@ trait HikashopBootTrait
 			return $out;
 		};
 
+		// Each entry exactly as sent must match $re: checked before any cleaning, so nothing is cut down to another value.
+		$exact = static function (array $v, string $re, string $message): void {
+			foreach ($v as $x) {
+				if (!\is_string($x) || !preg_match($re, $x)) {
+					throw new \InvalidArgumentException($message);
+				}
+			}
+		};
+
 		switch ($table . '.' . $col) {
 			case 'discount.discount_product_id':
 			case 'discount.discount_category_id':
@@ -587,7 +596,7 @@ trait HikashopBootTrait
 				return ($v = $ints($val)) === [] ? '' : $v;
 
 			case 'discount.discount_zone_id':
-				$v = array_values(array_map(fn ($x) => $this->hkCleanValue('zone', 'zone_namekey', (string) $x), $val));
+				$v = $texts($val, 'zone', 'zone_namekey');
 
 				return $v === [] ? '' : $v;
 
@@ -598,29 +607,18 @@ trait HikashopBootTrait
 
 			case 'payment.payment_shipping_methods':
 				// "<shipping type>_<shipping id>" each (the payment form's values); payment save() joins them with new lines.
-				$v = $texts($val, 'payment', $col);
+				// HikaShop's payment form splits each at the first "_" into type and id.
+				$exact($val, '/^[A-Za-z0-9\-]{1,60}_[0-9]{1,10}$/', $col . ' takes shipping methods as "<type>_<id>", e.g. "manual_1".');
 
-				foreach ($v as $s) {
-					if (!preg_match('/^[A-Za-z0-9_\-]{1,100}$/', $s)) {
-						throw new \InvalidArgumentException($col . ' takes shipping methods as "<type>_<id>", e.g. "manual_1".');
-					}
-				}
-
-				return $v;
+				return $texts($val, 'payment', $col);
 
 			case 'payment.payment_images':
 			case 'shipping.shipping_images':
 				// Image names from HikaShop's payment / shipping image folder, joined with commas
 				// (controllers/plugins.php). HikaShop prints them inside an <img> address.
-				$v = $texts($val, $table, $col);
+				$exact($val, '/^(?!.*\.\.)[A-Za-z0-9_\-. ]{1,100}$/', $col . ' takes image names such as "visa" or "mastercard".');
 
-				foreach ($v as $s) {
-					if (!preg_match('/^[A-Za-z0-9_\-. ]{1,100}$/', $s) || str_contains($s, '..')) {
-						throw new \InvalidArgumentException($col . ' takes image names such as "visa" or "mastercard".');
-					}
-				}
-
-				return implode(',', $v);
+				return implode(',', $texts($val, $table, $col));
 
 			case 'taxation.zone_namekey':
 				// As classes/taxation.php saveForm(): "a,b".
@@ -628,6 +626,8 @@ trait HikashopBootTrait
 
 			case 'taxation.taxation_type':
 				// As classes/taxation.php saveForm(): ",a,b," ("" when empty).
+				$exact($val, '/^[A-Za-z0-9_\-]{1,100}$/', 'taxation_type takes customer types such as "individual" or "company".');
+
 				return ($v = $texts($val, 'taxation', 'taxation_type')) === [] ? '' : ',' . implode(',', $v) . ',';
 
 			case 'badge.badge_discount_id':
@@ -743,10 +743,10 @@ trait HikashopBootTrait
 			return true;
 		}
 
-		// A path on the site: no scheme and no entities before the query string ("index.php?a=1&b=2" is fine).
+		// A path on the site: no scheme, no "//host" and no entities before the query string ("index.php?a=1&b=2" is fine).
 		$path = explode('?', $url, 2)[0];
 
-		return !str_contains($path, '&') && !preg_match('#^[^/\#]*:#', $path);
+		return !str_starts_with($path, '//') && !str_contains($path, '&') && !preg_match('#^[^/\#]*:#', $path);
 	}
 
 	/**
@@ -1336,6 +1336,11 @@ trait HikashopBootTrait
 						if ((\is_array($current) || \is_object($current)) && (\is_array($given) || \is_object($given))) {
 							$val = array_merge((array) $current, (array) $given);
 						}
+					}
+
+					// The named lists sent as one string ("visa,mastercard", ",individual,") get the same checks as a list.
+					if (\is_string($val) && \in_array($e['table'] . '.' . $col, ['payment.payment_images', 'shipping.shipping_images', 'payment.payment_shipping_methods', 'taxation.taxation_type'], true)) {
+						$val = array_values(array_filter(array_map('trim', preg_split('/[,\r\n]+/', $val)), 'strlen'));
 					}
 
 					$obj->$col = \is_array($val) || \is_object($val) ? $this->hkCleanList($e['table'], $col, (array) $val) : $this->hkCleanValue($e['table'], $col, $val);

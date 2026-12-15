@@ -93,14 +93,23 @@ final class CheckHealthTool extends AbstractTool
 				$add('info', $stuck . ' orders have been in status "created" for over 7 days (usually abandoned payments).', 'Review them with list_hikashop_orders (filters status created); HikaShop\'s order auto-cancel plugin can tidy them.');
 			}
 
-			$badRules = $db->setQuery(
-				'SELECT t.taxation_id, t.tax_namekey, t.zone_namekey FROM #__hikashop_taxation t
+			// zone_namekey can hold several zones ("a,b", as HikaShop's tax rule form saves it), so each is checked.
+			$rules = $db->setQuery(
+				'SELECT t.taxation_id, t.tax_namekey, t.zone_namekey, r.tax_namekey AS rate FROM #__hikashop_taxation t
 				 LEFT JOIN #__hikashop_tax r ON r.tax_namekey = t.tax_namekey
-				 LEFT JOIN #__hikashop_zone z ON z.zone_namekey = t.zone_namekey
-				 WHERE t.taxation_published = 1 AND (r.tax_namekey IS NULL OR (t.zone_namekey <> \'\' AND z.zone_id IS NULL))',
-				0,
-				50
+				 WHERE t.taxation_published = 1'
 			)->loadAssocList();
+			$zones = array_flip($db->setQuery('SELECT zone_namekey FROM #__hikashop_zone')->loadColumn());
+			$badRules = [];
+
+			foreach ($rules as $r) {
+				$missing = array_filter(explode(',', (string) $r['zone_namekey']), static fn ($z) => trim($z) !== '' && !isset($zones[trim($z)]));
+
+				if (($r['rate'] === null || $missing) && \count($badRules) < 50) {
+					unset($r['rate']);
+					$badRules[] = $r;
+				}
+			}
 
 			if ($badRules) {
 				$add('error', \count($badRules) . ' published tax rules point at a tax rate or zone that does not exist, so no tax is added for them.', 'Fix tax_namekey / zone_namekey with save_hikashop_tax_rule.', $badRules);

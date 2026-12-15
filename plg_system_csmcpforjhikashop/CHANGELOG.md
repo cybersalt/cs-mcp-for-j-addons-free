@@ -11,6 +11,9 @@ in this repo and of cs-mcp-for-j core — see the repo README for why.
   - multi-value custom fields (checkboxes, multiple dropdowns) → `red,blue`, each value cleaned as before.
 - 🐛 An empty list (`[]`) now clears a discount's or coupon's product, category, user, zone and exclusion lists. Before, only `""` did.
 - 🐛 A review's e-mail can be set to `0`, the value HikaShop itself stores when the reviewer gave none.
+- 🐛 A shipping method (`<type>_<id>`, e.g. `manual_1`), an image name or a customer type that isn't exactly in HikaShop's format is refused with a message, instead of being trimmed into a different value. A list sent as one comma-separated string gets the same checks, and id lists take whole numbers only.
+- 🐛 `check_hikashop_health` no longer reports a tax rule with several zones as pointing at a zone that doesn't exist.
+- 🐛 A link that starts with `//` is no longer accepted as a page of your site.
 
 ## 🔒 Version 1.0.2 (December 14, 2026)
 
