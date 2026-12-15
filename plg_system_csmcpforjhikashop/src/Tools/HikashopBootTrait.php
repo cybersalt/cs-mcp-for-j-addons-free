@@ -509,6 +509,11 @@ trait HikashopBootTrait
 				return $val;
 
 			case 'email':
+				// HikaShop stores '0' as a review's e-mail when the shopper gave none (classes/vote.php).
+				if ($table === 'vote' && $val === '0') {
+					return '0';
+				}
+
 				$val = trim($this->hkPlainText($val));
 
 				if (!filter_var($val, FILTER_VALIDATE_EMAIL)) {
@@ -540,7 +545,10 @@ trait HikashopBootTrait
 	 * A list or object value for $table.$col, in the format HikaShop's own form stores it:
 	 * id lists the class turns into ",1,2," (discounts) or that HikaShop keeps as ",1,2,"
 	 * (badges, custom-field products / payment / shipping), the currency's locale and a custom
-	 * field's options PHP-serialized, anything else JSON (as before) with every value cleaned.
+	 * field's options PHP-serialized, payment / shipping currency and shipping-method lists as
+	 * arrays (their classes join them), tax rule zones "a,b" and customer types ",a,b,",
+	 * multi-value custom fields "a,b", anything else JSON (as before) with every value cleaned.
+	 * An empty list clears every one of these named lists.
 	 */
 	protected function hkCleanList(string $table, string $col, array $val): mixed
 	{
@@ -554,16 +562,73 @@ trait HikashopBootTrait
 			return array_values(array_map('intval', $v));
 		};
 
+		// One text value per entry of a list (no nested lists), each cleaned by the rule for $t.$c.
+		$texts = function (array $v, string $t, string $c) use ($col): array {
+			$out = [];
+
+			foreach ($v as $x) {
+				if (\is_array($x) || \is_object($x)) {
+					throw new \InvalidArgumentException($col . ' takes a list of plain values.');
+				}
+
+				$out[] = (string) $this->hkCleanValue($t, $c, (string) $x);
+			}
+
+			return $out;
+		};
+
 		switch ($table . '.' . $col) {
 			case 'discount.discount_product_id':
 			case 'discount.discount_category_id':
 			case 'discount.discount_user_id':
 			case 'discount.discount_exclude_product_id':
 			case 'discount.discount_exclude_category_id':
-				return $ints($val); // class.discount save() stores ",1,2,"
+				// class.discount save() stores a list as ",1,2," but skips an empty one, so [] clears it as "".
+				return ($v = $ints($val)) === [] ? '' : $v;
 
 			case 'discount.discount_zone_id':
-				return array_values(array_map(fn ($x) => $this->hkCleanValue('zone', 'zone_namekey', (string) $x), $val));
+				$v = array_values(array_map(fn ($x) => $this->hkCleanValue('zone', 'zone_namekey', (string) $x), $val));
+
+				return $v === [] ? '' : $v;
+
+			case 'payment.payment_currency':
+			case 'shipping.shipping_currency':
+				// classes/payment.php and shipping.php save() turn the list into ",1,2," ("" when empty).
+				return $ints($val);
+
+			case 'payment.payment_shipping_methods':
+				// "<shipping type>_<shipping id>" each (the payment form's values); payment save() joins them with new lines.
+				$v = $texts($val, 'payment', $col);
+
+				foreach ($v as $s) {
+					if (!preg_match('/^[A-Za-z0-9_\-]{1,100}$/', $s)) {
+						throw new \InvalidArgumentException($col . ' takes shipping methods as "<type>_<id>", e.g. "manual_1".');
+					}
+				}
+
+				return $v;
+
+			case 'payment.payment_images':
+			case 'shipping.shipping_images':
+				// Image names from HikaShop's payment / shipping image folder, joined with commas
+				// (controllers/plugins.php). HikaShop prints them inside an <img> address.
+				$v = $texts($val, $table, $col);
+
+				foreach ($v as $s) {
+					if (!preg_match('/^[A-Za-z0-9_\-. ]{1,100}$/', $s) || str_contains($s, '..')) {
+						throw new \InvalidArgumentException($col . ' takes image names such as "visa" or "mastercard".');
+					}
+				}
+
+				return implode(',', $v);
+
+			case 'taxation.zone_namekey':
+				// As classes/taxation.php saveForm(): "a,b".
+				return implode(',', $texts($val, 'taxation', 'zone_namekey'));
+
+			case 'taxation.taxation_type':
+				// As classes/taxation.php saveForm(): ",a,b," ("" when empty).
+				return ($v = $texts($val, 'taxation', 'taxation_type')) === [] ? '' : ',' . implode(',', $v) . ',';
 
 			case 'badge.badge_discount_id':
 			case 'badge.badge_category_id':
@@ -599,6 +664,12 @@ trait HikashopBootTrait
 				return serialize($this->hkCleanTree($val, fn (string $s): string => trim((string) $this->hkFilterText($s))));
 
 			default:
+				// A multi-value custom field (checkbox, multiple dropdown...): HikaShop's field class
+				// stores the values joined with commas (classes/field.php _getDataFromForm).
+				if (isset($this->hkCustomFieldColumns($table)[$col])) {
+					return implode(',', $texts($val, $table, $col));
+				}
+
 				return json_encode($this->hkCleanTree($val, fn (string $s): string => $this->hkSafeText($s)));
 		}
 	}

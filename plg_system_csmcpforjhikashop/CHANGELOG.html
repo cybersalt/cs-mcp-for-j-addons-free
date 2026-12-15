@@ -2,6 +2,17 @@
 <h1>MCP for HikaShop — Changelog</h1>
 <p><code>plg_system_csmcpforjhikashop</code>. Versions are independent of every other add-on
 in this repo and of cs-mcp-for-j core — see the repo README for why.</p>
+<h2>📝 Unreleased (ships with the next release)</h2>
+<ul>
+<li>🐛 <strong>Lists are saved the way HikaShop's own forms save them.</strong> Until now these were stored as JSON, which HikaShop doesn't read, so the setting had no effect:
+<ul>
+<li>a payment method's currencies (<code>payment_currency</code> → <code>,1,2,</code>), its shipping methods (<code>payment_shipping_methods</code>, one per line, each <code>&lt;type&gt;_&lt;id&gt;</code>) and its images (image names only), and a shipping method's currencies and images;</li>
+<li>a tax rule's zones (<code>zone_namekey</code> → <code>a,b</code>) and customer types (<code>taxation_type</code> → <code>,a,b,</code>); each zone name is checked as before, so <code>a&lt;b</code> is refused instead of being cut to <code>a</code>;</li>
+<li>multi-value custom fields (checkboxes, multiple dropdowns) → <code>red,blue</code>, each value cleaned as before.</li>
+</ul></li>
+<li>🐛 An empty list (<code>[]</code>) now clears a discount's or coupon's product, category, user, zone and exclusion lists. Before, only <code>""</code> did.</li>
+<li>🐛 A review's e-mail can be set to <code>0</code>, the value HikaShop itself stores when the reviewer gave none.</li>
+</ul>
 <h2>🔒 Version 1.0.2 (December 14, 2026)</h2>
 <ul>
 <li>🔒 <strong>Security release from a second independent review.</strong></li>

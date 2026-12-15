@@ -25,10 +25,10 @@ final class SaveTaxRuleTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Create or change one record of HikaShop tax rules (which tax rate applies to which tax category in which zone; HikaShop → System → Taxes → Tax rules) through HikaShop\'s own save, so its checks and plugins run. Only the columns you give change. Columns: tax_namekey (a rate), category_namekey (a tax category), zone_namekey, taxation_type (customer type: individual, company_with_vat_number…), taxation_published, taxation_cumulative, taxation_post_code, taxation_date_start / _end (unix), taxation_ordering.';
+		return 'Create or change one record of HikaShop tax rules (which tax rate applies to which tax category in which zone; HikaShop → System → Taxes → Tax rules) through HikaShop\'s own save, so its checks and plugins run. Only the columns you give change. Columns: tax_namekey (a rate), category_namekey (a tax category), zone_namekey (a zone, or a list of zones), taxation_type (customer type, or a list of them: individual, company_with_vat_number…), taxation_published, taxation_cumulative, taxation_post_code, taxation_date_start / _end (unix), taxation_ordering.';
 	}
 
-	public function getInputSchema(): array { return $this->hkSaveSchema('taxation', 'Columns: tax_namekey (a rate), category_namekey (a tax category), zone_namekey, taxation_type (customer type: individual, company_with_vat_number…), taxation_published, taxation_cumulative, taxation_post_code, taxation_date_start / _end (unix), taxation_ordering.'); }
+	public function getInputSchema(): array { return $this->hkSaveSchema('taxation', 'Columns: tax_namekey (a rate), category_namekey (a tax category), zone_namekey (a zone, or a list of zones), taxation_type (customer type, or a list of them: individual, company_with_vat_number…), taxation_published, taxation_cumulative, taxation_post_code, taxation_date_start / _end (unix), taxation_ordering.'); }
 
 	public function getRequiredPermission(): string { return 'write'; }
 
