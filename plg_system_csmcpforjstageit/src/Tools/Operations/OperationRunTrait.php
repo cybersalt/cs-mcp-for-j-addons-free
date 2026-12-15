@@ -771,27 +771,32 @@ trait OperationRunTrait
 			$stageBase  = $ownAddress !== '' ? $ownAddress . '/' : $liveBase . rtrim((string) \stageIt::_getStgFolder(), '/') . '/';
 			$route      = ((int) $app->get('sef_rewrite', 0) ? '' : 'index.php/') . implode('/', array_map('rawurlencode', explode('/', $path)));
 
-			// With live_site empty, Uri::root() takes its host from this request's Host header. Pin that host to the
-			// address this request arrived on, and don't follow redirects, so the check can only call this server.
-			$scheme     = (string) parse_url($liveBase, PHP_URL_SCHEME);
-			$host       = (string) parse_url($liveBase, PHP_URL_HOST);
-			$port       = (int) (parse_url($liveBase, PHP_URL_PORT) ?: ($scheme === 'https' ? 443 : 80));
+			// With live_site empty, Uri::root() takes its host (and port) from this request's Host header, and a stage
+			// with its own address names any host. Every connection goes to the address and port this request arrived
+			// on (CONNECT_TO with an empty host and port matches them all), with no redirects, so the check can only
+			// call this server.
 			$serverAddr = (string) ($_SERVER['SERVER_ADDR'] ?? '');
+			$serverPort = (int) ($_SERVER['SERVER_PORT'] ?? 0);
+			$hostsOk    = true;
 
-			if (!\in_array($scheme, ['http', 'https'], true) || $host === '' || !filter_var($serverAddr, FILTER_VALIDATE_IP) || !\function_exists('curl_init')) {
-				return [['checked' => false, 'note' => 'The inner-page check needs cURL and the server\'s own address, so it was skipped. Open the stage URL to check it.'], null];
+			foreach ([$liveBase, $stageBase] as $base) {
+				$hostsOk = $hostsOk && \in_array(parse_url($base, PHP_URL_SCHEME), ['http', 'https'], true)
+					&& preg_match('/^[A-Za-z0-9.-]+$/', (string) parse_url($base, PHP_URL_HOST));
+			}
+
+			if (!$hostsOk || !filter_var($serverAddr, FILTER_VALIDATE_IP) || $serverPort < 1 || $serverPort > 65535 || !\defined('CURLOPT_CONNECT_TO') || !\function_exists('curl_init')) {
+				return [['checked' => false, 'note' => 'The inner-page check needs cURL, the server\'s own address and a plain host name, so it was skipped. Open the stage URL to check it.'], null];
 			}
 
 			$http   = (new \Joomla\Http\HttpFactory())->getHttp([
 				'follow_location' => false,
 				'transport.curl'  => [
-					\CURLOPT_RESOLVE   => [$host . ':' . $port . ':' . (str_contains($serverAddr, ':') ? '[' . $serverAddr . ']' : $serverAddr)],
-					\CURLOPT_PROTOCOLS => \CURLPROTO_HTTP | \CURLPROTO_HTTPS,
-				],
+					\CURLOPT_CONNECT_TO => ['::' . (str_contains($serverAddr, ':') ? '[' . $serverAddr . ']' : $serverAddr) . ':' . $serverPort],
+				] + (\defined('CURLOPT_PROTOCOLS_STR') ? [\CURLOPT_PROTOCOLS_STR => 'http,https'] : [\CURLOPT_PROTOCOLS => \CURLPROTO_HTTP | \CURLPROTO_HTTPS]),
 			], 'curl');
 			$status = static function (string $url) use ($http): ?int {
 				try {
-					return (int) $http->get($url, ['User-Agent' => 'MCP for StageIt post-build check'], 8)->getStatusCode();
+					return (int) $http->get($url, ['User-Agent' => 'MCP for StageIt post-build check'], 4)->getStatusCode();
 				} catch (\Throwable $e) {
 					return null;
 				}
@@ -802,6 +807,8 @@ trait OperationRunTrait
 
 			if ($facts['stage_status'] === null || $facts['live_status'] === null) {
 				$facts['note'] = 'The site could not fetch its own pages from the server (common on local or firewalled servers). Open the stage URL to check it.';
+			} elseif ($facts['live_status'] >= 300 && $facts['live_status'] < 400) {
+				$facts['note'] = 'Live\'s page answered with a redirect, which this check doesn\'t follow, so it couldn\'t compare the two. Open the stage URL to check it.';
 			} elseif ($facts['stage_status'] === 404 && $facts['live_status'] === 200) {
 				return [$facts, 'an inner page of the copy gives 404 (' . $facts['stage_url'] . ') while live\'s gives 200: check the copy\'s .htaccess RewriteBase'];
 			}
