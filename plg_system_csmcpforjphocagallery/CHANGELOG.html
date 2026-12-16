@@ -1,0 +1,39 @@
+<div class="changelog-container">
+<h1>📋 MCP for Phoca Gallery — Changelog</h1>
+<h2>🚀 Version 1.0.0 (December 15, 2026)</h2>
+<p>First release. 46 tools for <strong>Phoca Gallery</strong> (<code>com_phocagallery</code>), built and tested against <strong>Phoca Gallery 6.1.8</strong> (the latest release) on Joomla 6.2.2. Free, because Phoca Gallery is free.</p>
+<h3>✨ New</h3>
+<ul>
+<li><strong>Categories</strong> — list (also as a tree), read and create or change them with every field of the category form: front-end view / upload / delete rights, owner, upload folder, category image, geo, metadata; publish, approve, delete (refused while a category still has subcategories or images, as in Phoca Gallery) and batch move / copy / access level / language.</li>
+<li><strong>Images</strong> — list (filter by category with subcategories, tag, state, owner, or images whose file or thumbnails are missing), read and create or change them with every field of the image form: tags, two links, geo, a YouTube video, VirtueMart / Phoca Cart product, metadata; publish, approve, delete and batch move / copy.</li>
+<li><strong>Uploads</strong> — <code>upload_phocagallery_image</code> sends the file through Phoca Gallery's own upload check (type, maximum size and resolution, re-encoding as its settings say, scan for HTML) and Joomla's own check for code in uploads, and can add it to a category in the same call. An existing file is never overwritten, and a name keeps only its last extension.</li>
+<li><strong>Multiple Add</strong> — <code>add_phocagallery_images_from_folder</code> turns folders into categories and their images into gallery images, with an optional numbered title.</li>
+<li><strong>Thumbnails</strong> — make missing ones, remake them all after a size change, delete them, or rotate an image's thumbnails.</li>
+<li><strong>YouTube and Imgur imports</strong>, using Phoca Gallery's own import code.</li>
+<li><strong>Folders</strong> — browse <code>images/phocagallery</code> (with which images use each file) and create folders with Phoca Gallery's folder hardening.</li>
+<li><strong>Comments and ratings</strong> for categories and images: list, edit, publish, delete; also post a comment or a vote as your own account, with Phoca Gallery's one-per-member rule.</li>
+<li><strong>Tags</strong>, <strong>user avatars and approval</strong> (including "Approve all"), <strong>styles (CSS)</strong>, <strong>ordering</strong>, <strong>Options</strong> (every setting with its label and allowed values), a <strong>health check</strong> and a <strong>redacted table reader</strong>.</li>
+</ul>
+<h3>🔒 Safety</h3>
+<ul>
+<li>Phoca Gallery's thumbnail code ends the request when called the administrator's way; the tools make thumbnails the way its front-end upload does, so a call always returns.</li>
+<li>Phoca Gallery's image save drops an image's tags when they are not sent; every change here keeps them.</li>
+<li>Phoca Gallery's Imgur import first removes <strong>every</strong> image in the category, uploaded ones included. The tool lists what would go and refuses while the category has uploaded images, unless you say otherwise.</li>
+<li>Deleting an image keeps the thumbnails while another image still uses the same file (Phoca Gallery deletes them anyway), and removes the deleted images' leftover tag links, comments and ratings.</li>
+<li>Image links take only http(s) addresses and link titles lose quotes and tags (Phoca Gallery prints them into the page unescaped). Video addresses must be YouTube addresses.</li>
+<li>Every path stays inside <code>images/phocagallery</code>. Style CSS can't contain PHP tags. API keys show only as set / not set, and settings that weaken upload safety need a Super User.</li>
+</ul>
+<h3>🔒 Security (independent review before the first release, December 15, 2026)</h3>
+<ul>
+<li>An uploaded file keeps only its last extension (<code>photo.php.jpg</code> is saved as <code>photo-php.jpg</code>), and Joomla's own upload check runs on the file after Phoca Gallery's, so a file with code in it is refused whatever Phoca Gallery's re-encode setting is. Names starting with <code>watermark</code> are kept for Phoca Gallery's watermark images.</li>
+<li>New folders, wherever they are made (upload, a category's upload folder, the folder tool, the YouTube import), get plain names only: never <code>.htaccess</code>, <code>web.config</code>, a name starting or ending with a dot, or <code>thumbs</code>.</li>
+<li>Titles, geo titles, meta texts, author and rights of images and categories, tag titles and comment titles are stored as plain text, as Joomla's form does for them. Category latitude and longitude must be numbers.</li>
+<li>Titles and descriptions from an Imgur album are stored as plain text, and an imported image whose address isn't on Imgur stays unpublished. The YouTube import doesn't write over an existing file and doesn't leave a broken download behind.</li>
+<li>Posting a comment or a vote needs Create on Phoca Gallery, two calls at once can't add a second one for the same member, and clearing another member's avatar needs Delete, as in Phoca Gallery's Users screen. Listing styles counts as a change, because it adds the CSS files it finds.</li>
+<li>Settings that hold a size or a count must be whole numbers, other text settings lose double quotes, and the YouTube SSL setting needs a Super User. The table reader can't sort by a hidden column.</li>
+</ul>
+<h3>🚫 Left out</h3>
+<ul>
+<li>Picasa import (Google closed the API), Facebook import and Facebook users (the token comes from Facebook's sign-in popup in a browser), the Themes screen (its install task has no code behind it in 6.1.8), Cooliris (the service closed). Options → Permissions is covered by MCP for J's own permission tools.</li>
+</ul>
+</div>
