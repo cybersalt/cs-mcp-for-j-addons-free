@@ -1,5 +1,9 @@
 # MCP for J2Commerce — Changelog
 
+## 📝 Version 1.0.5 (December 15, 2026)
+
+- 📝 **The plugin description now points to J2Commerce's own MCP extension for its paid apps.** Want AI for J2Commerce's paid apps (subscriptions and more)? J2Commerce sells [its own MCP extension](https://www.j2commerce.com/extensions/apps/mcp-server). This add-on stays free and covers the J2Commerce core. In all 17 languages.
+
 ## 🚀 Version 1.0.4 (December 4, 2026)
 
 - 🔧 **`query_j2commerce_table` now counts as a read.** It shows up, and works, when MCP for J is in read-only mode.
