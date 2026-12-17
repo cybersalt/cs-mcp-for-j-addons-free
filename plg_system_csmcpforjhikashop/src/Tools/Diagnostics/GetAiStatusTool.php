@@ -120,7 +120,10 @@ final class GetAiStatusTool extends AbstractTool
 				'chatgpt_feed'     => [
 					'what'     => 'OpenAI / ChatGPT Shopping product feed (Google Products plugin, Business edition).',
 					'plugin'   => $feed['installed'] ? ['enabled' => $feed['enabled']] : 'not installed (Business edition)',
-					'settings' => $feed['installed'] ? array_intersect_key($fp, array_flip(['openai_local_path', 'store_country', 'target_countries', 'openai_eligible_search', 'openai_eligible_checkout', 'openai_include_reviews'])) : null,
+					// Plugin settings follow Joomla's rule for them: shown with access to the Plugins screen.
+					'settings' => !$feed['installed'] ? null : ($actor->authorise('core.manage', 'com_plugins')
+						? array_intersect_key($fp, array_flip(['openai_local_path', 'store_country', 'target_countries', 'openai_eligible_search', 'openai_eligible_checkout', 'openai_include_reviews']))
+						: 'shown only to accounts with access to Joomla\'s Plugins screen'),
 				],
 				'ai_assist'        => [
 					'available' => false,

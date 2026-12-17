@@ -56,11 +56,9 @@ final class SavePluginInstanceTool extends AbstractTool
 				return '"' . $type . '" is not an installed HikaShop plugin that takes several setups.';
 			}
 
-			// As HikaShop's plugin screen (controllers/plugins.php store()): the plugin checks and completes its settings.
-			if (method_exists($plugin, 'onPluginConfigurationSave')) {
-				$plugin->onPluginConfigurationSave($obj);
-			}
-
+			// HikaShop's plugin screen also calls the plugin's onPluginConfigurationSave(), but those hooks read the
+			// browser form (the user points plugin rebuilds its category points and groups from it), which an MCP
+			// call has none of: calling it would empty those settings. The settings given are saved as given.
 			return null;
 		});
 	}

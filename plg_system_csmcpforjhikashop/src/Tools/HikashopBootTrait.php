@@ -832,6 +832,14 @@ trait HikashopBootTrait
 	}
 
 	/** reveal: true needs core.admin on com_hikashop (a Super User passes). Asking without it is refused. */
+	/** A mass action's secrets in full: Super Users, who alone may save and run mass actions here. */
+	protected function hkRevealSuperUserOnly(string $key, bool $reveal, User $actor): void
+	{
+		if ($reveal && $key === 'massaction' && !$actor->authorise('core.admin')) {
+			throw new \RuntimeException('reveal: true on mass actions needs a Super User (only Super Users save and run them here).');
+		}
+	}
+
 	protected function hkMayReveal(array $arguments, User $actor): bool
 	{
 		if (empty($arguments['reveal'])) {
@@ -1181,6 +1189,7 @@ trait HikashopBootTrait
 
 		return $this->hkExec($actor, $e['acl'], 'view', function () use ($key, $e, $a, $actor): array {
 			$reveal = $e['params'] || $e['reveal'] ? $this->hkMayReveal($a, $actor) : false;
+			$this->hkRevealSuperUserOnly($key, $reveal, $actor);
 			$cols   = $this->hkColumns($e['table']);
 			$db     = $this->db;
 			$q      = $db->getQuery(true)->from($db->quoteName('#__hikashop_' . $e['table']));
@@ -1246,6 +1255,7 @@ trait HikashopBootTrait
 
 		return $this->hkExec($actor, $e['acl'], 'view', function () use ($key, $e, $a, $actor, $extra): array {
 			$reveal = $e['params'] || $e['reveal'] ? $this->hkMayReveal($a, $actor) : false;
+			$this->hkRevealSuperUserOnly($key, $reveal, $actor);
 			$row    = $this->hkLoadRow($key, $a['id'] ?? null);
 
 			if ($row === null) {
