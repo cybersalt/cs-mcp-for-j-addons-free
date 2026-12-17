@@ -14,7 +14,6 @@ namespace Cybersalt\Plugin\System\Csmcpforjproclaim\Tools\Maintenance;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjproclaim\Tools\ProclaimBootTrait;
-use CWM\Component\Proclaim\Administrator\Helper\CwmdbHelper;
 use Joomla\CMS\User\User;
 
 /**
@@ -25,7 +24,10 @@ use Joomla\CMS\User\User;
  *   convert_preachit       convertPreachIt()      → CwmpIconvert::convertPI()   (empties messages, teachers,
  *                                                  media files, podcasts, locations and series first)
  *   copy_tables            doimport() with oldprefix → copyTables() lines 759-802, reproduced
- *   reset_database         dbReset()              → CwmdbHelper::resetdb(): uninstall SQL, then install SQL
+ *
+ * Proclaim 10.7.10 removed dbReset() and CwmdbHelper::resetdb() ("drop every
+ * table and recreate it", which nothing in its admin linked to), so this tool
+ * no longer offers it either.
  *
  * import / export on the same controller are the server-file restore and the
  * backup export: restore_proclaim_backup and create_proclaim_backup.
@@ -35,7 +37,7 @@ final class RunMigrationTool extends AbstractTool
 	use ProclaimBootTrait;
 	use MaintenanceSupport;
 
-	private const TASKS = ['status', 'convert_sermonspeaker', 'convert_preachit', 'copy_tables', 'reset_database'];
+	private const TASKS = ['status', 'convert_sermonspeaker', 'convert_preachit', 'copy_tables'];
 
 	private const SS_TABLES = ['sermon_sermons', 'sermon_speakers', 'sermon_series'];
 	private const PI_TABLES = ['pistudies', 'piteachers', 'piseries', 'pifilepath', 'pipodcast', 'picomments', 'piministry'];
@@ -44,7 +46,6 @@ final class RunMigrationTool extends AbstractTool
 	private const PI_EMPTIES = ['#__bsms_studies', '#__bsms_teachers', '#__bsms_mediafiles', '#__bsms_podcast', '#__bsms_locations', '#__bsms_series'];
 
 	private const PHRASE_REPLACE = 'REPLACE PROCLAIM DATA';
-	private const PHRASE_RESET   = 'DELETE ALL PROCLAIM DATA';
 
 	public function getName(): string { return 'run_proclaim_migration'; }
 
@@ -54,8 +55,7 @@ final class RunMigrationTool extends AbstractTool
 			. 'tables under another table prefix, exist. "convert_sermonspeaker" adds SermonSpeaker\'s sermons, speakers and series '
 			. 'to Proclaim. "convert_preachit" FIRST EMPTIES Proclaim\'s messages, teachers, media files, podcasts, locations and '
 			. 'series, then imports PreachIt. "copy_tables" REPLACES every Proclaim table with the copy under old_prefix. '
-			. '"reset_database" DELETES ALL PROCLAIM DATA and recreates empty tables. All need confirm: true; the last three also '
-			. 'need confirm_phrase ("' . self::PHRASE_REPLACE . '", or "' . self::PHRASE_RESET . '" for reset_database). Take '
+			. 'All need confirm: true; the last two also need confirm_phrase ("' . self::PHRASE_REPLACE . '"). Take '
 			. 'create_proclaim_backup first. Tasks whose source tables are missing are refused. Super Users only.';
 	}
 
@@ -67,7 +67,7 @@ final class RunMigrationTool extends AbstractTool
 				'task'           => ['type' => 'string', 'enum' => self::TASKS, 'default' => 'status'],
 				'old_prefix'     => ['type' => 'string', 'description' => 'copy_tables: the other table prefix holding Proclaim tables, e.g. "jos_".'],
 				'confirm'        => $this->mtConfirmProperty('run the migration'),
-				'confirm_phrase' => ['type' => 'string', 'description' => 'convert_preachit / copy_tables: "' . self::PHRASE_REPLACE . '"; reset_database: "' . self::PHRASE_RESET . '".'],
+				'confirm_phrase' => ['type' => 'string', 'description' => 'convert_preachit / copy_tables: "' . self::PHRASE_REPLACE . '".'],
 			],
 			'additionalProperties' => false,
 		];
@@ -87,7 +87,7 @@ final class RunMigrationTool extends AbstractTool
 		}
 
 		$this->refuseUnknownArguments($arguments);
-		// CwmadminController::execute(): global core.admin (dbReset checks it again itself).
+		// CwmadminController::execute(): global core.admin.
 		$this->pcRequireSuperUser($actor, 'Proclaim\'s data migrations');
 
 		$task   = (string) ($arguments['task'] ?? 'status');
@@ -120,14 +120,10 @@ final class RunMigrationTool extends AbstractTool
 				'note'          => 'convertPI() TRUNCATES the Proclaim tables listed under empties_first, rewrites every server\'s path to this host, then imports PreachIt.',
 			],
 			'copy_tables'      => $this->planCopy((string) ($arguments['old_prefix'] ?? ''), $tables, $prefix),
-			'reset_database'   => [
-				'deletes' => $this->rows(array_map(static fn (array $o): string => substr((string) $o['name'], 3), CwmdbHelper::getObjects()), $tables, $prefix),
-				'note'    => 'Runs Proclaim\'s uninstall SQL (drops every Proclaim table) and then its install SQL (empty tables with Proclaim\'s defaults). All messages, media records, teachers, series, servers, podcasts, templates and settings in those tables are gone.',
-			],
 		};
 
-		$phrase = $task === 'reset_database' ? self::PHRASE_RESET : self::PHRASE_REPLACE;
-		$needs  = \in_array($task, ['convert_preachit', 'copy_tables', 'reset_database'], true);
+		$phrase = self::PHRASE_REPLACE;
+		$needs  = \in_array($task, ['convert_preachit', 'copy_tables'], true);
 
 		if (!$this->mtConfirmed($arguments) || ($needs && ($arguments['confirm_phrase'] ?? '') !== $phrase)) {
 			return ToolResult::json(['preview' => true, 'task' => $task] + $plan + [
@@ -149,7 +145,6 @@ final class RunMigrationTool extends AbstractTool
 				return ['report' => $this->mtHtmlLines((new \CWM\Component\Proclaim\Administrator\Lib\CwmpIconvert())->convertPI())];
 			})(),
 			'copy_tables'           => $this->copyTables((string) $arguments['old_prefix'], $tables, $prefix),
-			'reset_database'        => ['result' => CwmdbHelper::resetdb()],
 		};
 
 		$messages = $this->pcTakeQueuedMessages();

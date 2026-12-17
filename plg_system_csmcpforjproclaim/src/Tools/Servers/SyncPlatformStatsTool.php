@@ -22,7 +22,8 @@ use Joomla\CMS\User\User;
  * fetchPlatformStats()), which the Analytics screen's sync button calls through
  * CwmserverController::addonAjax(), and which the "Proclaim Platform Stats Sync"
  * scheduled task runs for every stats-capable server
- * (CWMAddon::getStatsCapableServers()). addonAjax asks core.manage.
+ * (CWMAddon::getStatsCapableServers()). addonAjax asks core.manage, and since
+ * 10.7.16 Create or Edit on Proclaim for this action.
  */
 final class SyncPlatformStatsTool extends AbstractTool
 {
@@ -67,6 +68,11 @@ final class SyncPlatformStatsTool extends AbstractTool
 
 		$this->refuseUnknownArguments($arguments);
 		$this->pcRequireRead($actor);
+
+		// Proclaim 10.7.16 counts fetchStats as content work: Create or Edit on Proclaim.
+		if (!$actor->authorise('core.create', 'com_proclaim') && !$actor->authorise('core.edit', 'com_proclaim')) {
+			throw new \RuntimeException('Permission denied: syncing platform statistics needs Create or Edit on Proclaim, as Proclaim asks for it.');
+		}
 
 		$batch    = max(1, min(5000, (int) ($arguments['batch_limit'] ?? 500)));
 		$serverId = (int) ($arguments['server_id'] ?? 0);

@@ -61,7 +61,8 @@ final class ListBackupsTool extends AbstractTool
 		$items = [];
 
 		foreach ($this->bkFiles() as $name => $file) {
-			preg_match('/_v(\d+\.\d+\.\d+)\.sql/i', $name, $m);
+			// Since 10.7.10 names end in a random part: ..._v10.7.16_<16 hex>.sql(.zip).
+			preg_match('/_v(\d+\.\d+\.\d+)(?:_[0-9a-f]+)?\.sql/i', $name, $m);
 
 			$items[] = [
 				'file'             => $name,

@@ -59,12 +59,14 @@ final class CreateCommentTool extends CreateRecordBase
 	protected function checkData(array $data, ?array $row, User $actor): void
 	{
 		$studyId = (int) ($data['study_id'] ?? 0);
+		$study   = $studyId > 0 ? $this->pcRow('#__bsms_studies', $studyId) : null;
 
-		if ($studyId <= 0 || $this->pcRow('#__bsms_studies', $studyId) === null) {
+		if ($study === null) {
 			throw new \InvalidArgumentException('study_id must be the id of an existing message. Nothing was saved.');
 		}
 
-		$this->pcRequireCampusAccess($actor, ['study_id' => $studyId], 'Message ' . $studyId);
+		// The message's own row, so its access level and campus are checked.
+		$this->pcRequireCampusAccess($actor, $study, 'Message ' . $studyId);
 	}
 
 	protected function decorateItem(array $shape, array $row, User $actor): array

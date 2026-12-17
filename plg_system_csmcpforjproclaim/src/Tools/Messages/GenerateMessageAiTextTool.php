@@ -61,6 +61,8 @@ final class GenerateMessageAiTextTool extends AbstractTool
 				'topics'            => ['type' => 'string', 'description' => 'Current topics, comma-separated.'],
 				'teacher_id'        => ['type' => 'integer', 'description' => 'Teacher whose name sets the voice (Proclaim\'s ai_voice option).'],
 				'media_file_id'     => ['type' => 'integer', 'description' => 'A YouTube or Vimeo media file whose title, description, tags and chapters are added as context.'],
+				'language'          => ['type' => 'string', 'description' => 'Language tag the text is written in, e.g. en-GB (Proclaim 10.7.16+). Default: the message\'s language.'],
+				'bible_version'     => ['type' => 'string', 'description' => 'Bible version code scripture is quoted from, e.g. kjv (Proclaim 10.7.16+). Default: the message\'s first reference\'s.'],
 				'generate_topics'   => ['type' => 'boolean', 'default' => true],
 				'generate_intro'    => ['type' => 'boolean', 'default' => true],
 				'generate_text'     => ['type' => 'boolean', 'default' => true],
@@ -102,7 +104,12 @@ final class GenerateMessageAiTextTool extends AbstractTool
 			$this->pcRequireCampusAccess($actor, $row, 'Message ' . $id);
 			$this->pcRequireEdit($actor, 'message', '#__bsms_studies', $row, 'message');
 
-			$refs = array_map(static fn (object $r): string => $r->referenceText, CwmscriptureHelper::getScripturesForStudy($id));
+			$scriptures = CwmscriptureHelper::getScripturesForStudy($id);
+			$refs       = array_map(static fn (object $r): string => $r->referenceText, $scriptures);
+
+			// What Proclaim 10.7.16's message form posts with AI Assist.
+			$context['language']      = (string) ($row['language'] ?? '') === '*' ? '' : (string) ($row['language'] ?? '');
+			$context['bible_version'] = (string) ($scriptures[0]->bibleVersion ?? '');
 
 			$context['title']           = (string) $row['studytitle'];
 			$context['scripture']       = implode('; ', $refs);
@@ -144,6 +151,17 @@ final class GenerateMessageAiTextTool extends AbstractTool
 			}
 		}
 
+		// As CwmmessageController::aiAssist() filters them (getString / getCmd).
+		if (\array_key_exists('language', $arguments)) {
+			$context['language'] = (string) preg_replace('/[^A-Za-z0-9-]/', '', (string) $arguments['language']);
+		}
+
+		if (\array_key_exists('bible_version', $arguments)) {
+			$context['bible_version'] = (string) preg_replace('/[^A-Za-z0-9._-]/', '', (string) $arguments['bible_version']);
+		}
+
+		$context += ['language' => '', 'bible_version' => ''];
+
 		// CwmmessageController::aiAssist(), lines 222-257.
 		$context += ['video_title' => '', 'video_description' => '', 'video_tags' => [], 'video_chapters' => []];
 
@@ -172,6 +190,7 @@ final class GenerateMessageAiTextTool extends AbstractTool
 			}
 
 			$this->pcRequireCampusAccess($actor, $media, 'Media file ' . $mediaId);
+			$context['media_file_id'] = $mediaId;
 			$context = array_merge($context, CwmaiHelper::getVideoContext($mediaId));
 		}
 

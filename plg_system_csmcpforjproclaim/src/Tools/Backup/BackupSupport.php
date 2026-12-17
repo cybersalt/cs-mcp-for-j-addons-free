@@ -110,9 +110,12 @@ trait BackupSupport
 	}
 
 	/**
-	 * What Cwmbackup::updatefiles() would delete with $extra added: it lists every
-	 * file in the folder (dot files and .html excluded), sorts by full path
-	 * descending and deletes from the end until "Files to keep" remain.
+	 * What Cwmbackup::updatefiles() would delete with $extra (new backups, the
+	 * newest) added. Since 10.7.11 it keeps the newest backups by modification
+	 * time and counts only backup files (Cwmbackup::backupsBeyond()); before, it
+	 * listed every file in the folder (dot files and .html excluded, web.config
+	 * counted), sorted by full path descending and deleted from the end until
+	 * "Files to keep" remained.
 	 */
 	protected function bkWouldPrune(array $extra = []): array
 	{
@@ -120,6 +123,15 @@ trait BackupSupport
 
 		if ($dir === '') {
 			return [];
+		}
+
+		if (method_exists(\CWM\Component\Proclaim\Administrator\Lib\Cwmbackup::class, 'backupsBeyond')) {
+			// The new backups are the newest, so they take the first places kept.
+			$extra = array_values(array_unique($extra));
+			$keep  = $this->bkKeep();
+			$old   = \CWM\Component\Proclaim\Administrator\Lib\Cwmbackup::backupsBeyond($dir, max(0, $keep - \count($extra)));
+
+			return array_map('basename', array_merge(\array_slice($extra, $keep), $old));
 		}
 
 		$files = Folder::files($dir, '.', true, true, ['.git', '.svn', 'CVS', '.DS_Store', '__MACOSX', '.html'], ['^\..*', '.*~']);

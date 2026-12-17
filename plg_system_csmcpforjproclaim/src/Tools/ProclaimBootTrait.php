@@ -208,7 +208,11 @@ trait ProclaimBootTrait
 		return $asset;
 	}
 
-	/** Refuse a record whose access level the user doesn't have (MultiCampusAccessTrait). */
+	/**
+	 * Refuse a record whose access level the user doesn't have (MultiCampusAccessTrait),
+	 * or that its Proclaim list doesn't show the user (pcRequireListVisible()). The
+	 * record's type is read from $what ("Media file 12", "The target location").
+	 */
 	protected function pcRequireCampusAccess(User $actor, array $row, string $what): void
 	{
 		if ($actor->authorise('core.admin')) {
@@ -219,6 +223,63 @@ trait ProclaimBootTrait
 
 		if ($access && !\in_array($access, $actor->getAuthorisedViewLevels())) {
 			throw new \RuntimeException('Permission denied: ' . $what . ' belongs to an access level (campus) your account cannot see.');
+		}
+
+		$type = $this->pcTypeFromLabel($what);
+
+		if ($type !== null && (int) ($row['id'] ?? 0) > 0) {
+			$this->pcRequireListVisible($actor, $type, (int) $row['id']);
+		}
+	}
+
+	/** The ProclaimTypes::TYPES entry a "Media file 12" / "The target location" label names, or null. */
+	protected function pcTypeFromLabel(string $what): ?array
+	{
+		$what  = strtolower(trim($what));
+		$what  = str_starts_with($what, 'the target ') ? substr($what, 11) . ' ' : $what . ' ';
+		$types = ProclaimTypes::TYPES;
+
+		// Longest label first, so "message type 3" is not read as a message.
+		uasort($types, static fn (array $a, array $b): int => \strlen((string) $b['label']) <=> \strlen((string) $a['label']));
+
+		foreach ($types as $type) {
+			if (str_starts_with($what, $type['label'] . ' ')) {
+				return $type;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The record must be one its Proclaim list shows this account, campus
+	 * (location) filter included. Proclaim 10.7.16's REST API asks the same
+	 * before it returns one record (Api\Controller\Trait\ItemVisibilityTrait:
+	 * the list model, searched for "id:<id>", in every state). Super Users see
+	 * every record. Answered as "no such record", as Proclaim answers 404.
+	 *
+	 * @param  array  $type  The ProclaimTypes::TYPES entry ('list' and 'label' are used).
+	 */
+	protected function pcRequireListVisible(User $actor, array $type, int $id): void
+	{
+		if ($actor->authorise('core.admin') || empty($type['list'])) {
+			return;
+		}
+
+		try {
+			$model = $this->pcModel((string) $type['list']);
+			$model->setState('filter.search', 'id:' . $id);
+			$model->setState('filter.published', '*');
+			$visible = (int) $model->getTotal() > 0;
+		} catch (\Throwable) {
+			$visible = false;
+		}
+
+		// A RuntimeException, like the access-level refusal above: callers that skip
+		// records the user can't see (catch \RuntimeException) skip these too.
+		if (!$visible) {
+			throw new \RuntimeException('No Proclaim ' . $type['label'] . ' with id ' . $id . ' that your account may see '
+				. '(Proclaim\'s ' . $type['label'] . ' list doesn\'t show it to you, for example because of its campus).');
 		}
 	}
 

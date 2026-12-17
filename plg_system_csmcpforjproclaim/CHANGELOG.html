@@ -1,5 +1,38 @@
 <div class="changelog-container">
 <h1>📋 MCP for Proclaim — Changelog</h1>
+<h2>🚀 Unreleased</h2>
+
+<h3>🔒 Security</h3>
+<ul>
+<li>A record a Proclaim list hides from your account, for example because of its campus, can no longer be read or changed by id either. Proclaim 10.7.16 made its REST API work the same way. Super Users still see every record.</li>
+<li>Adding a comment to a message, or moving a comment to another message, checks that you may see that message.</li>
+<li>Platform actions on a server (browsing a channel, captions, chapters, statistics sync) check the permission Proclaim 10.7.16 gives each one: edit rights on that server or media file, Create or Edit on Proclaim, or Super User.</li>
+</ul>
+
+<h3>✨ New</h3>
+<ul>
+<li><code>renumber_proclaim_series_episodes</code>: renumber a series' episodes in one step, by date or by ordering, from any first number, after a preview, as Series → Renumber episodes does (Proclaim 10.7.16+).</li>
+<li><code>fill_proclaim_media_file_durations</code>: give YouTube media files that have no duration their length from YouTube, as "Fill missing durations" on the Media Files list does (Proclaim 10.7.16+).</li>
+<li><code>apply_proclaim_ai_setup</code> and <code>dismiss_proclaim_ai_setup_prompt</code>: AI Assist's setup step (provider, voice, key, your church's faith tradition and other sources) and its prompt on the control panel (Proclaim 10.7.16+). <code>get_proclaim_setup_status</code> shows where AI Assist's setup stands, with the suggested traditions, and <code>apply_proclaim_setup_wizard</code> takes the same fields.</li>
+<li>Fix Image File Names: <code>get_proclaim_image_status</code> counts images whose file name doesn't match their type, and <code>run_proclaim_image_task</code> (<code>fix_type_names</code>) renames them and updates the records that use them (Proclaim 10.7.16+).</li>
+<li><code>sync_proclaim_message_from_youtube</code> shows the video's length and can save it on a media file that has no duration (<code>fill_duration</code>).</li>
+<li><code>list_proclaim_servers</code> shows which credentials each server has filled in, by name only, like the Servers list's Connection column.</li>
+<li><code>generate_proclaim_message_ai_text</code> tells AI Assist the message's language, Bible version and media file, as Proclaim's message form now does.</li>
+</ul>
+
+<h3>🐛 Fixed</h3>
+<ul>
+<li>Running the Setup Wizard with AI Assist on no longer clears a faith tradition or other sources saved earlier.</li>
+<li><code>archive_proclaim_messages</code> reports correctly on Proclaim 10.7.10 and later, which archive only published messages and media files.</li>
+<li><code>list_proclaim_backups</code> shows the Proclaim version of backups named the way Proclaim 10.7.10 and later name them, and a new backup's preview lists the old ones Proclaim will remove by its current rule.</li>
+<li><code>run_proclaim_migration</code> no longer offers <code>reset_database</code>, which Proclaim 10.7.10 removed.</li>
+</ul>
+
+<h3>✅ Tested</h3>
+<ul>
+<li>With Proclaim 10.7.16 (which includes 10.7.13) on Joomla 6.1 and 5.4.</li>
+</ul>
+
 <h2>🔒 Version 1.0.1 (December 1, 2026)</h2>
 
 <h3>🔒 Security</h3>

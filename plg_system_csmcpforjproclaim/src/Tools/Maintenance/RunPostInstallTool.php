@@ -29,9 +29,11 @@ use Joomla\Filesystem\Folder;
  * it never runs; this tool runs it.
  *
  * CwminstallModel::startScanning() + run() until it reports finished, in one
- * request. ⚠️ Proclaim's runner calls CwmdbHelper::resetdb() (wipes every
- * Proclaim table) when a migration step fails, so with pending migrations a
- * Proclaim backup is taken first.
+ * request. With pending migrations a Proclaim backup is taken first: before
+ * 10.7.10 Proclaim's runner called CwmdbHelper::resetdb() (wiped every
+ * Proclaim table) when a migration step failed; since 10.7.10 a failed step
+ * stops the migration and keeps the steps before it, which a backup still
+ * makes easy to undo.
  */
 final class RunPostInstallTool extends AbstractTool
 {
@@ -47,8 +49,8 @@ final class RunPostInstallTool extends AbstractTool
 			. 'pending SQL and PHP migrations, then the finishing steps (permission assets, menus, guided tours, update site, '
 			. 'Proclaim\'s Database Fix). Needed when Proclaim was updated without that screen (CLI, install_extension, an automatic '
 			. 'update). Without confirm it reports the schema version, any pending migrations and the steps it would run; '
-			. 'confirm: true runs them (taking a Proclaim backup first when migrations are pending, because Proclaim empties its '
-			. 'tables if a migration fails). Super Users only.';
+			. 'confirm: true runs them, taking a Proclaim backup first when migrations are pending (Proclaim before 10.7.10 emptied '
+			. 'its tables when a migration step failed; since then a failed step stops the migration). Super Users only.';
 	}
 
 	public function getInputSchema(): array
@@ -82,7 +84,7 @@ final class RunPostInstallTool extends AbstractTool
 		if (!$this->mtConfirmed($arguments)) {
 			return ToolResult::json(['preview' => true] + $plan + [
 				'note' => 'Nothing was changed. Call again with confirm: true.'
-					. ($plan['pending_migrations'] ? ' Pending migrations: a Proclaim backup is taken first, because Proclaim\'s runner wipes its tables if a migration step fails.' : ''),
+					. ($plan['pending_migrations'] ? ' Pending migrations: a Proclaim backup is taken first, so a migration step that fails can be undone.' : ''),
 			]);
 		}
 

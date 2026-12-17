@@ -39,9 +39,12 @@ final class GetSetupStatusTool extends AbstractTool
 		return 'Where Proclaim\'s first-run setup stands: whether the licence was acknowledged (Proclaim\'s admin is locked '
 			. 'until it is), the Setup Wizard (done or not, current choices, the three ministry styles), the getting-started '
 			. 'checklist with each step done or not, and the Location (campus) Access Wizard (scenario, locations, which user '
-			. 'groups see which campus, permission presets). Needs Configure ACL & Options (core.admin) on Proclaim. Next: '
+			. 'groups see which campus, permission presets), and AI Assist\'s setup (provider, whether a key is saved, voice, faith '
+			. 'tradition, other sources, the suggested traditions, and whether the control panel\'s "Set up AI Assist" prompt is '
+			. 'pending; Proclaim 10.7.16+). Needs Configure ACL & Options (core.admin) on Proclaim. Next: '
 			. 'accept_proclaim_license, apply_proclaim_setup_wizard, dismiss_proclaim_setup_wizard, '
-			. 'dismiss_proclaim_setup_checklist, apply_proclaim_location_wizard, dismiss_proclaim_location_wizard.';
+			. 'dismiss_proclaim_setup_checklist, apply_proclaim_location_wizard, dismiss_proclaim_location_wizard, '
+			. 'apply_proclaim_ai_setup, dismiss_proclaim_ai_setup_prompt.';
 	}
 
 	public function getInputSchema(): array
@@ -132,6 +135,7 @@ final class GetSetupStatusTool extends AbstractTool
 				'dismissed' => (int) $admin->get('setup_checklist_dismissed', 0) === 1,
 				'steps'     => $checklist,
 			],
+			'ai_assist' => $this->aiStatus($admin),
 			'location_wizard' => [
 				'campus_filtering'      => CwmlocationHelper::isEnabled(),
 				'dismissed'             => (int) $comp->get('location_system_dismissed', 0) === 1,
@@ -147,5 +151,34 @@ final class GetSetupStatusTool extends AbstractTool
 				'group_permission_presets' => $presetsByGroup,
 			],
 		]);
+	}
+
+	/** AI Assist's setup (Proclaim 10.7.16): the stored step, never the key, and the prompt state. */
+	private function aiStatus(\Joomla\Registry\Registry $admin): array
+	{
+		$helper = CwmsetupwizardHelper::class;
+		$ai     = \CWM\Component\Proclaim\Administrator\Helper\CwmaiHelper::class;
+
+		$out = [
+			'provider'  => (string) $admin->get('ai_provider', 'claude'),
+			'key_set'   => trim((string) $admin->get('ai_api_key', '')) !== '',
+			'voice'     => (string) $admin->get('ai_voice', 'third_person'),
+			'tradition' => (string) $admin->get('ai_tradition', ''),
+			'sources'   => (string) $admin->get('ai_sources', ''),
+		];
+
+		if (method_exists($helper, 'aiPromptNeeded')) {
+			$out['setup_prompt_pending'] = $helper::aiPromptNeeded($admin);
+			$out['setup_prompt_shows']   = $helper::shouldShowAiPrompt();
+		}
+
+		if (method_exists($ai, 'traditions')) {
+			$out['suggested_traditions'] = array_map(
+				static fn (array $t): array => ['tradition' => (string) $t['name'], 'usual_sources' => trim(strip_tags((string) $t['sources']))],
+				$ai::traditions()
+			);
+		}
+
+		return $out;
 	}
 }

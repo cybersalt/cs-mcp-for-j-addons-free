@@ -21,8 +21,9 @@ use Joomla\CMS\User\User;
  * (CWMAddon::getAjaxActions(), dispatched by CWMAddon::handleAjaxAction()):
  * browsing a channel's videos, playlists, live and upcoming streams, folders
  * and projects, a video's live status or metadata, a YouTube video's chapters
- * and caption tracks. Proclaim asks core.manage for addonAjax; the server's (or
- * media file's) campus is checked too. The writing actions have their own
+ * and caption tracks. Proclaim asks core.manage for addonAjax and, since
+ * 10.7.16, the permission each action declares (svRequireActionScope()); the
+ * server's (or media file's) campus is checked too. The writing actions have their own
  * tools: testApi → test_proclaim_server_connection, fetchStats →
  * sync_proclaim_platform_stats, disconnectOAuth → disconnect_proclaim_youtube,
  * downloadCaption → download_proclaim_youtube_caption.
@@ -152,6 +153,8 @@ final class QueryServerPlatformTool extends AbstractTool
 			throw new \InvalidArgumentException('A ' . $type . ' server does not offer ' . $action . '. '
 				. ($offered !== [] ? 'It offers: ' . implode(', ', $offered) . '.' : 'It has no platform actions.'));
 		}
+
+		$this->svRequireActionScope($actor, $addon, $action, $row, isset($input['media_id']) ? ($media ?? null) : null);
 
 		$input['server_id'] = $serverId;
 

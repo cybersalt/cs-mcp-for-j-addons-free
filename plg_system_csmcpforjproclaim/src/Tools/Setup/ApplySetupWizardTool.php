@@ -30,6 +30,7 @@ final class ApplySetupWizardTool extends AbstractTool
 {
 	use ProclaimBootTrait;
 	use ProclaimAdminTrait;
+	use AiSetupTrait;
 
 	private const SECRETS = ['api_bible_api_key', 'youtube_api_key', 'vimeo_access_token'];
 
@@ -68,9 +69,7 @@ final class ApplySetupWizardTool extends AbstractTool
 				'primary_media'         => ['type' => 'string', 'enum' => ['local', 'youtube', 'vimeo', 'direct'], 'description' => 'Default local.'],
 				'create_sample_content' => $b('Create a sample message.'),
 				'use_default_images'    => $b('Use Proclaim\'s placeholder images.'),
-				'enable_ai'             => $b('Set the AI provider and voice below.'),
-				'ai_provider'           => ['type' => 'string', 'enum' => ['claude', 'openai', 'gemini']],
-				'ai_voice'              => ['type' => 'string', 'enum' => ['third_person', 'first_person', 'conversational', 'summary']],
+				'enable_ai'             => $b('Save the AI Assist step below (provider, voice, key, faith tradition, other sources; Proclaim 10.7.16+ for the last three). Left-out AI fields keep their stored values.'),
 				'enable_podcast'        => $b('Create a podcast and its feed task.'),
 				'enable_backup'         => $b('Register the backup task.'),
 				'enable_comments'       => $b('Comments on (the wizard records the choice).'),
@@ -93,6 +92,7 @@ final class ApplySetupWizardTool extends AbstractTool
 				'location_state'        => $s('State or province.'),
 				'location_postcode'     => $s('Postcode.'),
 				'location_phone'        => $s('Phone.'),
+			] + $this->aiSchema() + [
 				'dry_run'               => $b('Show the cleaned answers without applying.'),
 				'confirm'               => $b('Required to apply.'),
 			],
@@ -127,6 +127,12 @@ final class ApplySetupWizardTool extends AbstractTool
 		$data      = $arguments;
 		$sanitized = $this->sanitize($data);
 
+		// Proclaim 10.7.16 saves the whole AI step (CwmsetupwizardModel::applyAiSettings()),
+		// tradition and sources included, so left-out fields are sent as stored, not blank.
+		if ($sanitized['enable_ai']) {
+			$sanitized = array_merge($sanitized, $this->aiSanitize($arguments, $this->pcAdminParams(), $actor));
+		}
+
 		foreach (self::SECRETS as $key) {
 			if ($sanitized[$key] !== '' && !$actor->authorise('core.admin')) {
 				throw new \RuntimeException('Permission denied: passing ' . $key . ' (a credential) is for Super Users only. Leave it out, or ask a Super User. Nothing was changed.');
@@ -136,8 +142,10 @@ final class ApplySetupWizardTool extends AbstractTool
 		$model = $this->pcModel('Cwmsetupwizard');
 		$shown = $sanitized;
 
-		foreach (self::SECRETS as $key) {
-			$shown[$key] = $shown[$key] === '' ? '' : '[set, hidden]';
+		foreach ([...self::SECRETS, 'ai_api_key'] as $key) {
+			if (isset($shown[$key])) {
+				$shown[$key] = $shown[$key] === '' ? '' : '[set, hidden]';
+			}
 		}
 
 		if (!empty($arguments['dry_run'])) {

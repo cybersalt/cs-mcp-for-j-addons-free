@@ -34,9 +34,10 @@ final class ArchiveMessagesTool extends AbstractTool
 	public function getDescription(): string
 	{
 		return 'Archive old Proclaim messages and media files, like Administration → Archive: every message whose study date '
-			. 'is older than the timeframe, and every media file created before it, is set to Archived (Proclaim does this '
-			. 'whatever their current state, so unpublished and trashed ones become Archived too). Without confirm it '
-			. 'returns how many would change, by current state; confirm: true archives them. Undo by publishing them again '
+			. 'is older than the timeframe, and every media file created before it, is set to Archived. Since Proclaim 10.7.10 '
+			. 'only published ones are archived (unpublished and trashed ones stay as they are); older versions archived them '
+			. 'whatever their state. Without confirm it returns how many match, by current state, and how many would change; '
+			. 'confirm: true archives them. Undo by publishing them again '
 			. 'with set_proclaim_message_state. Super Users only.';
 	}
 
@@ -83,12 +84,18 @@ final class ArchiveMessagesTool extends AbstractTool
 			'media_files' => $this->byState('#__bsms_mediafiles', 'createdate', $timeframe, $unit),
 		];
 
+		// Proclaim 10.7.10 archives published rows only (before, every state).
+		$onlyPublished = version_compare((string) \CWM\Component\Proclaim\Administrator\Helper\CwmproclaimHelper::getVersion(), '10.7.10', '>=');
+		$wouldChange   = static fn (array $counts): int => $onlyPublished ? (int) ($counts['published'] ?? 0) : array_sum($counts) - (int) ($counts['archived'] ?? 0);
+
 		if (!$this->mtConfirmed($arguments)) {
 			return ToolResult::json([
 				'preview'                 => true,
 				'older_than'              => $timeframe . ' ' . $unit . ($timeframe > 1 ? 's' : ''),
-				'would_archive_by_state'  => $before,
-				'note'                    => 'Nothing was changed. Rows already archived are counted under "archived" and stay as they are. Call again with confirm: true to archive.',
+				'matching_by_state'       => $before,
+				'would_archive'           => ['messages' => $wouldChange($before['messages']), 'media_files' => $wouldChange($before['media_files'])],
+				'archives_only_published' => $onlyPublished,
+				'note'                    => 'Nothing was changed. Rows already archived stay as they are' . ($onlyPublished ? ', and so do unpublished and trashed ones' : '') . '. Call again with confirm: true to archive.',
 			]);
 		}
 
@@ -110,7 +117,7 @@ final class ArchiveMessagesTool extends AbstractTool
 		$notArchived = 0;
 
 		foreach ($after as $counts) {
-			$notArchived += array_sum($counts) - ($counts['archived'] ?? 0);
+			$notArchived += $wouldChange($counts);
 		}
 
 		$this->mtLog('archive older than ' . $timeframe . ' ' . $unit . '(s): ' . strip_tags($message));

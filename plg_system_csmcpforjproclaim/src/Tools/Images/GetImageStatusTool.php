@@ -28,7 +28,7 @@ final class GetImageStatusTool extends AbstractTool
 	use ProclaimBootTrait;
 	use MaintenanceSupport;
 
-	private const SECTIONS = ['migration', 'webp', 'thumbnails', 'orphaned_folders', 'legacy_folders', 'recovery', 'relink', 'unresolvable', 'cleared_log'];
+	private const SECTIONS = ['migration', 'webp', 'thumbnails', 'orphaned_folders', 'legacy_folders', 'recovery', 'relink', 'unresolvable', 'type_names', 'cleared_log'];
 
 	public function getName(): string { return 'get_proclaim_image_status'; }
 
@@ -38,7 +38,8 @@ final class GetImageStatusTool extends AbstractTool
 			. 'still need moving to the new folder layout (migration), images without a WebP copy (webp), records whose '
 			. 'thumbnails can be regenerated (thumbnails), image folders whose record is gone (orphaned_folders), leftover files '
 			. 'in old folders (legacy_folders), bare-id folders that can be recovered (recovery), records that can be relinked '
-			. 'to files already on disk (relink), records pointing at missing files (unresolvable) and the log of image values '
+			. 'to files already on disk (relink), records pointing at missing files (unresolvable), images whose file name doesn\'t '
+			. 'match their type, such as a JPEG named .png (type_names, Proclaim 10.7.16+) and the log of image values '
 			. 'Proclaim cleared (cleared_log). Act on them with run_proclaim_image_task. Super Users only.';
 	}
 
@@ -89,6 +90,7 @@ final class GetImageStatusTool extends AbstractTool
 					'recovery'         => CwmImageMigration::getRecoveryCounts(),
 					'relink'           => CwmImageMigration::getRelinkCounts(),
 					'unresolvable'     => $this->unresolvable(),
+					'type_names'       => $this->typeNames(),
 					'cleared_log'      => $this->clearedLog(),
 				};
 			} catch (\Throwable $e) {
@@ -118,6 +120,38 @@ final class GetImageStatusTool extends AbstractTool
 		}
 
 		return $report;
+	}
+
+	/**
+	 * Admin Center → Image Tools → Fix Image File Names (10.7.16,
+	 * CwmadminController::getImageTypeCountXHR()): how many images have a name
+	 * that doesn't match their type, and how many the repair can't rename.
+	 */
+	private function typeNames(): array
+	{
+		$repair = '\CWM\Component\Proclaim\Administrator\Helper\CwmImageTypeRepair';
+
+		if (!class_exists($repair)) {
+			return ['available' => false, 'note' => 'Fix Image File Names came with Proclaim 10.7.16.'];
+		}
+
+		$found = $repair::find($this->db);
+		$items = [];
+		$count = ['outside' => 0, 'taken' => 0];
+
+		foreach ($found as $path => $item) {
+			$blocker = $repair::blocker((string) $path, (string) $item['extension']);
+
+			if ($blocker !== null) {
+				$count[$blocker] = ($count[$blocker] ?? 0) + 1;
+			}
+
+			if (\count($items) < 100) {
+				$items[] = ['path' => (string) $path, 'real_type' => (string) $item['extension'], 'used_by' => \count((array) $item['refs']), 'cannot_rename' => $blocker];
+			}
+		}
+
+		return ['total' => \count($found), 'outside' => $count['outside'], 'taken' => $count['taken'], 'images' => $items];
 	}
 
 	private function unresolvable(): array

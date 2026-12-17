@@ -27,7 +27,11 @@ use Joomla\CMS\User\User;
  * The screen then offers three buttons (message-ai-assist.es6.js): add topics,
  * description → message intro, chapters → media file. With confirm these run
  * through update_proclaim_message and set_proclaim_media_file_chapters, so
- * their permission checks, logging and read-back apply unchanged.
+ * their permission checks, logging and read-back apply unchanged. Since
+ * 10.7.16 the screen also saves YouTube's duration on a media file that has
+ * none (CwmmessageController::saveSyncedDuration()); here that is
+ * fill_duration, with the same rule (see the file in the Media Files list,
+ * may edit it, a duration set by hand is never replaced).
  */
 final class SyncMessageFromYoutubeTool extends AbstractTool
 {
@@ -42,7 +46,8 @@ final class SyncMessageFromYoutubeTool extends AbstractTool
 			. 'topics, like "Sync from YouTube" on the message screen (uses the YouTube server\'s API key and daily quota; no AI). '
 			. 'Without confirm it only previews. With confirm: true it applies what you ask: add_topics (matched topics added '
 			. 'to the message), add_tags_as_topics (the unmatched tags too, created as new topics), use_description (the video '
-			. 'description becomes the message intro), apply_chapters (the chapters replace the media file\'s).';
+			. 'description becomes the message intro), apply_chapters (the chapters replace the media file\'s), fill_duration (the '
+			. 'video\'s length is saved on the media file when it has none; Proclaim 10.7.16+).';
 	}
 
 	public function getInputSchema(): array
@@ -56,6 +61,7 @@ final class SyncMessageFromYoutubeTool extends AbstractTool
 				'add_tags_as_topics' => ['type' => 'boolean', 'description' => 'Also add the unmatched tags, creating them as topics.'],
 				'use_description'    => ['type' => 'boolean', 'description' => 'Replace the message intro (studyintro) with the video description.'],
 				'apply_chapters'     => ['type' => 'boolean', 'description' => 'Replace the media file\'s chapters with the video\'s.'],
+				'fill_duration'      => ['type' => 'boolean', 'description' => 'Save the video\'s length on the media file if it has no duration yet (Proclaim 10.7.16+).'],
 			],
 			'required'             => ['media_file_id'],
 			'additionalProperties' => false,
@@ -116,12 +122,13 @@ final class SyncMessageFromYoutubeTool extends AbstractTool
 			'video_description' => (string) ($sync['video_description'] ?? ''),
 			'video_tags'        => array_values((array) ($sync['video_tags'] ?? [])),
 			'video_chapters'    => array_values((array) ($sync['video_chapters'] ?? [])),
+			'video_duration_seconds' => (int) ($sync['video_duration'] ?? 0) ?: null,
 			'matched_topics'    => $matched,
 			'unmatched_tags'    => $unmatched,
 		];
 
 		if (($arguments['confirm'] ?? false) !== true) {
-			return ToolResult::json($preview + ['preview' => true, 'note' => 'Preview only. Pass confirm: true with add_topics / add_tags_as_topics / use_description / apply_chapters to apply.']);
+			return ToolResult::json($preview + ['preview' => true, 'note' => 'Preview only. Pass confirm: true with add_topics / add_tags_as_topics / use_description / apply_chapters / fill_duration to apply.']);
 		}
 
 		$fields  = [];
@@ -153,8 +160,12 @@ final class SyncMessageFromYoutubeTool extends AbstractTool
 			throw new \InvalidArgumentException('The video has no chapters (YouTube needs 3+, the first at 0:00). Nothing was changed.');
 		}
 
-		if ($fields === [] && empty($arguments['apply_chapters'])) {
-			throw new \InvalidArgumentException('confirm is true but nothing was chosen: pass add_topics, add_tags_as_topics, use_description and/or apply_chapters.');
+		if (!empty($arguments['fill_duration']) && (int) ($sync['video_duration'] ?? 0) <= 0) {
+			throw new \InvalidArgumentException('YouTube gave no duration for this video (or this Proclaim is older than 10.7.16). Nothing was changed.');
+		}
+
+		if ($fields === [] && empty($arguments['apply_chapters']) && empty($arguments['fill_duration'])) {
+			throw new \InvalidArgumentException('confirm is true but nothing was chosen: pass add_topics, add_tags_as_topics, use_description, apply_chapters and/or fill_duration.');
 		}
 
 		if ($fields !== []) {
@@ -179,6 +190,35 @@ final class SyncMessageFromYoutubeTool extends AbstractTool
 			$applied['chapters'] = \count($chapters);
 		}
 
+		if (!empty($arguments['fill_duration'])) {
+			$applied['duration'] = $this->fillDuration($actor, $id, (int) $sync['video_duration']);
+		}
+
 		return ToolResult::json($preview + ['preview' => false, 'applied' => $applied]);
+	}
+
+	/** CwmmessageController::saveSyncedDuration() (10.7.16), for the media file already checked above. */
+	private function fillDuration(User $actor, int $mediaId, int $seconds): array
+	{
+		$helper = '\CWM\Component\Proclaim\Administrator\Helper\CwmdurationHelper';
+
+		if (!class_exists($helper)) {
+			return ['saved' => false, 'reason' => 'This Proclaim is older than 10.7.16.'];
+		}
+
+		$row = $this->pcRow('#__bsms_mediafiles', $mediaId) ?? [];
+
+		if (!$helper::mayFill($actor, (int) ($row['access'] ?? 0), $mediaId, (int) ($row['asset_id'] ?? 0))) {
+			return ['saved' => false, 'reason' => 'Saving a duration needs Edit on this media file.'];
+		}
+
+		if ($helper::fill($this->db, [$mediaId], $seconds) === []) {
+			return ['saved' => false, 'reason' => 'The media file already has a duration, which is kept.', 'duration' => $helper::format($seconds)];
+		}
+
+		$helper::cleanCache();
+		$this->pcLog('UPDATED', 'Media file ' . $mediaId . ' duration from YouTube', 'mediafile', $mediaId);
+
+		return ['saved' => true, 'duration' => $helper::format($seconds)];
 	}
 }

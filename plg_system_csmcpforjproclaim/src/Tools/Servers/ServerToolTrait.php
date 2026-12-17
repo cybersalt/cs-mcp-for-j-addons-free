@@ -497,6 +497,58 @@ trait ServerToolTrait
 	}
 
 	/**
+	 * The permission Proclaim 10.7.16+ asks before an add-on action runs
+	 * (CWMAddon::getAjaxActionScopes() + mayRunAjaxAction()), checked here first
+	 * so a refusal says what is missing. "server": edit that server; "media":
+	 * edit that media file; "content": create or edit in Proclaim; anything
+	 * else, or an action with no scope: Super User. fetchStats is "content".
+	 * On an older Proclaim, whose add-ons declare no scopes, the same rule is
+	 * applied from this list, which copies 10.7.16's.
+	 */
+	protected function svRequireActionScope(User $actor, object $addon, string $action, array $server, ?array $media = null): void
+	{
+		$fallback = [
+			'testApi' => 'server', 'disconnectOAuth' => 'server',
+			'importChapters' => 'media', 'listCaptions' => 'media', 'downloadCaption' => 'media',
+			'getVideoStatus' => 'admin',
+		];
+
+		if ($action === 'fetchStats') {
+			$scope = 'content';
+		} elseif (method_exists($addon, 'getAjaxActionScopes')) {
+			// 10.7.16+: an action without a scope is for Super Users.
+			$scope = (string) (((array) $addon->getAjaxActionScopes())[$action] ?? 'admin');
+		} else {
+			$scope = $fallback[$action] ?? 'content';
+		}
+
+		switch ($scope) {
+			case 'server':
+				$this->pcRequireEdit($actor, 'server', '#__bsms_servers', $server, 'server');
+				break;
+
+			case 'media':
+				if ($media === null) {
+					throw new \InvalidArgumentException($action . ' works on a media file: pass media_id.');
+				}
+
+				$this->pcRequireEdit($actor, 'mediafile', '#__bsms_mediafiles', $media, 'media file');
+				break;
+
+			case 'content':
+				if (!$actor->authorise('core.create', 'com_proclaim') && !$actor->authorise('core.edit', 'com_proclaim')) {
+					throw new \RuntimeException('Permission denied: ' . $action . ' needs Create or Edit on Proclaim, as its pickers on Proclaim\'s forms do.');
+				}
+				break;
+
+			default:
+				if (!$actor->authorise('core.admin')) {
+					throw new \RuntimeException('Permission denied: ' . $action . ' is for Super Users only, as in Proclaim.');
+				}
+		}
+	}
+
+	/**
 	 * Runs one add-on action the way CWMAddon::handleAjaxRequest() does for
 	 * CwmserverController::addonAjax(): the request carries the arguments,
 	 * stray vendor output is swallowed, the add-on's array is the answer.

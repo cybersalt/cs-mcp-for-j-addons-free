@@ -29,13 +29,14 @@ use Joomla\CMS\User\User;
  *   clear_unresolvable       clearUnresolvableXHR
  *   delete_orphaned_folders  deleteOrphanedFoldersXHR (after a fresh findOrphanedFolders())
  *   delete_legacy_folders    deleteLegacyFoldersXHR   (after a fresh getLegacyFolderReport())
+ *   fix_type_names           repairImageTypesXHR      (10.7.16: CwmImageTypeRepair::repairBatch(), cursor "after")
  */
 final class RunImageTaskTool extends AbstractTool
 {
 	use ProclaimBootTrait;
 	use MaintenanceSupport;
 
-	private const TASKS = ['migrate', 'webp', 'regenerate_thumbs', 'delete_orphaned_folders', 'recover', 'relink', 'clear_unresolvable', 'delete_legacy_folders'];
+	private const TASKS = ['migrate', 'webp', 'regenerate_thumbs', 'delete_orphaned_folders', 'recover', 'relink', 'clear_unresolvable', 'delete_legacy_folders', 'fix_type_names'];
 	private const TYPES = ['studies', 'teachers', 'series'];
 
 	public function getName(): string { return 'run_proclaim_image_task'; }
@@ -47,7 +48,9 @@ final class RunImageTaskTool extends AbstractTool
 			. 'again until it is 0 (regenerate_thumbs: pass the returned next_offset). delete_orphaned_folders and '
 			. 'delete_legacy_folders delete files, clear_unresolvable blanks the image field of records whose file is missing '
 			. '(logged to a CSV, see get_proclaim_image_status cleared_log); these three re-scan first and only act on what that '
-			. 'fresh scan finds (optionally narrowed by paths). Without confirm every task only previews; confirm: true runs it. '
+			. 'fresh scan finds (optionally narrowed by paths). fix_type_names (Proclaim 10.7.16+) renames images whose file name '
+			. 'doesn\'t match their type (a JPEG named .png) and updates the messages, series, teachers, podcasts and locations '
+			. 'that use them, limit per call (up to 100); pass the returned last as after to continue. Without confirm every task only previews; confirm: true runs it. '
 			. 'Check counts with get_proclaim_image_status. Super Users only.';
 	}
 
@@ -58,10 +61,11 @@ final class RunImageTaskTool extends AbstractTool
 			'properties'           => [
 				'task'    => ['type' => 'string', 'enum' => self::TASKS],
 				'type'    => ['type' => 'string', 'enum' => self::TYPES, 'description' => 'Batched tasks: which records. Required for them.'],
-				'limit'   => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'default' => 10, 'description' => 'Batched tasks: records per call (Proclaim uses 10).'],
+				'limit'   => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 10, 'description' => 'Batched tasks: records per call (Proclaim uses 10; at most 50). fix_type_names: images per call (default 25, at most 100).'],
 				'offset'  => ['type' => 'integer', 'minimum' => 0, 'default' => 0, 'description' => 'regenerate_thumbs: where to resume.'],
 				'size'    => ['type' => 'integer', 'minimum' => 0, 'maximum' => 2000, 'default' => 0, 'description' => 'regenerate_thumbs: thumbnail width override in px (0 = Proclaim\'s setting).'],
 				'paths'   => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'delete_* tasks: only these relative folder paths (as get_proclaim_image_status lists them). Default: everything the fresh scan finds.'],
+				'after'   => ['type' => 'string', 'description' => 'fix_type_names: continue after this image path (the previous call\'s last).'],
 				'confirm' => $this->mtConfirmProperty('run the task'),
 			],
 			'required'             => ['task'],
@@ -94,7 +98,7 @@ final class RunImageTaskTool extends AbstractTool
 
 		$batched = \in_array($task, ['migrate', 'webp', 'regenerate_thumbs', 'recover', 'relink'], true);
 		$type    = (string) ($arguments['type'] ?? '');
-		$limit   = max(1, min(50, (int) ($arguments['limit'] ?? 10)));
+		$limit   = max(1, min($task === 'fix_type_names' ? 100 : 50, (int) ($arguments['limit'] ?? ($task === 'fix_type_names' ? 25 : 10))));
 
 		if ($batched && !\in_array($type, self::TYPES, true)) {
 			throw new \InvalidArgumentException($task . ' needs type: studies, teachers or series.');
@@ -113,6 +117,7 @@ final class RunImageTaskTool extends AbstractTool
 			'clear_unresolvable'      => $this->clearUnresolvable($confirmed),
 			'delete_orphaned_folders' => $this->deleteOrphans((array) ($arguments['paths'] ?? []), $confirmed),
 			'delete_legacy_folders'   => $this->deleteLegacy((array) ($arguments['paths'] ?? []), $confirmed),
+			'fix_type_names'          => $this->fixTypeNames((string) ($arguments['after'] ?? ''), $limit, $confirmed),
 		};
 
 		if ($task === 'regenerate_thumbs' && $confirmed) {
@@ -162,6 +167,41 @@ final class RunImageTaskTool extends AbstractTool
 			'failed'    => $failed,
 			'remaining' => (int) (CwmImageMigration::getMigrationCounts()[$type] ?? 0),
 			'note'      => $failed !== [] ? 'Records that fail stay in the list; Proclaim\'s screen skips them on the next batch. Missing source files can be cleared with clear_unresolvable.' : '',
+		];
+	}
+
+	/** Fix Image File Names (10.7.16): one batch of CwmImageTypeRepair::repairBatch(). */
+	private function fixTypeNames(string $after, int $limit, bool $confirmed): array
+	{
+		$repair = '\CWM\Component\Proclaim\Administrator\Helper\CwmImageTypeRepair';
+
+		if (!class_exists($repair)) {
+			throw new \RuntimeException('Fix Image File Names came with Proclaim 10.7.16. Update Proclaim first.');
+		}
+
+		if (str_contains($after, '..') || str_contains($after, "\0")) {
+			throw new \InvalidArgumentException('after must be an image path as the previous call returned it.');
+		}
+
+		if (!$confirmed) {
+			$pending = array_filter($repair::find($this->db), static fn ($path): bool => $after === '' || strcmp((string) $path, $after) > 0, ARRAY_FILTER_USE_KEY);
+			$batch   = [];
+
+			foreach (\array_slice($pending, 0, $limit, true) as $path => $item) {
+				$batch[] = ['path' => (string) $path, 'real_type' => (string) $item['extension'], 'used_by' => \count((array) $item['refs']), 'cannot_rename' => $repair::blocker((string) $path, (string) $item['extension'])];
+			}
+
+			return ['would_rename' => \count($pending), 'this_batch' => $batch];
+		}
+
+		$result = $repair::repairBatch($this->db, $after, $limit);
+
+		return [
+			'renamed'   => (int) ($result['renamed'] ?? 0),
+			'failed'    => array_values((array) ($result['failed'] ?? [])),
+			'last'      => (string) ($result['last'] ?? $after),
+			'remaining' => (int) ($result['remaining'] ?? 0),
+			'next'      => (int) ($result['remaining'] ?? 0) > 0 ? 'Call again with after: the returned last.' : 'Done.',
 		];
 	}
 
