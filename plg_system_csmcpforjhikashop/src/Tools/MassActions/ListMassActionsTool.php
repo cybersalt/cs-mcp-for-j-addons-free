@@ -25,7 +25,7 @@ final class ListMassActionsTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'List HikaShop mass actions (saved triggers, filters and actions; HikaShop → System → Mass actions). Read-only here. Needs core.admin on HikaShop, like HikaShop. Filters, text search, paging.';
+		return 'List HikaShop mass actions (saved triggers, filters and actions, decoded; HikaShop → System → Mass actions). Change them with save_hikashop_mass_action, run them with run_hikashop_mass_action. Needs core.admin on HikaShop, like HikaShop. Filters, text search, paging.';
 	}
 
 	public function getInputSchema(): array { return $this->hkListSchema('massaction'); }

@@ -3,6 +3,21 @@
 `plg_system_csmcpforjhikashop`. Versions are independent of every other add-on
 in this repo and of cs-mcp-for-j core — see the repo README for why.
 
+## 🚀 Unreleased
+
+- 🚀 **Every HikaShop Starter feature, checked against HikaShop 6.8.5** (Starter and Business compared screen by screen). 29 new tools, 129 in all:
+  - **Copy** products (with their variants, prices and files), discounts and coupons, orders, zones (with their sub-zones), payment and shipping methods and mass actions, with HikaShop's own "Copy" code: `copy_hikashop_records`.
+  - **Products:** the order of products inside a category (`set_hikashop_product_ordering`), repair the category tree (`rebuild_hikashop_categories`), reset a download counter (`reset_hikashop_download_count`), and **CSV import** with HikaShop's own importer and options (`import_hikashop_csv`, Super Users only, because HikaShop's importer stores values unfiltered; remote images and files are downloaded only when you ask).
+  - **Orders:** change the coupon / discount, the shipping and payment methods and their fees, with the total recalculated by HikaShop (`set_hikashop_order_charges`); e-mail the order to the customer, with a preview (`send_hikashop_order_email`); the printable invoice and shipping slip (`get_hikashop_order_invoice`); empty the payment data stored in an order's history (`clear_hikashop_order_history_data`).
+  - **Mass actions:** create, change, delete, run (with a dry run that only counts what would change) and clear their history, including HikaShop 6.8's **"On MCP request"** trigger that makes a mass action a tool of HikaShop's own MCP server. PHP code, SQL query and HTTP request actions stay with Super Users, as in HikaShop.
+  - **HikaShop's AI features:** `get_hikashop_ai_status` shows in one read HikaShop's own admin MCP server (on or off, its address, whether an API key is set, the mass actions it offers), the UCP plugin for AI shopping agents, WebMCP on shop pages, the ChatGPT Shopping feed and AI Assist.
+  - **HikaShop's plugins:** list them, read and change their settings with secrets masked (`list_hikashop_plugins`, `get_ / set_hikashop_plugin_settings`): the admin MCP server's switch, address and API key, the UCP plugin's API keys and MCP endpoint, and so on. Plugins that take several setups (shop opening hours, user points): `list_ / save_ / delete_hikashop_plugin_instance(s)`.
+  - **Zones:** list and change a zone's sub-zones (`list_ / set_hikashop_sub_zones`). **Withdrawals:** put the returned products back in stock (`return_hikashop_withdrawal_stock`).
+  - **Configuration:** HikaShop's CSS files (`get_ / save_hikashop_css`), the address format (`get_ / set_hikashop_address_format`; changing it needs a Super User, since HikaShop writes it as a PHP template), remove HikaShop's sample data (`delete_hikashop_sample_data`) and run its database check (`check_hikashop_database`).
+- 🚀 `list_ / get_hikashop_mass_action(s)` return a mass action's triggers, filters and actions decoded, with secret-looking settings masked.
+- 🐛 `save_hikashop_zone`'s description no longer asks for `zone_namekey` on a new zone (HikaShop makes it).
+- Tested on HikaShop Starter 6.8.5 and Business 6.8.5 (Joomla 6.2), as a Super User, an Administrator and a Manager.
+
 ## 🐛 Version 1.0.3 (December 15, 2026)
 
 - 🐛 **Lists are saved the way HikaShop's own forms save them.** Until now these were stored as JSON, which HikaShop doesn't read, so the setting had no effect:

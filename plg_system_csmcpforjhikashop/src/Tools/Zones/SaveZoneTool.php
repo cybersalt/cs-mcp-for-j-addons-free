@@ -25,10 +25,10 @@ final class SaveZoneTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Create or change one record of HikaShop zones (countries, states, tax and shipping zones; HikaShop → System → Zones) through HikaShop\'s own save, so its checks and plugins run. Only the columns you give change. For a new zone give zone_namekey (unique, e.g. "country_Canada_38"), zone_name, zone_name_english, zone_type (country, state, tax, ship, payment, discount…), zone_published.';
+		return 'Create or change one record of HikaShop zones (countries, states, tax and shipping zones; HikaShop → System → Zones) through HikaShop\'s own save, so its checks and plugins run. Only the columns you give change. For a new zone give zone_name, zone_name_english, zone_type (country, state, tax, ship, payment, discount…) and zone_published; HikaShop makes zone_namekey (change it afterwards if needed). Sub-zones: set_hikashop_sub_zones.';
 	}
 
-	public function getInputSchema(): array { return $this->hkSaveSchema('zone', 'For a new zone give zone_namekey (unique, e.g. "country_Canada_38"), zone_name, zone_name_english, zone_type (country, state, tax, ship, payment, discount…), zone_published.'); }
+	public function getInputSchema(): array { return $this->hkSaveSchema('zone', 'For a new zone give zone_name, zone_name_english, zone_type (country, state, tax, ship, payment, discount…) and zone_published; HikaShop makes zone_namekey (change it afterwards if needed). Sub-zones: set_hikashop_sub_zones.'); }
 
 	public function getRequiredPermission(): string { return 'write'; }
 

@@ -396,6 +396,7 @@ trait HikashopBootTrait
 		'discount'       => ['*' => 'text'],
 		'payment'        => ['*' => 'text', 'payment_description' => 'html'],
 		'shipping'       => ['*' => 'text', 'shipping_description' => 'html'],
+		'plugin'         => ['*' => 'text', 'plugin_description' => 'html', 'plugin_type' => 'lkey', 'plugin_access' => 'acllist'],
 		'warehouse'      => ['*' => 'text'],
 		'badge'          => ['*' => 'text', 'badge_url' => 'url'],
 		'characteristic' => ['*' => 'safe'],
@@ -1041,6 +1042,11 @@ trait HikashopBootTrait
 			'filters' => ['withdrawal_status' => 'string', 'withdrawal_order_id' => 'int'],
 			'order' => 'withdrawal_created', 'dir' => 'DESC', 'readonly' => ['withdrawal_created', 'withdrawal_modified', 'withdrawal_stock_returned'],
 		],
+		'plugin' => [
+			'table' => 'plugin', 'pk' => 'plugin_id', 'class' => 'plugin', 'acl' => 'plugins', 'label' => 'HikaShop plugin instance',
+			'search' => ['plugin_name', 'plugin_type'], 'filters' => ['plugin_type' => 'string', 'plugin_published' => 'int'],
+			'order' => 'plugin_ordering', 'params' => 'plugin_params', 'readonly' => [], 'admin_write' => true,
+		],
 		'massaction' => [
 			'table' => 'massaction', 'pk' => 'massaction_id', 'class' => 'massaction', 'acl' => 'massaction', 'admin' => true, 'label' => 'mass action',
 			'search' => ['massaction_name', 'massaction_description'],
@@ -1129,8 +1135,23 @@ trait HikashopBootTrait
 		$e = $this->hkEntity($key);
 
 		if ($e['params'] && isset($row[$e['params']])) {
-			$extra = \in_array($key, ['payment', 'shipping'], true) ? $this->hkPluginSecretKeys($key, (string) ($row[$key . '_type'] ?? '')) : [];
+			// HikaShop plugin instances (#__hikashop_plugin) belong to the "hikashop" plugin group.
+			$extra = \in_array($key, ['payment', 'shipping', 'plugin'], true)
+				? $this->hkPluginSecretKeys($key === 'plugin' ? '' : $key, (string) ($row[$key . '_type'] ?? ''))
+				: [];
 			$row[$e['params']] = $this->hkMaskParams($this->hkDecodeParams($row[$e['params']]), $reveal, $extra);
+		}
+
+		// A mass action's triggers / filters / actions: decoded, with secret-looking settings (HTTP keys…) masked.
+		if ($key === 'massaction') {
+			foreach (['massaction_triggers', 'massaction_filters', 'massaction_actions'] as $col) {
+				if (isset($row[$col]) && \is_string($row[$col])) {
+					$decoded   = $this->hkDecodeParams($row[$col]);
+					$row[$col] = \is_array($decoded) || \is_object($decoded)
+						? $this->hkMaskParams(json_decode((string) json_encode($decoded), true), $reveal)
+						: [];
+				}
+			}
 		}
 
 		foreach ($row as $col => $v) {

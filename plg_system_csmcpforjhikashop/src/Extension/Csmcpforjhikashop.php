@@ -18,13 +18,16 @@ use Joomla\Event\SubscriberInterface;
 
 /**
  * HikaShop MCP add-on. Built against HikaShop Business 6.8.4 (7 Dec 2026) on
- * Joomla 6.2, written for Starter, Essential and Business.
+ * Joomla 6.2, written for Starter, Essential and Business; 1.1.0 covers every
+ * administrator task of HikaShop Starter 6.8.5 (compared controller by
+ * controller with Business 6.8.5, 16 Dec 2026).
  *
  * WHY THIS ADD-ON IS FREE. HikaShop Starter is free, so MCP access to what
  * Starter does is free. The paid editions' extras (carts and wish lists,
  * waiting lists, entries, purchase limits, product filters, affiliates and
- * banners, reports, HikaShop's access levels) are in MCP for HikaShop Pro,
- * which refuses on Starter like HikaShop does.
+ * banners, reports, HikaShop's access levels, e-mail editing, translations,
+ * cron, currency rates, product feeds) are in MCP for HikaShop Pro, which
+ * refuses on Starter like HikaShop does.
  *
  * Every tool checks HikaShop's own permissions (core.manage on com_hikashop,
  * core.admin for its administrator-only screens, and on Business its access
@@ -69,23 +72,39 @@ use Joomla\Event\SubscriberInterface;
  *   Withdrawal requests                               list_ / get_ / save_hikashop_withdrawal(s)
  *   Sales figures (dashboard)                         get_hikashop_sales_report
  *   Log                                               list_hikashop_logs, clear_hikashop_logs
- *   Mass actions                                      list_ / get_hikashop_mass_action(s) (read-only, see below)
+ *   Copy (products, discounts, orders, zones,         copy_hikashop_records
+ *     payment / shipping methods, mass actions)
+ *   Product order inside a category; rebuild the      set_hikashop_product_ordering, rebuild_hikashop_categories
+ *     category tree
+ *   CSV import (Super Users)                          import_hikashop_csv
+ *   Order: coupon / discount, shipping + payment      set_hikashop_order_charges, send_hikashop_order_email,
+ *     methods and fees; e-mail it; invoice / slip;    get_hikashop_order_invoice, clear_hikashop_order_history_data,
+ *     clear history data; reset download counter      reset_hikashop_download_count
+ *   Mass actions (incl. 6.8's "On MCP request")       list_ / get_ / save_ / delete_hikashop_mass_action(s),
+ *                                                     run_hikashop_mass_action, clear_hikashop_mass_action_history
+ *   HikaShop's Joomla plugins (admin MCP server, UCP, list_hikashop_plugins, get_ / set_hikashop_plugin_settings,
+ *     WebMCP…) and multi-setup plugins               list_ / save_ / delete_hikashop_plugin_instance(s)
+ *   HikaShop's AI features in one read                get_hikashop_ai_status
+ *   Sub-zones                                         list_ / set_hikashop_sub_zones
+ *   Withdrawal: return the stock                      return_hikashop_withdrawal_stock
+ *   CSS files, address format, sample data,           get_ / save_hikashop_css, get_ / set_hikashop_address_format,
+ *     database check                                  delete_hikashop_sample_data, check_hikashop_database
  *
  * ---------------------------------------------------------------------------
  * WHAT WE DELIBERATELY DO NOT BUILD
  * ---------------------------------------------------------------------------
  *
- *   - Display → Views (HikaShop's template override editor) and the e-mail
- *     template editor: both write PHP files on the server. Core MCP for J's
- *     template tools cover overrides; mail subjects and switches are settings
- *     (set_hikashop_config).
- *   - Running a mass action: one click can rewrite any column of whole tables
- *     or mail every customer. The definitions are readable; run them in HikaShop.
- *   - CSV import / export and "import from VirtueMart / Mijoshop…": multi-step
- *     browser wizards with file uploads; create_ / update_hikashop_product do
- *     the same per product.
- *   - Translations (Falang / Joomla multilingual), menus, modules, Joomla
- *     plugin settings: Joomla and core MCP for J's own tools.
+ *   - Display → Views (HikaShop's template override editor), menus and modules:
+ *     PHP template files, Joomla menu items and modules. Core MCP for J's
+ *     template, menu and module tools cover them.
+ *   - "Import from VirtueMart / Mijoshop…" (a timed browser migration wizard)
+ *     and the CSV / XLS export buttons (browser file downloads): the list,
+ *     get and query tools return the same rows.
+ *   - Plugin "trigger" buttons: they send a file and stop the request; the
+ *     product feeds are in MCP for HikaShop Pro (get_hikashop_product_feed).
+ *   - AI Assist (ai.generate): WordPress-only in HikaShop 6.8.5.
+ *   - Checking for / installing HikaShop updates: core MCP for J's extension
+ *     update tools.
  *   - The paid-edition screens listed above: MCP for HikaShop Pro.
  */
 final class Csmcpforjhikashop extends CMSPlugin implements SubscriberInterface
@@ -96,15 +115,33 @@ final class Csmcpforjhikashop extends CMSPlugin implements SubscriberInterface
 
 	private const TOOLS = [
 		// Diagnostics.
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Diagnostics\CheckDatabaseTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Diagnostics\CheckHealthTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Diagnostics\CompleteInstallTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Diagnostics\GetAiStatusTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Diagnostics\GetComponentInfoTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Diagnostics\ListTablesTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Diagnostics\QueryTableTool::class,
 
 		// Config.
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Config\DeleteSampleDataTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Config\GetAddressFormatTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Config\GetConfigTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Config\GetCssTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Config\SaveCssTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Config\SetAddressFormatTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Config\SetConfigTool::class,
+
+		// Copies.
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Copies\CopyRecordsTool::class,
+
+		// Plugins (HikaShop's own Joomla plugins, incl. its AI switches).
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Plugins\DeletePluginInstancesTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Plugins\GetPluginSettingsTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Plugins\ListPluginInstancesTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Plugins\ListPluginsTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Plugins\SavePluginInstanceTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Plugins\SetPluginSettingsTool::class,
 
 		// Products.
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Products\AddProductFileTool::class,
@@ -119,6 +156,9 @@ final class Csmcpforjhikashop extends CMSPlugin implements SubscriberInterface
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Products\TrashProductsTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Products\UpdateProductFileTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Products\UpdateProductTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Products\ImportCsvTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Products\ResetDownloadCountTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Products\SetProductOrderingTool::class,
 
 		// Variants.
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Variants\AddProductCharacteristicTool::class,
@@ -132,6 +172,7 @@ final class Csmcpforjhikashop extends CMSPlugin implements SubscriberInterface
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Categories\GetCategoryTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Categories\ListCategoriesTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Categories\SaveCategoryTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Categories\RebuildCategoriesTool::class,
 
 		// Orders.
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Orders\AddOrderNoteTool::class,
@@ -142,6 +183,10 @@ final class Csmcpforjhikashop extends CMSPlugin implements SubscriberInterface
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Orders\SetOrderProductsTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Orders\SetOrderStatusTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Orders\UpdateOrderTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Orders\ClearOrderHistoryDataTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Orders\GetOrderInvoiceTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Orders\SendOrderEmailTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Orders\SetOrderChargesTool::class,
 
 		// Customers.
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Customers\CreateCustomerTool::class,
@@ -192,6 +237,10 @@ final class Csmcpforjhikashop extends CMSPlugin implements SubscriberInterface
 		// MassActions.
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\MassActions\GetMassActionTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\MassActions\ListMassActionsTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\MassActions\ClearMassActionHistoryTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\MassActions\DeleteMassActionsTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\MassActions\RunMassActionTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\MassActions\SaveMassActionTool::class,
 
 		// OrderStatuses.
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\OrderStatuses\DeleteOrderStatusesTool::class,
@@ -236,12 +285,15 @@ final class Csmcpforjhikashop extends CMSPlugin implements SubscriberInterface
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Withdrawals\GetWithdrawalTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Withdrawals\ListWithdrawalsTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Withdrawals\SaveWithdrawalTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Withdrawals\ReturnWithdrawalStockTool::class,
 
 		// Zones.
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Zones\DeleteZonesTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Zones\GetZoneTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Zones\ListZonesTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Zones\SaveZoneTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Zones\ListSubZonesTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\Zones\SetSubZonesTool::class,
 	];
 
 	public static function getSubscribedEvents(): array
