@@ -1,11 +1,10 @@
 # MCP for Proclaim — Changelog
 
-## 🚀 Unreleased
+## 🔒 Version 1.0.2 (December 17, 2026)
 
 ### 🔒 Security
 
 - A record a Proclaim list hides from your account, for example because of its campus, can no longer be read or changed by id either. Proclaim 10.7.16 made its REST API work the same way. Super Users still see every record.
-- Adding a comment to a message, or moving a comment to another message, checks that you may see that message.
 - Platform actions on a server (browsing a channel, captions, chapters, statistics sync) check the permission Proclaim 10.7.16 gives each one: edit rights on that server or media file, Create or Edit on Proclaim, or Super User.
 
 ### ✨ New

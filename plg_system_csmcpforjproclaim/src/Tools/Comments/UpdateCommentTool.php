@@ -32,14 +32,11 @@ final class UpdateCommentTool extends UpdateRecordBase
 	protected function checkData(array $data, ?array $row, User $actor): void
 	{
 		if ($row !== null && (int) ($data['study_id'] ?? 0) !== (int) $row['study_id']) {
-			$study = $this->pcRow('#__bsms_studies', (int) ($data['study_id'] ?? 0));
-
-			if ($study === null) {
+			if ($this->pcRow('#__bsms_studies', (int) ($data['study_id'] ?? 0)) === null) {
 				throw new \InvalidArgumentException('study_id must be the id of an existing message. Nothing was saved.');
 			}
 
-			// The message's own row, so its access level and campus are checked.
-			$this->pcRequireCampusAccess($actor, $study, 'Message ' . (int) $data['study_id']);
+			$this->pcRequireCampusAccess($actor, ['study_id' => (int) $data['study_id']], 'Message ' . (int) $data['study_id']);
 		}
 	}
 
