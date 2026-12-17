@@ -32,9 +32,9 @@ final class RunMassActionTool extends AbstractTool
 	{
 		return 'Run a saved HikaShop mass action now, as its "Process" button: its filters pick the records (or give ids to run it on '
 			. 'those records only), then its actions run on them (change values, statuses, categories, send e-mails, export…). '
-			. 'dry_run: true only applies the filters and returns how many records (and the first ids) the actions would touch; nothing '
-			. 'changes. A real run needs confirm: true and cannot be undone. Needs core.admin on HikaShop, as HikaShop; a mass action with a PHP '
-			. 'code, SQL query or HTTP request action runs only for a Super User.';
+			. 'dry_run: true only applies the filters and returns how many records (and the first ids) the actions would touch; its actions '
+			. 'do not run (filters added by other HikaShop plugins run their own code). A real run needs confirm: true and cannot be undone. '
+			. 'Super Users only (dry runs too): a mass action can change any table, add users to any Joomla group and run SQL.';
 	}
 
 	public function getInputSchema(): array
@@ -67,7 +67,12 @@ final class RunMassActionTool extends AbstractTool
 			throw new \InvalidArgumentException('A real run changes records and cannot be undone: send confirm: true (or dry_run: true to see what it would touch).');
 		}
 
-		return $this->hkExec($actor, 'massaction', 'manage', function () use ($id, $ids, $dry): array {
+		return $this->hkExec($actor, 'massaction', 'manage', function () use ($id, $ids, $dry, $actor): array {
+			// The filters build SQL from their saved data, so a dry run is held to the same rule.
+			if ($err = $this->hkMassActionSuperUserGuard($actor, 'run (or dry-run)')) {
+				return ['ok' => false, 'error' => $err . ' Nothing was run.'];
+			}
+
 			$class = $this->hkClass('massaction');
 			$m     = $id > 0 ? $class->get($id) : null;
 
@@ -75,8 +80,8 @@ final class RunMassActionTool extends AbstractTool
 				return ['ok' => false, 'error' => 'No mass action ' . $id . '.'];
 			}
 
-			if (!$dry && ($err = $this->hkMassActionSpecialGuard($class, $m, 'run'))) {
-				return ['ok' => false, 'error' => $err . ' Nothing was run.'];
+			if ($this->hkMassActionTableIsInternal((string) $m->massaction_table)) {
+				return ['ok' => false, 'error' => 'Mass action ' . $id . ' works on an internal HikaShop table (' . $m->massaction_table . '), which HikaShop\'s own form never offers. Nothing was run.'];
 			}
 
 			if ($dry) {

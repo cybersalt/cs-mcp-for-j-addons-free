@@ -123,58 +123,73 @@ final class ImportCsvTool extends AbstractTool
 		});
 	}
 
-	/** Look at the images / files columns before HikaShop does. Returns an error text or null. */
+	/**
+	 * Look at the images / files columns before HikaShop does. Returns an error text or null.
+	 * The text is read as real CSV (quoted cells may hold new lines) with every separator HikaShop's
+	 * importer may pick, so a different reading cannot hide a path from this check.
+	 */
 	private function checkFileColumns(string $csv, bool $remote): ?string
 	{
-		$lines  = preg_split('/\r\n|\r|\n/', $csv);
-		$header = '';
+		foreach ([',', ';', "\t", '|'] as $sep) {
+			$fh = fopen('php://temp', 'r+');
+			fwrite($fh, $csv);
+			rewind($fh);
 
-		while ($header === '' && $lines !== []) {
-			$header = trim((string) array_shift($lines));
-		}
+			try {
+				$want = null;
+				$n    = 0;
 
-		$sep  = substr_count($header, ';') > substr_count($header, ',') ? ';' : (substr_count($header, "\t") > substr_count($header, ',') ? "\t" : ',');
-		$cols = array_map(static fn ($c) => strtolower(trim((string) $c, " \"'")), str_getcsv($header, $sep, '"', '\\'));
-		$want = [];
+				while (($row = fgetcsv($fh, 0, $sep, '"', '\\')) !== false) {
+					$n++;
 
-		foreach ($cols as $i => $c) {
-			if (\in_array($c, ['images', 'files', 'images_path', 'files_path'], true)) {
-				$want[$i] = $c;
-			}
-		}
-
-		if ($want === []) {
-			return null;
-		}
-
-		foreach ($lines as $n => $line) {
-			if (trim($line) === '') {
-				continue;
-			}
-
-			$row = str_getcsv($line, $sep, '"', '\\');
-
-			foreach ($want as $i => $c) {
-				foreach (preg_split('/[;|]/', (string) ($row[$i] ?? '')) ?: [] as $v) {
-					$v = trim($v);
-
-					if ($v === '') {
+					if ($row === [null]) {
 						continue;
 					}
 
-					if (preg_match('#^https?://#i', $v)) {
-						if (!$remote) {
-							return 'Line ' . ($n + 2) . ', ' . $c . ': "' . $v . '" is an address; set download_remote_files: true to let HikaShop download it.';
+					if ($want === null) {
+						$want = [];
+
+						foreach ($row as $i => $c) {
+							if (\in_array(strtolower(trim((string) $c, " \"'")), ['images', 'files', 'images_path', 'files_path'], true)) {
+								$want[$i] = strtolower(trim((string) $c, " \"'"));
+							}
+						}
+
+						if ($want === []) {
+							break;
 						}
 
 						continue;
 					}
 
-					if ($v !== basename(str_replace('\\', '/', $v)) || str_starts_with($v, '.') || str_contains($v, ':')) {
-						return 'Line ' . ($n + 2) . ', ' . $c . ': "' . $v . '" must be a file name in HikaShop\'s upload folder (no path).';
+					foreach ($want as $i => $c) {
+						foreach (preg_split('/[;|,]/', (string) ($row[$i] ?? '')) ?: [] as $v) {
+							if ($err = $this->checkFileValue(trim($v), $c, $n, $remote)) {
+								return $err;
+							}
+						}
 					}
 				}
+			} finally {
+				fclose($fh);
 			}
+		}
+
+		return null;
+	}
+
+	private function checkFileValue(string $v, string $col, int $line, bool $remote): ?string
+	{
+		if ($v === '') {
+			return null;
+		}
+
+		if (preg_match('#^https?://#i', $v)) {
+			return $remote ? null : 'Record ' . $line . ', ' . $col . ': "' . $v . '" is an address; set download_remote_files: true to let HikaShop download it.';
+		}
+
+		if ($v !== basename(str_replace('\\', '/', $v)) || str_starts_with($v, '.') || str_contains($v, ':') || preg_match('/[[:cntrl:]]/', $v)) {
+			return 'Record ' . $line . ', ' . $col . ': "' . $v . '" must be a file name in HikaShop\'s upload folder (no path).';
 		}
 
 		return null;

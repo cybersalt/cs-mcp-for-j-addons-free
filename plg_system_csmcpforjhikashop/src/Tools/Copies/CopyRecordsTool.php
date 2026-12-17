@@ -42,8 +42,8 @@ final class CopyRecordsTool extends AbstractTool
 		return 'Copy HikaShop records with the "Copy" button\'s own code: products (with their variants, prices, categories, images and files; '
 			. 'code gets "_copy<number>", unpublished if HikaShop\'s "unpublish copies" option is on; variants themselves cannot be copied), '
 			. 'discounts / coupons (code gets "_copy<number>"), orders (a new order with the same customer, lines and status; no e-mail), '
-			. 'zones (with their sub-zones), payment and shipping methods (name gets "(copy)"; core.admin) and mass actions (core.admin; '
-			. 'one with a PHP, SQL or HTTP action only by a Super User, as HikaShop). Returns the new ids.';
+			. 'zones (with their sub-zones), payment and shipping methods (name gets "(copy)"; core.admin) and mass actions (Super Users '
+			. 'only, like saving and running them). Returns the new ids.';
 	}
 
 	public function getInputSchema(): array
@@ -171,9 +171,16 @@ final class CopyRecordsTool extends AbstractTool
 				$class = $this->hkClass('massaction');
 				$data  = $class->get($id);
 
-				// A copy runs as freely as the original; HikaShop keeps PHP / SQL / HTTP actions to Super Users.
-				if ($class->hasSpecialAction($data) && !$class->canUseSpecialActions()) {
-					return 'Mass action ' . $id . ' has a PHP code, SQL query or HTTP request action; only a Super User may copy it (HikaShop\'s own rule for those actions).';
+				// A copy runs as freely as the original: Super Users only, as saving and running
+				// (save_hikashop_mass_action explains why), and never an internal-table one.
+				if (!$actor->authorise('core.admin')) {
+					return 'Only a Super User may copy HikaShop mass actions (their actions can change any table and add users to any Joomla group).';
+				}
+
+				$t = hikashop_get('helper.massaction-relation')->table((string) $data->massaction_table);
+
+				if ($t === null || !empty($t->internal)) {
+					return 'Mass action ' . $id . ' works on an internal HikaShop table, which HikaShop\'s own form never offers.';
 				}
 
 				unset($data->massaction_id);

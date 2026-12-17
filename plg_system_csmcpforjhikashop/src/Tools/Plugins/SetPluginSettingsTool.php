@@ -34,7 +34,9 @@ final class SetPluginSettingsTool extends AbstractTool
 			. 'Only the settings given change; each must be one the plugin declares, a choice must be one of its options, and a masked "••••" '
 			. 'value is refused. Repeatable settings (e.g. the UCP plugin\'s api_keys) take the whole list of rows. Examples: turn HikaShop\'s '
 			. 'admin MCP server off ({"element": "hikashopmassaction", "folder": "system", "settings": {"mcp_enable": "0"}}), set its API key, '
-			. 'turn on the UCP plugin\'s MCP endpoint. Needs core.admin on HikaShop and Joomla\'s right to edit plugins.';
+			. 'turn on the UCP plugin\'s MCP endpoint. Needs core.admin on HikaShop plus access to Joomla\'s Plugins screen and the right to '
+			. 'edit plugins; settings that name a file, folder or address (feed paths, import URLs) need a Super User, and a feed file must '
+			. 'be .xml, .json, .csv, .txt or .log.';
 	}
 
 	public function getInputSchema(): array
@@ -83,6 +85,16 @@ final class SetPluginSettingsTool extends AbstractTool
 					return ['ok' => false, 'error' => '"' . $key . '" is not a setting of this plugin. Settings: ' . implode(', ', array_keys($fields)) . '. Nothing was saved.'];
 				}
 
+				if ($this->hkPluginIsPathSetting($key) && !$actor->authorise('core.admin')) {
+					return ['ok' => false, 'error' => '"' . $key . '" names a file, folder or address the plugin reads, writes or fetches; only a Super User may change it. Nothing was saved.'];
+				}
+
+				// A feed or report file the plugin writes under the site root: a data file, never a script.
+				if (preg_match('/(local_path|savepath)$/i', $key) && \is_string($val) && $val !== ''
+					&& (!preg_match('/\.(xml|json|csv|txt|log)$/i', $val) || str_contains($val, '..'))) {
+					return ['ok' => false, 'error' => $key . ' must name a .xml, .json, .csv, .txt or .log file, without "..". Nothing was saved.'];
+				}
+
 				try {
 					$params[$key] = $this->clean($key, $val, $fields[$key] ?? ['type' => 'text']);
 				} catch (\InvalidArgumentException $e) {
@@ -102,9 +114,20 @@ final class SetPluginSettingsTool extends AbstractTool
 				$table->enabled = !empty($arguments['enabled']) ? 1 : 0;
 			}
 
+			// Joomla's own plugin save fires these (User Actions Log, other plugins' checks).
+			\Joomla\CMS\Plugin\PluginHelper::importPlugin('extension');
+			\Joomla\CMS\Plugin\PluginHelper::importPlugin('actionlog');
+			$app = \Joomla\CMS\Factory::getApplication();
+
+			if (\in_array(false, (array) $app->triggerEvent('onExtensionBeforeSave', ['com_plugins.plugin', $table, false]), true)) {
+				return ['ok' => false, 'error' => 'A Joomla plugin refused the change (onExtensionBeforeSave). Nothing was saved.'];
+			}
+
 			if (!$table->check() || !$table->store()) {
 				return ['ok' => false, 'error' => 'Joomla refused to save the plugin: ' . $table->getError() . '. Nothing was saved.'];
 			}
+
+			$app->triggerEvent('onExtensionAfterSave', ['com_plugins.plugin', $table, false]);
 
 			try {
 				\Joomla\CMS\Factory::getCache('com_plugins', '')->clean();

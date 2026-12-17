@@ -63,7 +63,8 @@ final class SaveCssTool extends AbstractTool
 			throw new \InvalidArgumentException('name takes letters, digits, _ and - only (at most 60).');
 		}
 
-		if (\in_array($name, ['default', 'old'], true)) {
+		// Without case: on a case-insensitive file system "Default" is HikaShop's "default" file.
+		if (\in_array(strtolower($name), ['default', 'old'], true)) {
 			throw new \InvalidArgumentException('HikaShop\'s "' . $name . '" file is replaced by every HikaShop update, so HikaShop never saves over it: pick another name (e.g. custom).');
 		}
 

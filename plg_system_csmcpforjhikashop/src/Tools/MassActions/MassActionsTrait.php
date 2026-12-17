@@ -11,6 +11,8 @@ namespace Cybersalt\Plugin\System\Csmcpforjhikashop\Tools\MassActions;
 
 \defined('_JEXEC') or die;
 
+use Joomla\CMS\User\User;
+
 /**
  * What the mass action tools share. HikaShop keeps a mass action's triggers,
  * filters and actions serialized, each a list of {name, data}; class.massaction
@@ -122,14 +124,32 @@ trait MassActionsTrait
 		return $out;
 	}
 
-	/** Refuse when $m holds a PHP / SQL / HTTP action and the account is not a Super User (HikaShop's own rule). */
-	protected function hkMassActionSpecialGuard(object $class, object $m, string $doing): ?string
+	/**
+	 * Saving, running and copying mass actions: Super Users only.
+	 *
+	 * HikaShop keeps its PHP code, SQL query and HTTP request actions to Super Users, but other
+	 * actions reach as far: "changeGroup" adds users to any Joomla group (Super Users included),
+	 * and "updateValues" in its "operation" mode puts the value into its SQL as written. Its
+	 * filters build SQL from their data too. So the whole mass action engine, which a Super User
+	 * can use to change any table, stays with Super Users here. Reading, deleting and clearing
+	 * the history follow HikaShop's own rule (core.admin on HikaShop).
+	 */
+	protected function hkMassActionSuperUserGuard(User $actor, string $doing): ?string
 	{
-		if ($class->hasSpecialAction($m) && !$class->canUseSpecialActions()) {
-			return 'This mass action has a PHP code, SQL query or HTTP request action (' . implode(', ', $class->getSpecialActions())
-				. '); HikaShop lets only Super Users ' . $doing . ' those.';
+		if (!$actor->authorise('core.admin')) {
+			return 'Only a Super User may ' . $doing . ' HikaShop mass actions: their actions can change any table, add users to any '
+				. 'Joomla group and run SQL, so MCP for HikaShop keeps the engine with Super Users. Reading and deleting them needs '
+				. 'core.admin on HikaShop.';
 		}
 
 		return null;
+	}
+
+	/** HikaShop's internal mass action tables (#__users and the link tables) are never offered by its own form. */
+	protected function hkMassActionTableIsInternal(string $table): bool
+	{
+		$t = hikashop_get('helper.massaction-relation')->table($table);
+
+		return $t === null || !empty($t->internal);
 	}
 }

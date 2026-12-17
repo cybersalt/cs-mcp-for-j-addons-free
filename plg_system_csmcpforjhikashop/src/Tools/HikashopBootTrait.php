@@ -356,7 +356,7 @@ trait HikashopBootTrait
 	protected function hkIsSecretKey(string $key): bool
 	{
 		return (bool) preg_match(
-			'/(api_?key|apikey|secret|password|passwd|passphrase|pwd|_pass$|^pass$|token|private_?key|access_?key|signature|webhook|encrypt|credential|client_id$|merchant_?key|license|licence|_key$|^key$|hash$|salt|sha_?(in|out)|md5|shared|hmac)/i',
+			'/(api_?key|apikey|secret|password|passwd|passphrase|pwd|_pass$|^pass$|token|private_?key|access_?key|signature|webhook|encrypt|credential|client_id$|merchant_?key|license|licence|_key$|^key$|hash$|salt|sha_?(in|out)|md5|shared|hmac|app_?id$|magic|pepper)/i',
 			$key
 		);
 	}
@@ -489,6 +489,11 @@ trait HikashopBootTrait
 				// Checked before cleaning: a name quietly cut short ("a<b" → "a") would point at the wrong record.
 				if (preg_match('/[[:cntrl:]<>"`]/', $val) || $this->hkPlainText($val) !== $val) {
 					throw new \InvalidArgumentException($col . ' is a name other HikaShop records point to: no < > " ` or control characters.');
+				}
+
+				// class.zone getChildren() / addChildren() read an all-digit namekey as a zone id.
+				if ($col === 'zone_namekey' && ctype_digit($val)) {
+					throw new \InvalidArgumentException('zone_namekey cannot be only digits: HikaShop would read it as a zone id.');
 				}
 
 				return $val;
@@ -1051,7 +1056,7 @@ trait HikashopBootTrait
 			'table' => 'massaction', 'pk' => 'massaction_id', 'class' => 'massaction', 'acl' => 'massaction', 'admin' => true, 'label' => 'mass action',
 			'search' => ['massaction_name', 'massaction_description'],
 			'filters' => ['massaction_published' => 'int', 'massaction_table' => 'string'],
-			'order' => 'massaction_id', 'readonly' => ['massaction_lasttime'],
+			'order' => 'massaction_id', 'readonly' => ['massaction_lasttime'], 'reveal' => true,
 		],
 	];
 
@@ -1061,7 +1066,7 @@ trait HikashopBootTrait
 			throw new \LogicException('Unknown HikaShop record type ' . $key);
 		}
 
-		return self::$hkEntities[$key] + ['dir' => 'ASC', 'readonly' => [], 'personal' => [], 'auto_namekey' => null, 'admin' => false, 'admin_write' => false, 'params' => null, 'pk_string' => false, 'delete_action' => 'delete', 'level' => 0, 'delete_one' => false, 'delete_note' => null];
+		return self::$hkEntities[$key] + ['dir' => 'ASC', 'readonly' => [], 'personal' => [], 'auto_namekey' => null, 'admin' => false, 'admin_write' => false, 'params' => null, 'pk_string' => false, 'delete_action' => 'delete', 'level' => 0, 'delete_one' => false, 'delete_note' => null, 'reveal' => false];
 	}
 
 	protected function hkListSchema(string $key): array
@@ -1079,7 +1084,7 @@ trait HikashopBootTrait
 			'order_dir' => ['type' => 'string', 'enum' => ['ASC', 'DESC']],
 		] + $this->hkPagingSchema();
 
-		if ($e['params']) {
+		if ($e['params'] || $e['reveal']) {
 			$props['reveal'] = ['type' => 'boolean', 'description' => 'Show secret settings in full (needs core.admin on HikaShop). Default: masked.'];
 		}
 
@@ -1091,7 +1096,7 @@ trait HikashopBootTrait
 		$e     = $this->hkEntity($key);
 		$props = ['id' => ['type' => $e['pk_string'] ? 'string' : 'integer', 'description' => 'The ' . $e['pk'] . '.']];
 
-		if ($e['params']) {
+		if ($e['params'] || $e['reveal']) {
 			$props['reveal'] = ['type' => 'boolean', 'description' => 'Show secret settings in full (needs core.admin on HikaShop). Default: masked.'];
 		}
 
@@ -1175,7 +1180,7 @@ trait HikashopBootTrait
 		$this->refuseUnknownArguments($a);
 
 		return $this->hkExec($actor, $e['acl'], 'view', function () use ($key, $e, $a, $actor): array {
-			$reveal = $e['params'] ? $this->hkMayReveal($a, $actor) : false;
+			$reveal = $e['params'] || $e['reveal'] ? $this->hkMayReveal($a, $actor) : false;
 			$cols   = $this->hkColumns($e['table']);
 			$db     = $this->db;
 			$q      = $db->getQuery(true)->from($db->quoteName('#__hikashop_' . $e['table']));
@@ -1240,7 +1245,7 @@ trait HikashopBootTrait
 		$this->refuseUnknownArguments($a);
 
 		return $this->hkExec($actor, $e['acl'], 'view', function () use ($key, $e, $a, $actor, $extra): array {
-			$reveal = $e['params'] ? $this->hkMayReveal($a, $actor) : false;
+			$reveal = $e['params'] || $e['reveal'] ? $this->hkMayReveal($a, $actor) : false;
 			$row    = $this->hkLoadRow($key, $a['id'] ?? null);
 
 			if ($row === null) {

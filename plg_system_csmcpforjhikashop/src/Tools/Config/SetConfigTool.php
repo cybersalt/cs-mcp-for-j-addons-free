@@ -90,8 +90,10 @@ final class SetConfigTool extends AbstractTool
 					return ['ok' => false, 'error' => '"' . $k . '" differs only in upper / lower case from an existing setting. Use its exact name (see get_hikashop_config). Nothing was saved.'];
 				}
 
-				if (\in_array($kl, array_map('strtolower', self::FORBIDDEN), true) || preg_match('/^(menu_|params_)[0-9]+$/i', $k)) {
-					return ['ok' => false, 'error' => '"' . $k . '" is managed by HikaShop itself (install, edition, licence or menu settings). Nothing was saved.'];
+				// sample_ids_<type>: HikaShop's list of what its sample-data install made, which "remove sample data"
+				// deletes with plain DELETEs; pointing it at real records would delete those.
+				if (\in_array($kl, array_map('strtolower', self::FORBIDDEN), true) || preg_match('/^(menu_|params_)[0-9]+$/i', $k) || preg_match('/^sample_(ids_|credits)/i', $k)) {
+					return ['ok' => false, 'error' => '"' . $k . '" is managed by HikaShop itself (install, edition, licence, menu or sample-data settings). Nothing was saved.'];
 				}
 
 				if (str_starts_with($kl, 'acl_')) {

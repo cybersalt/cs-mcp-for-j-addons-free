@@ -29,7 +29,8 @@ final class GetPluginSettingsTool extends AbstractTool
 		return 'Read the settings of one of HikaShop\'s Joomla plugins (list_hikashop_plugins): current values (API keys, passwords and '
 			. 'other secrets masked; reveal: true shows them, needs core.admin on HikaShop) and every setting the plugin offers with its '
 			. 'type, label, default and choices. E.g. the Mass action plugin (system / hikashopmassaction): api, api_key, mcp_enable, mcp_slug; '
-			. 'the UCP plugin (system / hikashop_ucp): api_keys, mcp_enabled, base_path, Google Pay, trusted platforms.';
+			. 'the UCP plugin (system / hikashop_ucp): api_keys, mcp_enabled, base_path, Google Pay, trusted platforms. Needs access to Joomla\'s '
+			. 'Plugins screen too, as Joomla does for plugin settings.';
 	}
 
 	public function getInputSchema(): array
@@ -55,6 +56,7 @@ final class GetPluginSettingsTool extends AbstractTool
 		$this->refuseUnknownArguments($arguments);
 
 		return $this->hkExec($actor, 'plugins', 'view', function () use ($arguments, $actor): array {
+			$this->hkPluginReadGuard($actor);
 			$reveal = $this->hkMayReveal($arguments, $actor);
 			$row    = $this->hkPluginRow($arguments);
 			$this->hkPluginLanguage((string) $row['folder'], (string) $row['element']);

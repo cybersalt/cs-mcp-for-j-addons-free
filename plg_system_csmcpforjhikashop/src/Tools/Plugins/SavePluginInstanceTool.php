@@ -56,6 +56,11 @@ final class SavePluginInstanceTool extends AbstractTool
 				return '"' . $type . '" is not an installed HikaShop plugin that takes several setups.';
 			}
 
+			// As HikaShop's plugin screen (controllers/plugins.php store()): the plugin checks and completes its settings.
+			if (method_exists($plugin, 'onPluginConfigurationSave')) {
+				$plugin->onPluginConfigurationSave($obj);
+			}
+
 			return null;
 		});
 	}

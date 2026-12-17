@@ -36,7 +36,8 @@ trait PluginsTrait
 		$extra = array_map(static fn ($p) => '(folder = ' . $db->quote($p[0]) . ' AND element = ' . $db->quote($p[1]) . ')', self::$hkExtraPlugins);
 
 		// Not MCP for HikaShop's own plugins (csmcpforjhikashop…): they are ours, not HikaShop's.
-		return "type = 'plugin' AND element NOT LIKE 'csmcpforj%' AND (folder IN ('hikashop', 'hikashoppayment', 'hikashopshipping') OR element LIKE '%hikashop%' OR "
+		// HikaShop's own elements start with "hikashop" (hikashopuser, hikashop_ucp, hikashop_categories…).
+		return "type = 'plugin' AND element NOT LIKE 'csmcpforj%' AND (folder IN ('hikashop', 'hikashoppayment', 'hikashopshipping') OR element LIKE 'hikashop%' OR "
 			. implode(' OR ', $extra) . ')';
 	}
 
@@ -132,21 +133,60 @@ trait PluginsTrait
 		$lang->load($ext, JPATH_ADMINISTRATOR) || $lang->load($ext, JPATH_PLUGINS . '/' . $folder . '/' . $element);
 	}
 
-	/** Setting names to mask: secret-looking names plus password-type fields. */
+	/**
+	 * Setting names to mask: secret-looking names (hkIsSecretKey()), password-type fields, and text
+	 * fields whose label says secret (an "App ID" that is the API key, a "magic" pepper…), as
+	 * hkPluginSecretKeys() does for payment plugins.
+	 */
 	protected function hkPluginSecretFields(array $fields): array
 	{
-		return array_keys(array_filter($fields, static fn ($f) => ($f['type'] ?? '') === 'password'));
+		$out = [];
+
+		foreach ($fields as $name => $f) {
+			$type  = (string) ($f['type'] ?? '');
+			$label = (string) ($f['label'] ?? '');
+
+			if ($type === 'password'
+				|| (\in_array($type, ['text', 'textarea', ''], true) && $label !== '' && ($this->hkIsSecretKey($label) || preg_match('/\b(app\s*id|api\s*id|magic|pepper)\b/i', $label)))) {
+				$out[] = (string) $name;
+			}
+		}
+
+		return $out;
 	}
 
-	/** May this account change Joomla plugin settings? HikaShop's core.admin plus Joomla's own right on plugins. */
+	/**
+	 * Joomla's own rule for plugin settings: the Plugins screen needs core.manage on com_plugins
+	 * (its dispatcher checks it before anything else). Reading HikaShop's plugin settings here
+	 * needs it too, on top of HikaShop's own core.manage.
+	 */
+	protected function hkPluginReadGuard(User $actor): void
+	{
+		if (!$actor->authorise('core.manage', 'com_plugins')) {
+			throw new \RuntimeException('Refused: plugin settings are Joomla plugin parameters, and the account has no access to Joomla\'s Plugins screen (core.manage on Plugins).');
+		}
+	}
+
+	/** May this account change Joomla plugin settings? HikaShop's core.admin plus Joomla's own rights on Plugins. */
 	protected function hkPluginEditGuard(User $actor, bool $state): void
 	{
 		if (!$actor->authorise('core.admin', 'com_hikashop')) {
 			throw new \RuntimeException('Refused: changing HikaShop\'s plugin settings needs "Configure ACL & Options" (core.admin) on HikaShop.');
 		}
 
+		$this->hkPluginReadGuard($actor);
+
 		if (!$actor->authorise('core.edit', 'com_plugins') || ($state && !$actor->authorise('core.edit.state', 'com_plugins'))) {
 			throw new \RuntimeException('Refused: the account has no right to ' . ($state ? 'enable / disable' : 'edit') . ' plugins in Joomla (Plugins: Edit' . ($state ? ' / Edit State' : '') . ').');
 		}
+	}
+
+	/**
+	 * Settings that name a file, folder, server or address to fetch: a feed written to any path,
+	 * a CSV fetched from any URL and imported unfiltered (datafeed)… Super Users only.
+	 */
+	protected function hkPluginIsPathSetting(string $key): bool
+	{
+		return (bool) preg_match('/(path|url|folder|file|dir|host|server|endpoint|delete)/i', $key);
 	}
 }

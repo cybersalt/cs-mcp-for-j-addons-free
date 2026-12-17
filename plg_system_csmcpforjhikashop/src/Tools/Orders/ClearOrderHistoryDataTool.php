@@ -32,7 +32,7 @@ final class ClearOrderHistoryDataTool extends AbstractTool
 	{
 		return 'Empty the stored data of HikaShop order history entries (history_data: what a payment service sent back, which can hold '
 			. 'personal or card-related details), as the order history\'s remove button does. The entries themselves stay. Give history_ids, '
-			. 'or an order (id / order_number) to clear every entry of that order. There is no undo.';
+			. 'or an order (id / order_number) to clear every entry of that order. There is no undo: needs confirm: true.';
 	}
 
 	public function getInputSchema(): array
@@ -43,6 +43,7 @@ final class ClearOrderHistoryDataTool extends AbstractTool
 				'history_ids'  => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'History entries (get_hikashop_order → history), at most 200.'],
 				'id'           => ['type' => 'integer', 'description' => 'Or: every entry of this order_id.'],
 				'order_number' => ['type' => 'string'],
+				'confirm'      => ['type' => 'boolean', 'description' => 'Needed: the data is gone for good.'],
 			],
 			'additionalProperties' => false,
 		];
@@ -55,6 +56,10 @@ final class ClearOrderHistoryDataTool extends AbstractTool
 	protected function run(array $arguments, User $actor): ToolResult
 	{
 		$this->refuseUnknownArguments($arguments);
+
+		if (empty($arguments['confirm'])) {
+			throw new \InvalidArgumentException('What payment services sent back is the record to look at after a dispute, and clearing it cannot be undone: send confirm: true.');
+		}
 
 		return $this->hkExec($actor, 'order', 'manage', function () use ($arguments): array {
 			if (!empty($arguments['history_ids'])) {

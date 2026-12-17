@@ -62,7 +62,7 @@ final class SendOrderEmailTool extends AbstractTool
 	{
 		$this->refuseUnknownArguments($arguments);
 
-		return $this->hkExec($actor, 'order', 'manage', function () use ($arguments): array {
+		return $this->hkExec($actor, 'order', 'manage', function () use ($arguments, $actor): array {
 			$id      = $this->hkOrderId($arguments);
 			$element = (object) ['order_id' => $id];
 			$this->hkClass('order')->loadMail($element);
@@ -129,6 +129,22 @@ final class SendOrderEmailTool extends AbstractTool
 
 			$mailClass = $this->hkClass('mail');
 			$mailClass->sendMail($mail);
+
+			// A record on the order of who was e-mailed, by whom (HikaShop's own box writes nothing).
+			if ($mailClass->mail_success) {
+				$row   = $this->hkOrderRow($id);
+				$entry = (object) [
+					'order_id'     => $id,
+					'order_status' => $row['order_status'] ?? '',
+					'old'          => (object) ($row ?? []),
+					'history'      => (object) [
+						'history_reason'   => 'E-mail "' . mb_substr($out['subject'], 0, 120) . '" sent to ' . implode(', ', array_filter([$out['to'], $out['cc'], $out['bcc']])) . ' by MCP for HikaShop (' . $actor->username . ')',
+						'history_notified' => 1,
+						'history_type'     => 'email sent',
+					],
+				];
+				$this->hkClass('history')->addRecord($entry);
+			}
 
 			return $out + ['ok' => (bool) $mailClass->mail_success, 'sent' => (bool) $mailClass->mail_success]
 				+ ($mailClass->mail_success ? [] : ['error' => 'HikaShop could not send the e-mail (the e-mail is unpublished in HikaShop → System → Emails, or the mailer failed; see hikashop_messages).']);

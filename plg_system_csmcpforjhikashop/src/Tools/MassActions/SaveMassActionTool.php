@@ -31,8 +31,9 @@ final class SaveMassActionTool extends AbstractTool
 			. 'listing), once (handle each record only once), and its triggers, filters and actions, each a list of {"name", "data"} as '
 			. 'get_hikashop_mass_action returns them. A list you give replaces that whole list; lists you leave out stay. Triggers include '
 			. 'HikaShop 6.8\'s "mcp" (On MCP request: the mass action becomes a tool of HikaShop\'s own MCP server; data.args = '
-			. '[{"name": argument, "filter": column}]), "http", "schedule", "cron" and the HikaShop events. Needs core.admin on HikaShop, '
-			. 'as HikaShop; PHP code, SQL query and HTTP request actions only for Super Users, as HikaShop.';
+			. '[{"name": argument, "filter": column}]), "http", "schedule", "cron" and the HikaShop events. Super Users only: a mass action '
+			. 'can change any table, add users to any Joomla group and run SQL. HikaShop\'s internal tables (Joomla users, link tables) are '
+			. 'refused, as in HikaShop\'s own form.';
 	}
 
 	public function getInputSchema(): array
@@ -66,6 +67,10 @@ final class SaveMassActionTool extends AbstractTool
 		$this->refuseUnknownArguments($arguments);
 
 		return $this->hkExec($actor, 'massaction', 'manage', function () use ($arguments, $actor): array {
+			if ($err = $this->hkMassActionSuperUserGuard($actor, 'create or change')) {
+				return ['ok' => false, 'error' => $err . ' Nothing was saved.'];
+			}
+
 			$class  = $this->hkClass('massaction');
 			$id     = (int) ($arguments['id'] ?? 0);
 			$before = $id > 0 ? $class->get($id) : null;
@@ -93,7 +98,12 @@ final class SaveMassActionTool extends AbstractTool
 				}
 			}
 
-			$tables = hikashop_get('helper.massaction-relation')->tables();
+			// Only the tables HikaShop's own form offers (it skips the "internal" ones, e.g. #__users).
+			$tables = array_filter(hikashop_get('helper.massaction-relation')->tables(), static fn ($t) => empty($t->internal));
+
+			if ($before && $this->hkMassActionTableIsInternal((string) $before->massaction_table)) {
+				return ['ok' => false, 'error' => 'Mass action ' . $id . ' works on an internal HikaShop table, which HikaShop\'s own form never offers. Nothing was saved.'];
+			}
 
 			if (isset($arguments['table'])) {
 				$table = (string) $arguments['table'];
@@ -123,13 +133,6 @@ final class SaveMassActionTool extends AbstractTool
 
 			if (!$before && !isset($el->massaction_name)) {
 				return ['ok' => false, 'error' => 'A new mass action needs a name. Nothing was saved.'];
-			}
-
-			// The actions it will have after the save: a new trigger on someone else's PHP / SQL / HTTP action counts too.
-			$check = (object) ['massaction_actions' => $el->massaction_actions ?? ($before->massaction_actions ?? [])];
-
-			if ($err = $this->hkMassActionSpecialGuard($class, $check, 'save')) {
-				return ['ok' => false, 'error' => $err . ' Nothing was saved.'];
 			}
 
 			$new = $class->save($el);
