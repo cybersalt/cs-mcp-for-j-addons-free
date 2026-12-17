@@ -641,7 +641,7 @@ trait ReleaseManagerTrait
 			'install_limit_message'    => ['type' => 'string', 'description' => 'Shown to a site over its install limit; {limit} and {package} are replaced. Safe HTML. Empty string = Release Manager\'s default.'],
 			'update_xml_url'           => $url('Update XML URL.'),
 			'download_url'             => $url('Direct URL to the package ZIP.'),
-			'signup_url'               => $url('Sign-up URL: where non-members are sent to buy (not on the admin edit screen; blank falls back to the component default).'),
+			'signup_url'               => $url('Sign-up URL: where non-members are sent to buy (the Sign-Up URL field on Release Manager\'s package screen). When empty, Release Manager uses the Default Sign-Up URL from its Options.'),
 			'catalog_slug'             => ['type' => 'string', 'description' => 'Catalog slug: the catalog this package is listed in (e.g. "cs-mcp-for-j"). Empty string takes it out of every catalog.'],
 			// A JSON string, not a free-form object: strict clients reject an object schema with no
 			// properties, and the admin form edits this as raw JSON text too. An object is accepted as well.
