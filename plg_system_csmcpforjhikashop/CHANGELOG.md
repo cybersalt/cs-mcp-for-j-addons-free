@@ -3,7 +3,7 @@
 `plg_system_csmcpforjhikashop`. Versions are independent of every other add-on
 in this repo and of cs-mcp-for-j core — see the repo README for why.
 
-## 🚀 Unreleased
+## 🚀 Version 1.1.0 (December 16, 2026)
 
 - 🚀 **Every HikaShop Starter feature, checked against HikaShop 6.8.5** (Starter and Business compared screen by screen). 29 new tools, 129 in all:
   - **Copy** products (with their variants, prices and files), discounts and coupons, orders, zones (with their sub-zones), payment and shipping methods and mass actions, with HikaShop's own "Copy" code: `copy_hikashop_records`.
