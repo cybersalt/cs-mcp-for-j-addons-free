@@ -71,13 +71,13 @@ trait RecordToolTrait
 		$row = $this->pcRow($t['table'], $id);
 
 		if ($row === null) {
-			throw new \InvalidArgumentException('No Proclaim ' . $t['label'] . ' with id ' . $id . '.');
+			throw new \InvalidArgumentException('No Proclaim ' . $t['label'] . ' with id ' . $id . ' that your account may see.');
 		}
 
 		$this->pcRequireCampusAccess($actor, $row, ucfirst($t['label']) . ' ' . $id);
 
 		if (!$this->pcSeesAllStates($actor) && isset($row['published']) && !\in_array((int) $row['published'], [1, 2], true)) {
-			throw new \InvalidArgumentException('No Proclaim ' . $t['label'] . ' with id ' . $id . ' that your account may see (only published and archived ones without Access Administration Interface).');
+			throw new \InvalidArgumentException('No Proclaim ' . $t['label'] . ' with id ' . $id . ' that your account may see.');
 		}
 
 		return $row;

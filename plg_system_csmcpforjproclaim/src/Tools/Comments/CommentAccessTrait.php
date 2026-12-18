@@ -12,6 +12,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjproclaim\Tools\Comments;
 \defined('_JEXEC') or die;
 
 use CWM\Component\Proclaim\Administrator\Helper\CwmlocationHelper;
+use Cybersalt\Plugin\System\Csmcpforjproclaim\Tools\ProclaimTypes;
 use Joomla\CMS\User\User;
 
 /**
@@ -34,20 +35,29 @@ trait CommentAccessTrait
 			return;
 		}
 
-		$study = $this->pcRow('#__bsms_studies', (int) $row['study_id']);
+		$study  = $this->pcRow('#__bsms_studies', (int) $row['study_id']);
+		$hidden = $this->pcNotVisibleText($what, (int) ($row['id'] ?? $row['study_id']));
 
+		// Proclaim's comment list joins the message and filters on its access level,
+		// so a comment whose message is gone is hidden from everyone but Super Users.
 		if ($study === null) {
-			return;
+			throw new \RuntimeException($hidden);
 		}
 
 		if (!\in_array((int) $study['access'], $actor->getAuthorisedViewLevels())) {
-			throw new \RuntimeException('Permission denied: ' . $what . ' is on a message whose access level your account cannot see.');
+			throw new \RuntimeException($hidden);
 		}
 
 		if (CwmlocationHelper::isEnabled() && $study['location_id'] !== null) {
 			if (!\in_array((int) $study['location_id'], CwmlocationHelper::getUserLocations((int) $actor->id), true)) {
-				throw new \RuntimeException('Permission denied: ' . $what . ' is on a message from a campus your account cannot see.');
+				throw new \RuntimeException($hidden);
 			}
+		}
+
+		// An existing comment must also be one Proclaim's comment list shows this
+		// account, as for every other record type (pcRequireListVisible()).
+		if ((int) ($row['id'] ?? 0) > 0) {
+			$this->pcRequireListVisible($actor, ProclaimTypes::TYPES['comment'], (int) $row['id']);
 		}
 	}
 

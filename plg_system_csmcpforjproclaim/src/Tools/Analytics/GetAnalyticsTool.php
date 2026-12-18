@@ -274,7 +274,7 @@ final class GetAnalyticsTool extends AbstractTool
 
 		if (!$actor->authorise('core.admin') && CwmlocationHelper::isEnabled() && !empty($row['location_id'])
 			&& !\in_array((int) $row['location_id'], CwmlocationHelper::getUserLocations((int) $actor->id), true)) {
-			throw new \RuntimeException('Permission denied: ' . $what . ' belongs to a campus your account cannot see.');
+			throw new \RuntimeException($this->pcNotVisibleText($what, (int) ($row['id'] ?? 0)));
 		}
 	}
 

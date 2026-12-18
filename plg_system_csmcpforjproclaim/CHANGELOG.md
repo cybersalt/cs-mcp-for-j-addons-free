@@ -1,18 +1,17 @@
 # MCP for Proclaim — Changelog
 
-## 🔒 Version 1.0.2 (December 17, 2026)
+## 🔒 Version 1.0.2 (December 18, 2026)
 
 ### 🔒 Security
 
-- A record a Proclaim list hides from your account, for example because of its campus, can no longer be read or changed by id either. Proclaim 10.7.16 made its REST API work the same way. Super Users still see every record.
-- Platform actions on a server (browsing a channel, captions, chapters, statistics sync) check the permission Proclaim 10.7.16 gives each one: edit rights on that server or media file, Create or Edit on Proclaim, or Super User.
+- Tightened access checks, so the tools follow the same visibility and permission rules as Proclaim 10.7.16. Updating is recommended.
 
 ### ✨ New
 
-- `renumber_proclaim_series_episodes`: renumber a series' episodes in one step, by date or by ordering, from any first number, after a preview, as Series → Renumber episodes does (Proclaim 10.7.16+).
+- `renumber_proclaim_series_episodes`: renumber a series' episodes in one step, by date or by ordering, from any first number, after a preview (confirm with the preview's fingerprint), as Series → Renumber episodes does (Proclaim 10.7.16+).
 - `fill_proclaim_media_file_durations`: give YouTube media files that have no duration their length from YouTube, as "Fill missing durations" on the Media Files list does (Proclaim 10.7.16+).
 - `apply_proclaim_ai_setup` and `dismiss_proclaim_ai_setup_prompt`: AI Assist's setup step (provider, voice, key, your church's faith tradition and other sources) and its prompt on the control panel (Proclaim 10.7.16+). `get_proclaim_setup_status` shows where AI Assist's setup stands, with the suggested traditions, and `apply_proclaim_setup_wizard` takes the same fields.
-- Fix Image File Names: `get_proclaim_image_status` counts images whose file name doesn't match their type, and `run_proclaim_image_task` (`fix_type_names`) renames them and updates the records that use them (Proclaim 10.7.16+).
+- Fix Image File Names: `get_proclaim_image_status` counts images whose file name doesn't match their type, and `run_proclaim_image_task` (`fix_type_names`) renames them and updates the records that use them; pass the preview's `paths` to rename exactly the images it listed (Proclaim 10.7.16+).
 - `sync_proclaim_message_from_youtube` shows the video's length and can save it on a media file that has no duration (`fill_duration`).
 - `list_proclaim_servers` shows which credentials each server has filled in, by name only, like the Servers list's Connection column.
 - `generate_proclaim_message_ai_text` tells AI Assist the message's language, Bible version and media file, as Proclaim's message form now does.

@@ -15,6 +15,7 @@ use CWM\Component\Proclaim\Site\Helper\Cwmpodcast;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjproclaim\Tools\ProclaimBootTrait;
+use Cybersalt\Plugin\System\Csmcpforjproclaim\Tools\ProclaimTypes;
 use Joomla\CMS\User\User;
 
 /**
@@ -93,18 +94,9 @@ final class RepairPodcastEpisodesTool extends AbstractTool
 			? $helper->getMediaFilesNeedingDuration($podcastId > 0 ? $podcastId : null)
 			: $helper->getMediaFilesNeedingMetadata($podcastId > 0 ? $podcastId : null, $all);
 
-		// Only media files in the user's campus.
-		$files = array_values(array_filter($files, function (array $f) use ($actor): bool {
-			$row = $this->pcRow('#__bsms_mediafiles', (int) $f['id']);
-
-			try {
-				$this->pcRequireCampusAccess($actor, $row ?? [], 'Media file ' . $f['id']);
-
-				return $row !== null;
-			} catch (\RuntimeException) {
-				return false;
-			}
-		}));
+		// Only media files in the user's campus: one list query for the whole set.
+		$visible = array_flip($this->pcVisibleIds($actor, ProclaimTypes::TYPES['mediafile'], array_column($files, 'id')));
+		$files   = array_values(array_filter($files, static fn (array $f): bool => isset($visible[(int) $f['id']])));
 
 		if (($arguments['confirm'] ?? false) !== true) {
 			$methods = $helper->getAvailableDurationMethods();

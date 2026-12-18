@@ -43,7 +43,7 @@ final class RenumberSeriesEpisodesTool extends AbstractTool
 			. 'preview\'s fingerprint so only what you saw is written (refused if the series changed since). Options: order "date" '
 			. '(study date, default) or "ordering", start (first number, default 1), states (which of published, unpublished, '
 			. 'archived to number; default all three; trashed messages are never numbered and others left out get no number). '
-			. 'A combined number such as "5+6" keeps its size. Needs Edit (or Edit Own) on Proclaim\'s messages, and edit rights on '
+			. 'A combined number such as "5+6" keeps its size. confirm: true needs the preview\'s fingerprint. Needs Edit (or Edit Own) on Proclaim\'s messages, and edit rights on '
 			. 'every message whose number changes. Find duplicates first with get_proclaim_episode_audit.';
 	}
 
@@ -56,7 +56,7 @@ final class RenumberSeriesEpisodesTool extends AbstractTool
 				'order'       => ['type' => 'string', 'enum' => ['date', 'ordering'], 'default' => 'date', 'description' => 'Number by study date (default) or by the messages\' ordering.'],
 				'start'       => ['type' => 'integer', 'minimum' => 1, 'default' => 1, 'description' => 'The first episode number.'],
 				'states'      => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['published', 'unpublished', 'archived']], 'description' => 'Message states to number. Default all three.'],
-				'fingerprint' => ['type' => 'string', 'description' => 'The fingerprint the preview returned. With confirm, the renumber is refused if the plan changed since.'],
+				'fingerprint' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$', 'description' => 'The fingerprint the preview returned (required with confirm). The renumber is refused if the plan changed since.'],
 				'confirm'     => ['type' => 'boolean', 'description' => 'true renumbers; otherwise a preview.'],
 			],
 			'required'             => ['series_id'],
@@ -68,7 +68,8 @@ final class RenumberSeriesEpisodesTool extends AbstractTool
 
 	public function getMcpAnnotations(): array
 	{
-		return ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false];
+		// Overwrites studynumber on many messages at once; the old numbers survive only in the preview.
+		return ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false];
 	}
 
 	/** The REST API offers the same thing (POST series/{id}/renumber). */
@@ -129,33 +130,65 @@ final class RenumberSeriesEpisodesTool extends AbstractTool
 			throw new \InvalidArgumentException('No Proclaim series with id ' . $seriesId . ' that your account may see.');
 		}
 
+		$allStates = $this->pcSeesAllStates($actor);
+		$blockers  = $this->safeBlockers((array) $preview['blockers'], $allStates);
+
 		if (isset($preview['blockers']['access'])) {
 			throw new \RuntimeException('Permission denied: ' . strip_tags((string) $preview['blockers']['access']));
 		}
 
 		if (($arguments['confirm'] ?? false) !== true) {
-			return ToolResult::json($this->shape($seriesId, $preview['title'], $options, $preview['plan'], $preview['messages'], $preview['fingerprint'], $preview['blockers'], true, 0, $this->pcSeesAllStates($actor)) + [
+			return ToolResult::json($this->shape($seriesId, $preview['title'], $options, $preview['plan'], $preview['messages'], $preview['fingerprint'], $blockers, true, 0, $allStates) + [
 				'note' => $preview['blockers'] !== []
 					? 'This series can\'t be renumbered as it is (see blockers). Nothing was changed.'
 					: ($preview['changes'] === 0 ? 'The series is already numbered this way. Nothing to change.' : 'Nothing was changed. Call again with confirm: true and this fingerprint to renumber.'),
 			]);
 		}
 
-		if ($preview['blockers'] !== []) {
-			throw new \RuntimeException('Proclaim refused to renumber "' . $preview['title'] . '": ' . strip_tags(implode(' ', $preview['blockers'])) . ' Nothing was changed.');
+		if ($blockers !== []) {
+			throw new \RuntimeException('Proclaim refused to renumber "' . $preview['title'] . '": ' . implode(' ', $blockers) . ' Nothing was changed.');
 		}
 
-		$fingerprint = preg_replace('/[^a-f0-9]/', '', (string) ($arguments['fingerprint'] ?? '')) ?: (string) $preview['fingerprint'];
+		// Only the plan the caller saw is written: the preview's fingerprint is required.
+		$fingerprint = $arguments['fingerprint'] ?? null;
+
+		if (!\is_string($fingerprint) || !preg_match('/^[a-f0-9]{64}$/', $fingerprint)) {
+			throw new \InvalidArgumentException('confirm: true needs the fingerprint the preview returned (64 hex characters). Call without confirm first.');
+		}
+
 		$outcome     = $model->renumberSeries($seriesId, $options, $fingerprint);
 		$status      = (string) $outcome['status'];
 
 		return match ($status) {
-			'renumbered', 'unchanged' => ToolResult::json($this->shape($seriesId, (string) $outcome['title'], $options, (array) $outcome['plan'], (array) $outcome['messages'], $fingerprint, [], false, (int) $outcome['count'], $this->pcSeesAllStates($actor))),
+			'renumbered', 'unchanged' => ToolResult::json($this->shape($seriesId, (string) $outcome['title'], $options, (array) $outcome['plan'], (array) $outcome['messages'], $fingerprint, [], false, (int) $outcome['count'], $allStates)),
 			'changed'                 => ToolResult::error('The series has changed since that preview, so nothing was renumbered. Preview it again.'),
-			'blocked'                 => ToolResult::error('Proclaim refused to renumber "' . $outcome['title'] . '": ' . strip_tags(implode(' ', (array) $outcome['blockers'])) . ' Nothing was changed.'),
+			'blocked'                 => ToolResult::error('Proclaim refused to renumber "' . $outcome['title'] . '": ' . implode(' ', $this->safeBlockers((array) $outcome['blockers'], $allStates)) . ' Nothing was changed.'),
 			'missing'                 => ToolResult::error('No Proclaim series with id ' . $seriesId . ' that your account may see.'),
 			default                   => ToolResult::error('Renumbering failed, so Proclaim left the series as it was (its log names the error).'),
 		};
+	}
+
+	/**
+	 * Proclaim's blocker texts as plain text. Its "can't edit" and "checked out"
+	 * texts list message titles; an account without Access Administration
+	 * Interface (read rule "api") doesn't see unpublished titles anywhere else in
+	 * these tools, so it gets the same texts without the titles.
+	 *
+	 * @return  array<string, string>
+	 */
+	private function safeBlockers(array $blockers, bool $allStates): array
+	{
+		$generic = [
+			'edit'       => 'You cannot edit some of the messages whose numbers would change.',
+			'checkedout' => 'Some of the messages whose numbers would change are checked out; check them in first.',
+		];
+		$out = [];
+
+		foreach ($blockers as $kind => $text) {
+			$out[$kind] = (!$allStates && isset($generic[$kind])) ? $generic[$kind] : strip_tags((string) $text);
+		}
+
+		return $out;
 	}
 
 	/** The REST endpoint's answer (SeriesController::renumberItem()). */
@@ -187,7 +220,7 @@ final class RenumberSeriesEpisodesTool extends AbstractTool
 			'fingerprint' => $fingerprint === '' ? null : $fingerprint,
 			'changes'     => \count(array_filter($rows, static fn (array $row): bool => $row['old'] !== $row['new'])),
 			'renumbered'  => $renumbered,
-			'blockers'    => array_map(static fn ($b): string => strip_tags((string) $b), $blockers),
+			'blockers'    => array_values($blockers),
 			'messages'    => $rows,
 		];
 	}

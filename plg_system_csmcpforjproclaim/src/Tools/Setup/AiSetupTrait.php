@@ -65,6 +65,22 @@ trait AiSetupTrait
 			'ai_sources'   => (string) ($arguments['ai_sources'] ?? $stored->get('ai_sources', '')),
 		];
 
+		// Refuse values outside the lists rather than let them fall back silently.
+		foreach (['ai_provider', 'ai_voice'] as $field) {
+			$allowed = $this->aiSchema()[$field]['enum'];
+
+			if (\in_array($data[$field], $allowed, true)) {
+				continue;
+			}
+
+			if (\array_key_exists($field, $arguments)) {
+				throw new \InvalidArgumentException($field . ' must be one of ' . implode(', ', $allowed) . '. Nothing was changed.');
+			}
+
+			// A stored value outside the list: Proclaim's own default, as sanitizeAi() does.
+			$data[$field] = $allowed[0];
+		}
+
 		$controller = \CWM\Component\Proclaim\Administrator\Controller\CwmsetupwizardController::class;
 
 		if (method_exists($controller, 'sanitizeAi')) {
@@ -73,6 +89,10 @@ trait AiSetupTrait
 
 			return $clean;
 		}
+
+		// Before Proclaim 10.7.16 (no sanitizeAi()): the same cleaning, done here.
+		$data['ai_tradition'] = mb_substr(trim(strip_tags($data['ai_tradition'])), 0, 100);
+		$data['ai_sources']   = mb_substr(trim(strip_tags($data['ai_sources'])), 0, 500);
 
 		return $data;
 	}

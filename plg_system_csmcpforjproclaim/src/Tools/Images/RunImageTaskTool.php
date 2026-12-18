@@ -64,7 +64,7 @@ final class RunImageTaskTool extends AbstractTool
 				'limit'   => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 10, 'description' => 'Batched tasks: records per call (Proclaim uses 10; at most 50). fix_type_names: images per call (default 25, at most 100).'],
 				'offset'  => ['type' => 'integer', 'minimum' => 0, 'default' => 0, 'description' => 'regenerate_thumbs: where to resume.'],
 				'size'    => ['type' => 'integer', 'minimum' => 0, 'maximum' => 2000, 'default' => 0, 'description' => 'regenerate_thumbs: thumbnail width override in px (0 = Proclaim\'s setting).'],
-				'paths'   => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'delete_* tasks: only these relative folder paths (as get_proclaim_image_status lists them). Default: everything the fresh scan finds.'],
+				'paths'   => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 100, 'description' => 'delete_* tasks: only these relative folder paths (as get_proclaim_image_status lists them). fix_type_names: only these image paths (as the preview\'s this_batch lists them), so confirm renames exactly what was previewed. Default: everything the fresh scan finds (fix_type_names: the next batch after "after").'],
 				'after'   => ['type' => 'string', 'description' => 'fix_type_names: continue after this image path (the previous call\'s last).'],
 				'confirm' => $this->mtConfirmProperty('run the task'),
 			],
@@ -117,7 +117,7 @@ final class RunImageTaskTool extends AbstractTool
 			'clear_unresolvable'      => $this->clearUnresolvable($confirmed),
 			'delete_orphaned_folders' => $this->deleteOrphans((array) ($arguments['paths'] ?? []), $confirmed),
 			'delete_legacy_folders'   => $this->deleteLegacy((array) ($arguments['paths'] ?? []), $confirmed),
-			'fix_type_names'          => $this->fixTypeNames((string) ($arguments['after'] ?? ''), $limit, $confirmed),
+			'fix_type_names'          => $this->fixTypeNames((string) ($arguments['after'] ?? ''), $limit, $confirmed, (array) ($arguments['paths'] ?? [])),
 		};
 
 		if ($task === 'regenerate_thumbs' && $confirmed) {
@@ -171,7 +171,7 @@ final class RunImageTaskTool extends AbstractTool
 	}
 
 	/** Fix Image File Names (10.7.16): one batch of CwmImageTypeRepair::repairBatch(). */
-	private function fixTypeNames(string $after, int $limit, bool $confirmed): array
+	private function fixTypeNames(string $after, int $limit, bool $confirmed, array $paths = []): array
 	{
 		$repair = '\CWM\Component\Proclaim\Administrator\Helper\CwmImageTypeRepair';
 
@@ -191,7 +191,33 @@ final class RunImageTaskTool extends AbstractTool
 				$batch[] = ['path' => (string) $path, 'real_type' => (string) $item['extension'], 'used_by' => \count((array) $item['refs']), 'cannot_rename' => $repair::blocker((string) $path, (string) $item['extension'])];
 			}
 
-			return ['would_rename' => \count($pending), 'this_batch' => $batch];
+			return ['would_rename' => \count($pending), 'this_batch' => $batch, 'next' => 'To rename exactly this batch, call again with confirm: true and paths: the this_batch paths.'];
+		}
+
+		// Exactly the previewed images: each must still be one the fresh scan finds
+		// (Proclaim re-checks its blockers in repair()); others are reported, not renamed.
+		if ($paths !== []) {
+			$found  = $repair::find($this->db);
+			$result = ['renamed' => 0, 'failed' => [], 'not_found' => []];
+
+			foreach (array_values(array_unique(array_map(static fn ($p): string => trim((string) $p), $paths))) as $path) {
+				if ($path === '' || str_contains($path, '..') || str_contains($path, "\0") || !isset($found[$path])) {
+					$result['not_found'][] = $path;
+					continue;
+				}
+
+				$reason = $repair::repair($this->db, $path, (string) $found[$path]['extension'], (array) $found[$path]['refs']);
+
+				if ($reason === null) {
+					$result['renamed']++;
+				} else {
+					$result['failed'][] = ['path' => $path, 'reason' => $reason];
+				}
+			}
+
+			$result['remaining'] = max(0, \count($found) - $result['renamed']);
+
+			return $result;
 		}
 
 		$result = $repair::repairBatch($this->db, $after, $limit);

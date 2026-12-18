@@ -222,7 +222,7 @@ trait ProclaimBootTrait
 		$access = (int) ($row['access'] ?? 0);
 
 		if ($access && !\in_array($access, $actor->getAuthorisedViewLevels())) {
-			throw new \RuntimeException('Permission denied: ' . $what . ' belongs to an access level (campus) your account cannot see.');
+			throw new \RuntimeException($this->pcNotVisibleText($what, (int) ($row['id'] ?? 0)));
 		}
 
 		$type = $this->pcTypeFromLabel($what);
@@ -230,6 +230,24 @@ trait ProclaimBootTrait
 		if ($type !== null && (int) ($row['id'] ?? 0) > 0) {
 			$this->pcRequireListVisible($actor, $type, (int) $row['id']);
 		}
+	}
+
+	/**
+	 * The one answer for a record this account may not see, whatever the reason
+	 * (missing, access level, campus, state), so the wording never tells a
+	 * hidden record from a missing one. Proclaim answers 404 the same way.
+	 */
+	protected function pcNotVisibleText(string $what, int $id = 0): string
+	{
+		$type = $this->pcTypeFromLabel($what);
+
+		if ($type !== null && $id > 0) {
+			return 'No Proclaim ' . $type['label'] . ' with id ' . $id . ' that your account may see.';
+		}
+
+		$what = (string) preg_replace('/^the\s+/i', '', trim($what));
+
+		return 'No ' . lcfirst($what) . ' that your account may see.';
 	}
 
 	/** The ProclaimTypes::TYPES entry a "Media file 12" / "The target location" label names, or null. */
@@ -278,9 +296,53 @@ trait ProclaimBootTrait
 		// A RuntimeException, like the access-level refusal above: callers that skip
 		// records the user can't see (catch \RuntimeException) skip these too.
 		if (!$visible) {
-			throw new \RuntimeException('No Proclaim ' . $type['label'] . ' with id ' . $id . ' that your account may see '
-				. '(Proclaim\'s ' . $type['label'] . ' list doesn\'t show it to you, for example because of its campus).');
+			throw new \RuntimeException('No Proclaim ' . $type['label'] . ' with id ' . $id . ' that your account may see.');
 		}
+	}
+
+	/**
+	 * Of $ids, the ones this account may see (access level + its Proclaim list),
+	 * with one list query instead of one per record: for tools that filter a
+	 * whole set (pcRequireListVisible() per record would cost a query each).
+	 * Super Users see every id. On any error, none.
+	 *
+	 * @param   array      $type  The ProclaimTypes::TYPES entry.
+	 * @param   int[]      $ids
+	 * @return  int[]
+	 */
+	protected function pcVisibleIds(User $actor, array $type, array $ids): array
+	{
+		$ids = array_values(array_unique(array_map('intval', $ids)));
+
+		if ($ids === [] || $actor->authorise('core.admin')) {
+			return $ids;
+		}
+
+		if (empty($type['list'])) {
+			return [];
+		}
+
+		try {
+			$model = $this->pcModel((string) $type['list']);
+			$model->setState('filter.published', '*');
+			$model->setState('list.start', 0);
+			$model->setState('list.limit', 0);
+			$levels  = array_map('intval', $actor->getAuthorisedViewLevels());
+			$visible = [];
+
+			foreach ((array) $model->getItems() as $item) {
+				$item   = (array) $item;
+				$access = (int) ($item['access'] ?? 0);
+
+				if (!$access || \in_array($access, $levels, true)) {
+					$visible[(int) ($item['id'] ?? 0)] = true;
+				}
+			}
+		} catch (\Throwable) {
+			return [];
+		}
+
+		return array_values(array_filter($ids, static fn (int $id): bool => isset($visible[$id])));
 	}
 
 	protected function pcRequireCreate(User $actor, string $section, string $label): void
