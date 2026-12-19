@@ -56,6 +56,7 @@ final class CheckHealthTool extends AbstractTool
 		}
 
 		$this->cpnbRequireAccess($actor);
+		$this->cpnbRefuseUnknownArguments($arguments);
 
 		$findings = [];
 		$add      = static function (string $severity, string $check, string $message) use (&$findings): void {

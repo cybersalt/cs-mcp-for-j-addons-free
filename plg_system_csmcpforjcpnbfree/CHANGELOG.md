@@ -1,5 +1,20 @@
 # MCP for Cookies Policy Notification Bar — Changelog
 
+## 🚀 Version 1.0.4 (December 18, 2026)
+
+Security release, from an independent review of every tool. Updating is recommended.
+
+- 🔒 **Texts, categories and cookie declarations are checked before they are saved.** Before, they were stored as given, so an account allowed into Cookies Policy Notification Bar could put a script on every page. Now the message, the custom text and the descriptions of categories and declarations go through Joomla's Text Filters for the account the AI app uses, as in Joomla's own editors, after any encoded characters are decoded. Button labels, alert texts and the names of categories and declarations are plain text: no HTML and no double quotes. Cookies Policy Notification Bar decodes the message and the main button labels like a web address, so a % there must be part of a valid encoded character (as in a link to a page with a Cyrillic or Greek address); "50%" would make the bar disappear and is refused. The response says when a filter changed something.
+- 🔒 **Links and formatted settings are checked.** The "More info" link must be an http(s), mailto: or tel: link or a path on this site, including after encoded characters are decoded. The consent cookie names, button class names, the bar height, the Cookies Manager icon path, its hash link and the shortcode tag must match their format, and switches and choices must be one of their real values.
+- 🔒 **Custom JavaScript and CSS need a Super User.** They are output on every page, so they now need a Super User account as well as `allow_custom_code: true`. Turning on consent by scrolling, or turning off cookie blocking (PRO), also needs a Super User, because both let scripts run without the visitor clicking anything.
+- 🔒 **`check_cpnb_frontend` only reads this site.** It uses the Live Site URL from Global Configuration when one is set (recommended). Otherwise it no longer simply trusts the address of the incoming request: the page must be on this server's own name, address and port, private and cloud-metadata addresses are refused, and the connection is held to the address that was checked. Redirects that leave the site are reported instead of followed, the timeout stays between 3 and 60 seconds, at most 2 MB of the page is read, and a failed fetch no longer shows the server's own error text.
+- 🔒 **Deleting a category or cookie declaration needs Edit.** Cookies Policy Notification Bar's own "Delete" permission is for consent logs, so the delete tools no longer use it. Locking a category that has script blocking rules (so visitors can't refuse it) needs a Super User, because those scripts would then run without consent.
+- 🔧 **Two saves through these tools at once can no longer lose a change.** The settings are locked while they are saved, and a list change made from a copy that has changed in the meantime is refused with nothing written.
+- 🔧 **Settings that would not fit are refused.** Joomla keeps all of this extension's settings in one database field of 65,535 bytes; a save that would go over it is refused instead of risking a cut-off value that loses every setting, and past 60,000 bytes only saves that don't make it bigger go through. One text is limited to 20,000 characters.
+- 🔧 **Stricter arguments.** `enabled: "false"` now means off, a list where text is expected is refused, a position must be a whole number, a declaration can't be renamed to nothing, a misspelt argument is refused instead of ignored, and `en-gb` is accepted as `en-GB`.
+- 🔧 **A save that was written but could not be confirmed now says so,** so an AI app reads the settings again instead of repeating it.
+- 🧹 **Installing no longer empties other extensions' caches**, only the class map and opcache a new plugin needs. Joomla and PHP versions in `get_cpnb_component_info` are shown to Super Users only.
+
 ## 🚀 Version 1.0.3 (December 4, 2026)
 
 - 🔧 **Ready for MCP for J's file check.** The zip now lists every file it installs, with its size and checksum (`integrity.json`), so MCP for J can tell you when an update leaves one of this add-on's files missing or empty.

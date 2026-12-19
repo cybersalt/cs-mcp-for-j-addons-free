@@ -64,7 +64,15 @@ final class SetCookieDeclarationTool extends AbstractTool
 		}
 
 		$this->cpnbRequireAccess($actor, 'core.edit');
+		$this->cpnbRefuseUnknownArguments($arguments);
 
+		foreach (['cookie_name', 'new_name', 'description', 'expiration_unit'] as $field) {
+			if (isset($arguments[$field]) && !\is_string($arguments[$field])) {
+				throw new \InvalidArgumentException($field . ' must be text. Nothing was written.');
+			}
+		}
+
+		$base = $this->cpnbFingerprint();
 		$name = trim((string) ($arguments['cookie_name'] ?? ''));
 
 		if ($name === '') {
@@ -82,9 +90,9 @@ final class SetCookieDeclarationTool extends AbstractTool
 		}
 
 		$creating = $at === null;
-		$row      = $creating
-			? ['cookie_status' => '1', 'cookie_name' => $name, 'cookie_expiration_time_value' => '', 'cookie_expiration_time_txt' => '', 'cookie_description' => '']
-			: $rows[$at];
+		$empty    = ['cookie_status' => '1', 'cookie_name' => $name, 'cookie_expiration_time_value' => '', 'cookie_expiration_time_txt' => '', 'cookie_description' => ''];
+		// A row saved by an older CPNB can lack some fields; fill them so nothing below reads a missing key.
+		$row      = $creating ? $empty : $rows[$at] + $empty;
 		$before   = $creating ? null : $row;
 
 		if ($creating && (!isset($arguments['description']) || !isset($arguments['expiration_unit']))) {
@@ -100,7 +108,13 @@ final class SetCookieDeclarationTool extends AbstractTool
 		}
 
 		if (isset($arguments['expiration_value'])) {
-			$row['cookie_expiration_time_value'] = (string) (int) $arguments['expiration_value'];
+			$value = $arguments['expiration_value'];
+
+			if (!(\is_int($value) || (\is_string($value) && preg_match('/^\d+$/', $value) === 1)) || (int) $value < 1 || (int) $value > 365) {
+				throw new \InvalidArgumentException('expiration_value must be a whole number from 1 to 365. Nothing was written.');
+			}
+
+			$row['cookie_expiration_time_value'] = (string) (int) $value;
 		}
 
 		if ($row['cookie_expiration_time_txt'] === 'session') {
@@ -111,15 +125,19 @@ final class SetCookieDeclarationTool extends AbstractTool
 		}
 
 		if (isset($arguments['description'])) {
-			$row['cookie_description'] = (string) $arguments['description'];
+			$row['cookie_description'] = $arguments['description'];
 		}
 
 		if (\array_key_exists('enabled', $arguments)) {
-			$row['cookie_status'] = $arguments['enabled'] ? '1' : '0';
+			$row['cookie_status'] = $this->cpnbBool('enabled', $arguments['enabled']) ? '1' : '0';
 		}
 
 		if (isset($arguments['new_name'])) {
-			$new = trim((string) $arguments['new_name']);
+			$new = trim($arguments['new_name']);
+
+			if ($new === '') {
+				throw new \InvalidArgumentException('new_name cannot be empty. Nothing was written.');
+			}
 
 			foreach ($rows as $i => $r) {
 				if ($i !== $at && (string) ($r['cookie_name'] ?? '') === $new) {
@@ -136,7 +154,7 @@ final class SetCookieDeclarationTool extends AbstractTool
 			$rows[$at] = $row;
 		}
 
-		$save   = $this->cpnbSave(['cookie_descriptions_group' => $this->cpnbKeyed($rows, 'cookie_descriptions_group')]);
+		$save   = $this->cpnbSave(['cookie_descriptions_group' => $this->cpnbKeyed($rows, 'cookie_descriptions_group')], $actor, $base);
 		$stored = $this->cpnbRows($this->cpnbStoredParams(), 'cookie_descriptions_group');
 		$found  = null;
 

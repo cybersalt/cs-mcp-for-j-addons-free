@@ -65,6 +65,7 @@ final class GetComponentInfoTool extends AbstractTool
 		}
 
 		$this->cpnbRequireAccess($actor);
+		$this->cpnbRefuseUnknownArguments($arguments);
 
 		$members  = [];
 		$warnings = [];
@@ -120,8 +121,9 @@ final class GetComponentInfoTool extends AbstractTool
 					? 'Install the Cybersalt Pro add-on (csmcpforjcpnbpro) for dedicated tools. This free add-on can also set the PRO switches through set_cpnb_config on this PRO site.'
 					: 'Refused here: this site runs the free build of CPNB.',
 			],
-			'joomla_version'   => JVERSION,
-			'php_version'      => PHP_VERSION,
+			// Server versions only for a Super User, as Joomla's own System Information.
+			'joomla_version'   => $actor->authorise('core.admin') ? JVERSION : null,
+			'php_version'      => $actor->authorise('core.admin') ? PHP_VERSION : null,
 			'package_members'  => $members,
 			'languages'        => [
 				'active_tags'     => $this->cpnbActiveLanguageTags(),

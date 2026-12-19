@@ -55,8 +55,12 @@ final class DeleteCategoryTool extends AbstractTool
 			return $this->cpnbNotInstalledError();
 		}
 
-		$this->cpnbRequireAccess($actor, 'core.delete');
+		// CPNB's own "Delete" permission is for consent logs; removing a category
+		// changes the category list, so it needs Edit (see cpnbRequireAccess()).
+		$this->cpnbRequireAccess($actor, 'core.edit');
+		$this->cpnbRefuseUnknownArguments($arguments);
 
+		$base        = $this->cpnbFingerprint();
 		$id          = trim((string) ($arguments['id'] ?? ''));
 		$settings    = $this->cpnbEffective();
 		[$rows, $at] = $this->catFind($settings, $id);
@@ -71,7 +75,7 @@ final class DeleteCategoryTool extends AbstractTool
 
 		$usage = $this->catUsage($settings);
 
-		if (($usage[$id] ?? 0) > 0 && empty($arguments['force'])) {
+		if (($usage[$id] ?? 0) > 0 && !(isset($arguments['force']) && $this->cpnbBool('force', $arguments['force']))) {
 			return ToolResult::json([
 				'ok'    => false,
 				'error' => $usage[$id] . ' cookie-blocking rule(s) belong to "' . $id . '". Deleting the category leaves those scripts blocked with no way for a visitor to allow them. Move or delete the rules first, or pass force: true.',
@@ -81,7 +85,7 @@ final class DeleteCategoryTool extends AbstractTool
 		$deleted = $this->catFromRow($rows[$at], $usage);
 		array_splice($rows, $at, 1);
 
-		$save = $this->cpnbSave(['cookie_categories_group' => $this->cpnbKeyed($rows, 'cookie_categories_group')]);
+		$save = $this->cpnbSave(['cookie_categories_group' => $this->cpnbKeyed($rows, 'cookie_categories_group')], $actor, $base);
 
 		[$check, $found] = $this->catFind($this->cpnbStoredParams(), $id);
 

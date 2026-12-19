@@ -122,7 +122,9 @@ class PlgSystemCsmcpforjcpnbfreeInstallerScript implements InstallerScriptInterf
 
 	/**
 	 * Drop the caches that can hide a freshly installed add-on: Joomla's PSR-4
-	 * autoload map, opcache, and Joomla's cache groups. Best-effort only.
+	 * autoload map and opcache. Best-effort only. Joomla's cache groups are
+	 * left alone: other extensions keep state there (Login as User's pending
+	 * one-time links, for one), and a new plugin needs neither of them cleared.
 	 */
 	private function clearCaches(): void
 	{
@@ -136,28 +138,6 @@ class PlgSystemCsmcpforjcpnbfreeInstallerScript implements InstallerScriptInterf
 
 		if (function_exists('opcache_reset')) {
 			@opcache_reset();
-		}
-
-		foreach ([JPATH_SITE . '/cache', JPATH_ADMINISTRATOR . '/cache'] as $cachePath) {
-			if (!is_dir($cachePath)) {
-				continue;
-			}
-
-			foreach ((array) glob($cachePath . '/*', GLOB_ONLYDIR) as $dir) {
-				// Never touch Login as User's pending one-time links, or any other
-				// extension's non-cache state that happens to live under cache/.
-				if (basename((string) $dir) === 'plg_system_loginasuser') {
-					continue;
-				}
-
-				try {
-					$cache = Factory::getCache(basename((string) $dir), '');
-					$cache->setCaching(true);
-					$cache->clean();
-				} catch (\Throwable $e) {
-					// Best effort.
-				}
-			}
 		}
 	}
 }

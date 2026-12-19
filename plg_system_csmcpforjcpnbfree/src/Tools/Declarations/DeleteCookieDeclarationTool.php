@@ -48,8 +48,12 @@ final class DeleteCookieDeclarationTool extends AbstractTool
 			return $this->cpnbNotInstalledError();
 		}
 
-		$this->cpnbRequireAccess($actor, 'core.delete');
+		// CPNB's own "Delete" permission is for consent logs; removing a
+		// declaration changes the list, so it needs Edit (see cpnbRequireAccess()).
+		$this->cpnbRequireAccess($actor, 'core.edit');
+		$this->cpnbRefuseUnknownArguments($arguments);
 
+		$base    = $this->cpnbFingerprint();
 		$name    = trim((string) ($arguments['cookie_name'] ?? ''));
 		$rows    = $this->cpnbRows($this->cpnbEffective(), 'cookie_descriptions_group');
 		$kept    = [];
@@ -68,7 +72,7 @@ final class DeleteCookieDeclarationTool extends AbstractTool
 			throw new \InvalidArgumentException('No cookie declaration named "' . $name . '". list_cpnb_cookie_declarations shows them.');
 		}
 
-		$save   = $this->cpnbSave(['cookie_descriptions_group' => $this->cpnbKeyed($kept, 'cookie_descriptions_group')]);
+		$save   = $this->cpnbSave(['cookie_descriptions_group' => $this->cpnbKeyed($kept, 'cookie_descriptions_group')], $actor, $base);
 		$stored = $this->cpnbRows($this->cpnbStoredParams(), 'cookie_descriptions_group');
 
 		if (\count($stored) !== \count($kept)) {

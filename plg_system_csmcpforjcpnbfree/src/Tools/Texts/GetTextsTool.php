@@ -63,13 +63,14 @@ final class GetTextsTool extends AbstractTool
 		}
 
 		$this->cpnbRequireAccess($actor);
+		$this->cpnbRefuseUnknownArguments($arguments);
 
 		$default = $this->cpnbDefaultLanguageTag();
-		$tag     = str_replace('-', '_', trim((string) ($arguments['language'] ?? '')) ?: $default);
+		$tag     = $this->cpnbNormaliseTag($arguments['language'] ?? '') ?: $default;
 		$active  = $this->cpnbActiveLanguageTags();
 		$stored  = $this->cpnbStoredParams();
 		$eff     = $this->cpnbEffective();
-		$only    = array_map('strval', (array) ($arguments['keys'] ?? []));
+		$only    = $this->cpnbStringListArg($arguments, 'keys');
 		$texts   = [];
 		$missing = 0;
 

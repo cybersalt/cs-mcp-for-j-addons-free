@@ -54,7 +54,9 @@ final class UpdateCategoryTool extends AbstractTool
 		}
 
 		$this->cpnbRequireAccess($actor, 'core.edit');
+		$this->cpnbRefuseUnknownArguments($arguments);
 
+		$base        = $this->cpnbFingerprint();
 		$id          = trim((string) ($arguments['id'] ?? ''));
 		$settings    = $this->cpnbEffective();
 		[$rows, $at] = $this->catFind($settings, $id);
@@ -73,10 +75,10 @@ final class UpdateCategoryTool extends AbstractTool
 		$row    = $this->catApply($rows[$at], $fields);
 
 		array_splice($rows, $at, 1);
-		$pos = isset($fields['position']) ? max(1, min((int) $fields['position'], \count($rows) + 1)) : $at + 1;
+		$pos = isset($fields['position']) ? $this->catPosition($fields['position'], \count($rows) + 1) : $at + 1;
 		array_splice($rows, $pos - 1, 0, [$row]);
 
-		$save = $this->cpnbSave(['cookie_categories_group' => $this->cpnbKeyed($rows, 'cookie_categories_group')]);
+		$save = $this->cpnbSave(['cookie_categories_group' => $this->cpnbKeyed($rows, 'cookie_categories_group')], $actor, $base);
 
 		[$check, $found] = $this->catFind($this->cpnbStoredParams(), $id);
 
@@ -86,7 +88,7 @@ final class UpdateCategoryTool extends AbstractTool
 
 		$warnings = [];
 
-		if (\array_key_exists('enabled', $fields) && !$fields['enabled'] && $id === 'required-cookies') {
+		if (\array_key_exists('enabled', $fields) && !$this->cpnbBool('enabled', $fields['enabled']) && $id === 'required-cookies') {
 			$warnings[] = 'You disabled required-cookies. Strictly necessary cookies need no consent; hiding the category does not stop Joomla setting its session cookie.';
 		}
 

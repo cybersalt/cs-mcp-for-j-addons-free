@@ -48,6 +48,7 @@ final class ListCategoriesTool extends AbstractTool
 		}
 
 		$this->cpnbRequireAccess($actor);
+		$this->cpnbRefuseUnknownArguments($arguments);
 
 		$settings = $this->cpnbEffective();
 		$usage    = $this->catUsage($settings);

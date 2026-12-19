@@ -58,12 +58,13 @@ final class GetConfigTool extends AbstractTool
 		}
 
 		$this->cpnbRequireAccess($actor);
+		$this->cpnbRefuseUnknownArguments($arguments);
 
 		$stored    = $this->cpnbStoredParams();
 		$effective = $this->cpnbEffective();
 		$rules     = $this->cpnbRules();
-		$only      = array_map('strval', (array) ($arguments['keys'] ?? []));
-		$section   = trim((string) ($arguments['section'] ?? ''));
+		$only      = $this->cpnbStringListArg($arguments, 'keys');
+		$section   = $this->cpnbStringArg($arguments, 'section');
 		$sections  = [];
 
 		foreach ($rules as $key => $rule) {

@@ -39,7 +39,9 @@ final class SetConfigTool extends AbstractTool
 			. 'button ids (ok, decline, cancel, settings, moreinfo) to reorder the bar\'s buttons. Refused here: '
 			. 'texts (use set_cpnb_texts), cookie categories and declarations (their own tools), blocking-rule '
 			. 'lists (Pro add-on), and on the free build of CPNB any PRO setting (cookie blocking, consent logs, '
-			. 'GeoIP). custom_js / custom_css inject code into every page and need allow_custom_code: true. '
+			. 'GeoIP). custom_js / custom_css inject code into every page: they need a Super User and '
+			. 'allow_custom_code: true. Class names, sizes, the icon path, the hash link and the shortcode tag '
+			. 'must match their format (the error says which). '
 			. 'Follow with check_cpnb_frontend to confirm the live page changed.';
 	}
 
@@ -66,7 +68,9 @@ final class SetConfigTool extends AbstractTool
 		}
 
 		$this->cpnbRequireAccess($actor, 'core.admin');
+		$this->cpnbRefuseUnknownArguments($arguments);
 
+		$base     = $this->cpnbFingerprint();
 		$settings = $arguments['settings'] ?? [];
 
 		if (!\is_array($settings)) {
@@ -76,10 +80,11 @@ final class SetConfigTool extends AbstractTool
 		$localized = $this->cpnbLocalizedBaseKeys();
 
 		foreach (array_keys($settings) as $key) {
-			$key  = (string) $key;
-			$base = (string) preg_replace('/_[a-z]{2,3}_[A-Z]{2}$/', '', $key);
+			$key = (string) $key;
 
-			if (\in_array($base, $localized, true)) {
+			// Per-language keys are recognised from CPNB's own expanded rules, not
+			// from the shape of a language tag.
+			if (\in_array($key, $localized, true) || $this->cpnbLocalizedBase($key) !== null) {
 				throw new \InvalidArgumentException('"' . $key . '" is a per-language text. Use set_cpnb_texts, which knows which language the bar will actually show.');
 			}
 
@@ -101,13 +106,23 @@ final class SetConfigTool extends AbstractTool
 					: $this->cpnbProRequiredError('cookie blocking');
 			}
 
-			if (\in_array($key, self::$cpnbCodeKeys, true) && empty($arguments['allow_custom_code'])) {
-				throw new \InvalidArgumentException('"' . $key . '" is output verbatim on every front-end page. Pass allow_custom_code: true to confirm this is intended.');
+			if (\in_array($key, self::$cpnbCodeKeys, true)) {
+				if (!$actor->authorise('core.admin')) {
+					throw new \RuntimeException('"' . $key . '" is output as code on every front-end page, so only a Super User may change it. Nothing was written.');
+				}
+
+				if (!(isset($arguments['allow_custom_code']) && $this->cpnbBool('allow_custom_code', $arguments['allow_custom_code']))) {
+					throw new \InvalidArgumentException('"' . $key . '" is output verbatim on every front-end page. Pass allow_custom_code: true to confirm this is intended.');
+				}
 			}
 		}
 
 		if (isset($arguments['button_order'])) {
-			$settings['buttons_ordering_group'] = $this->reorderButtons((array) $arguments['button_order']);
+			if (!\is_array($arguments['button_order'])) {
+				throw new \InvalidArgumentException('button_order must be a list of button ids. Nothing was written.');
+			}
+
+			$settings['buttons_ordering_group'] = $this->reorderButtons($arguments['button_order']);
 		}
 
 		if ($settings === []) {
@@ -117,7 +132,7 @@ final class SetConfigTool extends AbstractTool
 		$before = $this->cpnbEffective();
 
 		try {
-			$saved = $this->cpnbSave($settings);
+			$saved = $this->cpnbSave($settings, $actor, isset($settings['buttons_ordering_group']) ? $base : null);
 		} catch (CpnbProRequiredException $e) {
 			return $this->cpnbProRequiredError($e->capability, ['key' => $e->key]);
 		}
@@ -147,7 +162,13 @@ final class SetConfigTool extends AbstractTool
 			$byId[(string) ($row['button_id'] ?? '')] = $row;
 		}
 
-		$order = array_map('strval', $order);
+		foreach ($order as $id) {
+			if (!\is_string($id)) {
+				throw new \InvalidArgumentException('button_order must be a list of button ids (text). Nothing was written.');
+			}
+		}
+
+		$order = array_values($order);
 
 		if (\count($order) !== \count(array_unique($order)) || array_diff($order, array_keys($byId)) !== [] || array_diff(array_keys($byId), $order) !== []) {
 			throw new \InvalidArgumentException('button_order must list each existing button id exactly once: ' . implode(', ', array_keys($byId)) . '.');

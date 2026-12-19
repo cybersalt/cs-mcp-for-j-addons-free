@@ -34,7 +34,9 @@ final class SetTextsTool extends AbstractTool
 			. '"button_text": "Accept all", "decline_btn_text": "Reject", "settings_btn": "1", '
 			. '"more_info_btn_type": "link", "button_more_link": "/privacy-policy"}. Only the names you pass '
 			. 'change; the value is stored under <name>_<site default tag>, which is what the bar shows visitors '
-			. 'in that language. HTML is allowed in header_message and custom_text. Texts for any other language '
+			. 'in that language. Messages and labels go through Joomla\'s Text Filters for your account, as in '
+			. 'Joomla\'s own editors (the response says when they changed something); button_more_link must be an '
+			. 'http(s) link or a path on this site; switches are "1"/"0". Texts for any other language '
 			. 'are a CPNB PRO capability (multilingual texts) and are written with the Pro add-on\'s '
 			. 'set_cpnb_language_texts. Follow with check_cpnb_frontend.';
 	}
@@ -62,9 +64,17 @@ final class SetTextsTool extends AbstractTool
 		}
 
 		$this->cpnbRequireAccess($actor, 'core.edit');
+		$this->cpnbRefuseUnknownArguments($arguments);
 
 		$default = $this->cpnbDefaultLanguageTag();
-		$tag     = str_replace('-', '_', trim((string) ($arguments['language'] ?? '')) ?: $default);
+		$tag     = $this->cpnbNormaliseTag($arguments['language'] ?? '') ?: $default;
+
+		if ($tag !== $default && !\in_array($tag, $this->cpnbActiveLanguageTags(), true)) {
+			throw new \InvalidArgumentException(
+				$tag . ' is not a language of this site (active: ' . implode(', ', $this->cpnbActiveLanguageTags())
+				. '). Leave language out to write the site default (' . $default . '). Nothing was written.'
+			);
+		}
 
 		if ($tag !== $default) {
 			return ToolResult::json([
@@ -91,7 +101,7 @@ final class SetTextsTool extends AbstractTool
 				throw new \InvalidArgumentException('"' . $base . '" is not a CPNB per-language setting. Valid names: ' . implode(', ', $allowed) . '.');
 			}
 
-			if (\is_array($value)) {
+			if (!\is_scalar($value)) {
 				throw new \InvalidArgumentException('"' . $base . '" must be a string.');
 			}
 
@@ -106,7 +116,7 @@ final class SetTextsTool extends AbstractTool
 		}
 
 		try {
-			$save = $this->cpnbSave($changes);
+			$save = $this->cpnbSave($changes, $actor);
 		} catch (CpnbProRequiredException $e) {
 			return $this->cpnbProRequiredError($e->capability);
 		}

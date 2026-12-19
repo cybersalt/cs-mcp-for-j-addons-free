@@ -56,8 +56,10 @@ final class CreateCategoryTool extends AbstractTool
 		}
 
 		$this->cpnbRequireAccess($actor, 'core.create');
+		$this->cpnbRefuseUnknownArguments($arguments);
 
-		$id = trim((string) ($arguments['id'] ?? ''));
+		$base = $this->cpnbFingerprint();
+		$id   = trim((string) ($arguments['id'] ?? ''));
 
 		if (preg_match('/^[a-z0-9][a-z0-9-]{0,63}$/', $id) !== 1) {
 			throw new \InvalidArgumentException('id must be lower-case letters, digits and hyphens (e.g. "marketing-cookies").');
@@ -78,11 +80,11 @@ final class CreateCategoryTool extends AbstractTool
 			'cookie_category_status'             => '1',
 		], $arguments + ['enabled' => true]);
 
-		$pos = isset($arguments['position']) ? max(1, min((int) $arguments['position'], \count($rows) + 1)) : \count($rows) + 1;
+		$pos = isset($arguments['position']) ? $this->catPosition($arguments['position'], \count($rows) + 1) : \count($rows) + 1;
 		array_splice($rows, $pos - 1, 0, [$row]);
 
 		$wasStored = $this->cpnbSource('cookie_categories_group') === 'stored';
-		$save      = $this->cpnbSave(['cookie_categories_group' => $this->cpnbKeyed($rows, 'cookie_categories_group')]);
+		$save      = $this->cpnbSave(['cookie_categories_group' => $this->cpnbKeyed($rows, 'cookie_categories_group')], $actor, $base);
 
 		[$check, $found] = $this->catFind($this->cpnbStoredParams(), $id);
 

@@ -56,8 +56,9 @@ final class ListCookieDeclarationsTool extends AbstractTool
 		}
 
 		$this->cpnbRequireAccess($actor);
+		$this->cpnbRefuseUnknownArguments($arguments);
 
-		$search = mb_strtolower(trim((string) ($arguments['search'] ?? '')));
+		$search = mb_strtolower($this->cpnbStringArg($arguments, 'search'));
 		$out    = [];
 
 		foreach ($this->cpnbRows($this->cpnbEffective(), 'cookie_descriptions_group') as $i => $row) {

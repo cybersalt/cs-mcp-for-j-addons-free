@@ -43,8 +43,14 @@ trait CategorySupportTrait
 	/** Apply caller-supplied friendly fields onto a raw row. */
 	protected function catApply(array $row, array $args): array
 	{
+		foreach (['name', 'description'] as $field) {
+			if (\array_key_exists($field, $args) && !\is_string($args[$field])) {
+				throw new \InvalidArgumentException($field . ' must be text. Nothing was written.');
+			}
+		}
+
 		if (\array_key_exists('name', $args)) {
-			$name = trim((string) $args['name']);
+			$name = trim($args['name']);
 
 			if ($name === '') {
 				throw new \InvalidArgumentException('name cannot be empty.');
@@ -54,7 +60,7 @@ trait CategorySupportTrait
 		}
 
 		if (\array_key_exists('description', $args)) {
-			$row['cookie_category_description'] = (string) $args['description'];
+			$row['cookie_category_description'] = $args['description'];
 		}
 
 		if (\array_key_exists('default_state', $args)) {
@@ -68,10 +74,20 @@ trait CategorySupportTrait
 		}
 
 		if (\array_key_exists('enabled', $args)) {
-			$row['cookie_category_status'] = $args['enabled'] ? '1' : '0';
+			$row['cookie_category_status'] = $this->cpnbBool('enabled', $args['enabled']) ? '1' : '0';
 		}
 
 		return $row;
+	}
+
+	/** A 1-based list position, clamped to the list; refuses anything that is not a whole number. */
+	protected function catPosition(mixed $position, int $max): int
+	{
+		if (\is_int($position) || (\is_string($position) && preg_match('/^\d+$/', trim($position)) === 1)) {
+			return max(1, min((int) $position, $max));
+		}
+
+		throw new \InvalidArgumentException('position must be a whole number (1 = first). Nothing was written.');
 	}
 
 	/** Blocking rules per category id (all three rule kinds). */
