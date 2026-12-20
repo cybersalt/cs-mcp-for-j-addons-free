@@ -69,6 +69,10 @@ use Joomla\Event\SubscriberInterface;
  *   Kunena Discuss (article ↔ topic)            start_kunena_discuss_thread (runs the plugin's own
  *                                               createTopic()), list_kunena_discuss_links,
  *                                               set_kunena_discuss_link
+ *   CS Kunena SEO plugin (our free plugin;     get_kunena_seo_status, get_kunena_seo_settings,
+ *     tools refuse when it isn't installed):   set_kunena_seo_settings, check_kunena_seo_page,
+ *     status, settings, what a guest gets      check_kunena_seo_topics; on/off = core
+ *     on a topic / area / index page           set_extension_enabled
  *
  * ---------------------------------------------------------------------------
  * WHAT WE DELIBERATELY DO NOT BUILD
@@ -178,6 +182,13 @@ final class Csmcpforjkunena extends CMSPlugin implements SubscriberInterface
 		\Cybersalt\Plugin\System\Csmcpforjkunena\Tools\Discuss\StartDiscussThreadTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjkunena\Tools\Discuss\ListDiscussLinksTool::class,
 		\Cybersalt\Plugin\System\Csmcpforjkunena\Tools\Discuss\SetDiscussLinkTool::class,
+
+		// CS Kunena SEO (plg_system_cskunenaseo), when installed.
+		\Cybersalt\Plugin\System\Csmcpforjkunena\Tools\Seo\GetStatusTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjkunena\Tools\Seo\GetSettingsTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjkunena\Tools\Seo\SetSettingsTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjkunena\Tools\Seo\CheckPageTool::class,
+		\Cybersalt\Plugin\System\Csmcpforjkunena\Tools\Seo\CheckTopicsTool::class,
 	];
 
 	public static function getSubscribedEvents(): array

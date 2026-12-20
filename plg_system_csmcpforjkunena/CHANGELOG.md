@@ -1,5 +1,16 @@
 # MCP for Kunena — Changelog
 
+## 🚀 Version 1.0.3 (December 19, 2026)
+
+New tools for our free **CS Kunena SEO** plugin, which fixes what Kunena tells search engines (full canonical addresses, Google-ready structured data for every topic, clean descriptions). They work when CS Kunena SEO is installed and say so when it isn't.
+
+- ✨ **`get_kunena_seo_status`**: is the plugin installed and on, its version, the Kunena and Joomla versions, the settings changed from their defaults, and what affects its output (Joomla's page cache, 4SEO or sh404SEF).
+- ✨ **`get_kunena_seo_settings`** / **`set_kunena_seo_settings`**: every setting, read with its label and allowed values, changed with checks against the plugin's own settings form and a dry run; the page cache is cleared after a change.
+- ✨ **`check_kunena_seo_page`**: what a visitor who is not signed in (and a search engine) gets on a topic, an area or the forum index: canonical, descriptions, share tags, and the topic's structured data against Google's required fields.
+- ✨ **`check_kunena_seo_topics`**: the same check over the newest topics, up to 25 at a time.
+- Switching the plugin on or off stays with MCP for J's own `set_extension_enabled`.
+- 🔒 Like the add-on's other tools they need Kunena administrator rights (core.manage on com_kunena); changing settings also needs the rights to edit plugins, and each change shows in Joomla's User Actions Log. The page checks fetch only this site, never return the address or subject of a page a guest can't open, read at most 3 MB, and need a Site address when the site's own name doesn't resolve to a public address. Found by an independent review of this release.
+
 ## 🚀 Version 1.0.2 (December 19, 2026)
 
 Bug fixes, and one permission fix from an independent review.
