@@ -66,12 +66,18 @@ final class CreateCategoryTool extends AbstractTool
 			return ['category' => $this->kuFormatCategory($fresh, true), 'warnings' => $warnings];
 		});
 
-		$row = $this->db->setQuery('SELECT id, name, parentid FROM ' . $this->db->quoteName('#__kunena_categories') . ' WHERE id = ' . (int) $result['category']['id'])->loadAssoc();
+		$row     = $this->db->setQuery('SELECT id, name, parentid FROM ' . $this->db->quoteName('#__kunena_categories') . ' WHERE id = ' . (int) $result['category']['id'])->loadAssoc();
+		$aliases = $this->kuCategoryAliasRows((int) $result['category']['id']);
 
 		return ToolResult::json([
 			'ok'       => \is_array($row),
 			'category' => $result['category'],
-			'checks'   => ['row_exists' => \is_array($row), 'parent' => \is_array($row) && (int) $row['parentid'] === (int) $arguments['parent_id']],
+			'aliases'  => $aliases,
+			'checks'   => [
+				'row_exists'   => \is_array($row),
+				'parent'       => \is_array($row) && (int) $row['parentid'] === (int) $arguments['parent_id'],
+				'alias_active' => ($aliases[$result['category']['alias'] !== '' ? $result['category']['alias'] : (string) $result['category']['id']] ?? 0) === 1,
+			],
 			'warnings' => $result['warnings'],
 		], !\is_array($row));
 	}

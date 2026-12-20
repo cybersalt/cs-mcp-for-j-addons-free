@@ -1274,7 +1274,9 @@ trait KunenaBootTrait
 				'checked_out_time' => '1000-01-01 00:00:00',
 			];
 
-			if (!isset($data['params'])) {
+			// A non-global administrator's category keeps the params it took from
+			// the parent above (access_post / access_reply), as in Kunena's admin.
+			if (!isset($data['params']) && $me->isAdmin()) {
 				$data['params'] = [];
 			}
 
@@ -1282,6 +1284,21 @@ trait KunenaBootTrait
 		}
 
 		$category->bind($data, array_keys($data), true);
+
+		if (!$exists) {
+			// Kunena's admin form always posts the forum index display choices
+			// (3 = show parent and children); values already set are kept.
+			$params  = $category->params instanceof Registry ? $category->params : new Registry($category->params);
+			$display = $params->get('display');
+			$index   = $params->get('display.index');
+
+			if (($display === null || \is_object($display) || \is_array($display)) && ($index === null || \is_object($index) || \is_array($index))) {
+				$params->def('display.index.parent', '3');
+				$params->def('display.index.children', '3');
+			}
+
+			$category->params = $params;
+		}
 
 		if (!$category->save()) {
 			throw new \RuntimeException('Kunena refused to save the category (most often an alias already used by another category or a Kunena view). Nothing was saved.');
@@ -1291,6 +1308,10 @@ trait KunenaBootTrait
 			if (!$category->deleteAlias((string) $alias)) {
 				$warnings[] = 'Alias "' . $alias . '" was not deleted (it is the current alias or not this category\'s).';
 			}
+		}
+
+		if (!$this->kuMarkCurrentAlias($category)) {
+			$warnings[] = 'Kunena saved no alias row for "' . $category->alias . '"; Recount Statistics (recount_kunena_statistics) adds missing ones.';
 		}
 
 		foreach (['moderators_add' => true, 'moderators_remove' => false] as $arg => $value) {
@@ -1313,9 +1334,48 @@ trait KunenaBootTrait
 			if ($note = $this->kuUrlNote()) {
 				$warnings[] = $note;
 			}
+		} elseif (!$exists && $this->kuTableExists('forsef_urls')) {
+			$warnings[] = '4SEF builds this forum\'s URLs and stores a new address the first time a page links to it: clear the site cache '
+				. '(core clear_cache), open the forum index once, then check the new category\'s address answers 200.';
 		}
 
 		return $warnings;
+	}
+
+	/**
+	 * Mark the category's current alias row as its default (state 1) and its old
+	 * aliases 0, as Kunena's sample data and SQL-built forums have them. Kunena's
+	 * save() writes every new alias row with the column default 0, in its admin
+	 * too. Returns false when the current alias has no row.
+	 */
+	protected function kuMarkCurrentAlias(\Kunena\Forum\Libraries\Forum\Category\KunenaCategory $category): bool
+	{
+		$alias = (string) $category->alias !== '' ? (string) $category->alias : (string) $category->id;
+		$db    = $this->db;
+		$where = $db->quoteName('type') . " = 'catid' AND " . $db->quoteName('item') . ' = ' . $db->quote((string) (int) $category->id);
+
+		$db->setQuery(
+			'UPDATE ' . $db->quoteName('#__kunena_aliases')
+			. ' SET ' . $db->quoteName('state') . ' = CASE WHEN ' . $db->quoteName('alias') . ' = ' . $db->quote($alias) . ' THEN 1 ELSE 0 END'
+			. ' WHERE ' . $where
+		)->execute();
+
+		return (int) $db->setQuery(
+			'SELECT COUNT(*) FROM ' . $db->quoteName('#__kunena_aliases') . ' WHERE ' . $where
+			. ' AND ' . $db->quoteName('alias') . ' = ' . $db->quote($alias) . ' AND ' . $db->quoteName('state') . ' = 1'
+		)->loadResult() === 1;
+	}
+
+	/** A category's alias rows: [alias => state], current first. */
+	protected function kuCategoryAliasRows(int $id): array
+	{
+		$db = $this->db;
+
+		return array_map('intval', $db->setQuery(
+			'SELECT ' . $db->quoteName('alias') . ', ' . $db->quoteName('state') . ' FROM ' . $db->quoteName('#__kunena_aliases')
+			. ' WHERE ' . $db->quoteName('type') . " = 'catid' AND " . $db->quoteName('item') . ' = ' . $db->quote((string) $id)
+			. ' ORDER BY ' . $db->quoteName('state') . ' DESC, ' . $db->quoteName('alias')
+		)->loadAssocList('alias', 'state') ?: []);
 	}
 
 	// -----------------------------------------------------------------------

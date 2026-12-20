@@ -1,5 +1,13 @@
 <div class="changelog-container">
 <h1>📋 MCP for Kunena — Changelog</h1>
+<h2>🚀 Version 1.0.2 (December 19, 2026)</h2>
+<p>Bug fixes, and one permission fix from an independent review.</p>
+<ul>
+<li>🔒 <strong>A category made by a category administrator keeps its parent's posting rights.</strong> When a Kunena administrator of one category (not of the whole forum) made a sub-category, the new category's settings replaced the ones it takes from its parent, so who may start topics and reply fell back to Kunena's default (registered members). It now keeps the parent's, as in Kunena's own admin. This only happens on sites where Kunena's Joomla access integration is off. Found by an independent review of this release.</li>
+<li>🔧 <strong>New categories are marked with their address as the default.</strong> Kunena keeps every alias a category has had in its aliases table, with a flag for the current one. Kunena's own save writes new rows with that flag off (in its admin too), while its sample data and forums built directly in the database have it on. <code>create_kunena_category</code> and <code>update_kunena_category</code> now set the flag on the category's current alias and off on its old ones, and say so in the result (<code>aliases</code>, <code>checks.alias_active</code>). <code>recount_kunena_statistics</code> sets it for every category whose current alias still has it off, so categories made with 1.0.1 are fixed by one recount. On a site whose forum URLs come from 4SEF, a new category also gets a note: clear the site cache and check its address answers 200.</li>
+<li>🔧 <strong>New categories get Kunena's index display settings.</strong> Like a category saved in Kunena's admin, a new category now stores "show parent and children" for the forum index; values passed in <code>params</code> are kept.</li>
+<li>🔧 <strong><code>check_kunena_health</code> finds Kunena 7.1's scheduled tasks.</strong> It looked for task types starting with "kunena", but Kunena 7.1 names them <code>add.mailsqueue</code>, <code>purge.trash</code>, <code>remove.expiredbans</code>, <code>clean.pendingattachments</code> and <code>unsubscribe.inactiveusers</code>, so it said "No Kunena scheduled task exists" on sites that have them. It now lists them, and warns only when the mail-queue task is missing or disabled, or the "Task - Kunena" plugin is off.</li>
+</ul>
 <h2>🚀 Version 1.0.1 (December 8, 2026)</h2>
 <p>First public release (1.0.1; 1.0.0 was a test build that only ran on our own site). 62 tools for the <strong>Kunena</strong> forum (<code>com_kunena</code>), studied against <strong>Kunena 7.1.1</strong> and <strong>Kunena Discuss 6.0.5 and 6.2.2</strong> on Joomla 5.4 and 6.</p>
 <h3>🔐 Security (from an independent review of the 1.0.0 test build)</h3>

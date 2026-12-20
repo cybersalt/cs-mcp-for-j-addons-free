@@ -1,5 +1,14 @@
 # MCP for Kunena — Changelog
 
+## 🚀 Version 1.0.2 (December 19, 2026)
+
+Bug fixes, and one permission fix from an independent review.
+
+- 🔒 **A category made by a category administrator keeps its parent's posting rights.** When a Kunena administrator of one category (not of the whole forum) made a sub-category, the new category's settings replaced the ones it takes from its parent, so who may start topics and reply fell back to Kunena's default (registered members). It now keeps the parent's, as in Kunena's own admin. This only happens on sites where Kunena's Joomla access integration is off. Found by an independent review of this release.
+- 🔧 **New categories are marked with their address as the default.** Kunena keeps every alias a category has had in its aliases table, with a flag for the current one. Kunena's own save writes new rows with that flag off (in its admin too), while its sample data and forums built directly in the database have it on. `create_kunena_category` and `update_kunena_category` now set the flag on the category's current alias and off on its old ones, and say so in the result (`aliases`, `checks.alias_active`). `recount_kunena_statistics` sets it for every category whose current alias still has it off, so categories made with 1.0.1 are fixed by one recount. On a site whose forum URLs come from 4SEF, a new category also gets a note: clear the site cache and check its address answers 200.
+- 🔧 **New categories get Kunena's index display settings.** Like a category saved in Kunena's admin, a new category now stores "show parent and children" for the forum index; values passed in `params` are kept.
+- 🔧 **`check_kunena_health` finds Kunena 7.1's scheduled tasks.** It looked for task types starting with "kunena", but Kunena 7.1 names them `add.mailsqueue`, `purge.trash`, `remove.expiredbans`, `clean.pendingattachments` and `unsubscribe.inactiveusers`, so it said "No Kunena scheduled task exists" on sites that have them. It now lists them, and warns only when the mail-queue task is missing or disabled, or the "Task - Kunena" plugin is off.
+
 ## 🚀 Version 1.0.1 (December 8, 2026)
 
 First public release (1.0.1; 1.0.0 was a test build that only ran on our own site). 62 tools for the **Kunena** forum (`com_kunena`), studied against **Kunena 7.1.1** and **Kunena Discuss 6.0.5 and 6.2.2** on Joomla 5.4 and 6.

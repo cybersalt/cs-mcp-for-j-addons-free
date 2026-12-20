@@ -125,6 +125,23 @@ final class RecountStatisticsTool extends AbstractTool
 					'kunena_recount_rows' => (int) KunenaCategoryHelper::recountBatch($all),
 					'aliases_fixed'       => (int) KunenaCategoryHelper::fixAliases(),
 				];
+
+				// Kunena writes alias rows with state 0; mark each category's current
+				// alias as its default (1), as its sample data does. Old aliases stay as
+				// they are. One quoted UPDATE per category: item is a varchar column.
+				$made = 0;
+
+				foreach ($db->setQuery('SELECT id, alias FROM ' . $db->quoteName('#__kunena_categories'))->loadAssocList() ?: [] as $c) {
+					$alias = (string) $c['alias'] !== '' ? (string) $c['alias'] : (string) (int) $c['id'];
+					$db->setQuery(
+						'UPDATE ' . $db->quoteName('#__kunena_aliases') . ' SET ' . $db->quoteName('state') . ' = 1'
+						. ' WHERE ' . $db->quoteName('type') . " = 'catid' AND " . $db->quoteName('item') . ' = ' . $db->quote((string) (int) $c['id'])
+						. ' AND ' . $db->quoteName('alias') . ' = ' . $db->quote($alias) . ' AND ' . $db->quoteName('state') . ' = 0'
+					)->execute();
+					$made += (int) $db->getAffectedRows();
+				}
+
+				$report['categories']['current_aliases_made_default'] = $made;
 			}
 
 			if (\in_array('polls', $parts, true)) {

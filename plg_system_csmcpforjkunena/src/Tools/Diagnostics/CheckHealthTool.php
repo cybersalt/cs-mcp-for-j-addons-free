@@ -89,11 +89,21 @@ final class CheckHealthTool extends AbstractTool
 
 		$task = null;
 
+		// Kunena 7.1's task plugin (plg_task_kunena) registers these routine ids, with no "kunena" prefix.
+		$taskTypes = ['add.mailsqueue', 'purge.trash', 'remove.expiredbans', 'clean.pendingattachments', 'unsubscribe.inactiveusers'];
+
 		if ($this->kuTableExists('scheduler_tasks')) {
 			$task = $db->setQuery(
-				'SELECT id, title, type, state, next_execution, last_execution FROM ' . $db->quoteName('#__scheduler_tasks') . " WHERE type LIKE 'kunena%' OR type LIKE 'plg_task_kunena%'"
+				'SELECT id, title, type, state, next_execution, last_execution FROM ' . $db->quoteName('#__scheduler_tasks')
+				. ' WHERE type IN (' . implode(',', array_map([$db, 'quote'], $taskTypes)) . ") OR type LIKE 'kunena%' OR type LIKE 'plg_task_kunena%'"
+				. ' ORDER BY id'
 			)->loadAssocList() ?: [];
 		}
+
+		$mailTask   = array_values(array_filter((array) $task, static fn (array $t): bool => $t['type'] === 'add.mailsqueue'));
+		$taskPlugin = $db->setQuery(
+			'SELECT enabled FROM ' . $db->quoteName('#__extensions') . " WHERE type = 'plugin' AND folder = 'task' AND element = 'kunena'"
+		)->loadResult();
 
 		$mail = [
 			'joomla_send_mail'        => (bool) $joomlaMail,
@@ -112,8 +122,14 @@ final class CheckHealthTool extends AbstractTool
 			'these_tools'             => 'No tool here queues or sends mail unless called with notify: true.',
 		];
 
-		if ($joomlaMail && $p->get('sendEmails', 1) && $task === []) {
-			$notes[] = 'No Kunena scheduled task exists, so queued notifications are never sent (Kunena 7.1 sends its queue from the "Kunena" task).';
+		if ($joomlaMail && $p->get('sendEmails', 1) && $task !== null) {
+			if ($mailTask === []) {
+				$notes[] = 'No "Kunena - Send the mail notifications queued" scheduled task (type add.mailsqueue) exists, so queued notifications are never sent.';
+			} elseif (!\in_array(1, array_map(static fn (array $t): int => (int) $t['state'], $mailTask), true)) {
+				$notes[] = 'The "Kunena - Send the mail notifications queued" scheduled task (id ' . (int) $mailTask[0]['id'] . ') is not enabled, so queued notifications are never sent.';
+			} elseif ($taskPlugin !== null && !(int) $taskPlugin) {
+				$notes[] = 'The "Task - Kunena" plugin is disabled, so Kunena\'s scheduled tasks (including the mail queue) never run.';
+			}
 		}
 
 		// --- Posting rules ------------------------------------------------------

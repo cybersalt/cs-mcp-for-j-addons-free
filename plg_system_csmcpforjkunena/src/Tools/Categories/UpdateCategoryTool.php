@@ -91,6 +91,11 @@ final class UpdateCategoryTool extends AbstractTool
 			return ToolResult::json(['ok' => false] + $result, true);
 		}
 
-		return ToolResult::json(['ok' => true] + $result);
+		$aliases = $this->kuCategoryAliasRows($id);
+
+		return ToolResult::json(['ok' => true] + $result + [
+			'aliases' => $aliases,
+			'checks'  => ['alias_active' => ($aliases[$result['category']['alias'] !== '' ? $result['category']['alias'] : (string) $id] ?? 0) === 1],
+		]);
 	}
 }
