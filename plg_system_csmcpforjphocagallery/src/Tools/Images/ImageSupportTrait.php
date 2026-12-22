@@ -254,8 +254,8 @@ trait ImageSupportTrait
 		$data['extid'] = (string) ($data['extid'] ?? '');
 		$data['zoom']  = (string) ($data['zoom'] ?? '') === '0' ? '' : (string) ($data['zoom'] ?? '');
 
-		$id = (int) $this->pgRun($actor, function () use ($data, $existing): int {
-			if ($existing && (int) $existing['checked_out'] > 0 && (int) $existing['checked_out'] !== (int) \Joomla\CMS\Factory::getUser()->id) {
+		$id = (int) $this->pgRun($actor, function () use ($actor, $data, $existing): int {
+			if ($existing && (int) $existing['checked_out'] > 0 && (int) $existing['checked_out'] !== (int) $actor->id) {
 				throw new \RuntimeException('Image ' . (int) $existing['id'] . ' is checked out by user ' . (int) $existing['checked_out'] . '. Check it in first (core\'s checkin_items).');
 			}
 

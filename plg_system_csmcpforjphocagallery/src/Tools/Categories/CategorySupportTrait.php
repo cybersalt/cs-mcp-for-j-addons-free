@@ -214,12 +214,12 @@ trait CategorySupportTrait
 
 		$newFolder ??= '';
 
-		$id = (int) $this->pgRun($actor, function () use ($data, $existing, $newFolder, &$warnings): int {
+		$id = (int) $this->pgRun($actor, function () use ($actor, $data, $existing, $newFolder, &$warnings): int {
 			$model = $this->pgModel('PhocaGalleryC');
 			$data  = $this->pgFilterText($data, ['description']);
 
 			// Checked out by someone else in the admin? The form would refuse.
-			if ($existing && (int) $existing['checked_out'] > 0 && (int) $existing['checked_out'] !== (int) \Joomla\CMS\Factory::getUser()->id) {
+			if ($existing && (int) $existing['checked_out'] > 0 && (int) $existing['checked_out'] !== (int) $actor->id) {
 				throw new \RuntimeException('Category ' . (int) $existing['id'] . ' is checked out by user ' . (int) $existing['checked_out'] . '. Check it in first (core\'s checkin_items).');
 			}
 
