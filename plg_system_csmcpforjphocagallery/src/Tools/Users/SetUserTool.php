@@ -21,7 +21,8 @@ use Joomla\CMS\User\User;
  * Phoca Gallery's Users screen (publish, approve the avatar, "delete" which
  * clears the avatar) and the user panel's avatar upload (site
  * user.uploadavatar: canUpload(), a random file name in avatars/, thumbnails,
- * the user row, the old avatar removed from disk).
+ * the user row, the old avatar removed from disk), with the same checks on the
+ * file's bytes as upload_phocagallery_image.
  */
 final class SetUserTool extends AbstractTool
 {
@@ -33,7 +34,7 @@ final class SetUserTool extends AbstractTool
 	{
 		return 'Change a member\'s Phoca Gallery profile: approve or disapprove their avatar, publish / unpublish them, clear the '
 			. 'avatar (Phoca Gallery\'s "delete" on its Users screen), or upload a new avatar (base64, checked by Phoca Gallery\'s '
-			. 'upload code, as its user panel does). Creates the profile if the member has none.';
+			. 'upload code, as its user panel does, and refused with PHP or script code in it). Creates the profile if the member has none.';
 	}
 
 	public function getInputSchema(): array
@@ -125,6 +126,8 @@ final class SetUserTool extends AbstractTool
 			unset($bytes);
 
 			try {
+				$this->pgCheckImageHeader($tmp, $ext);
+
 				$name = $this->pgRun($actor, function () use ($tmp, $ext): string {
 					$name = md5(uniqid((string) time(), true)) . '.' . $ext;
 					$file = ['name' => $name, 'tmp_name' => $tmp, 'size' => (int) filesize($tmp), 'type' => '', 'error' => 0];
@@ -134,6 +137,7 @@ final class SetUserTool extends AbstractTool
 						throw new \InvalidArgumentException('Phoca Gallery refused the avatar: ' . strip_tags(\Joomla\CMS\Language\Text::_((string) $err)) . '.');
 					}
 
+					$this->pgCheckImageContent($tmp, $name);
 					$this->pgMakeFolder('avatars');
 
 					if (!@copy($tmp, $this->pgImagesRoot() . '/avatars/' . $name)) {

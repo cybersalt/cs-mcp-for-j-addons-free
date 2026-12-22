@@ -89,6 +89,32 @@ final class CheckHealthTool extends AbstractTool
 			$warnings[] = 'Thumbnail creation is switched off in Phoca Gallery\'s Options (Phoca Gallery switches it off itself after a thumbnail error).';
 		}
 
+		// Both settings came with Phoca Gallery 6.1.4; its feed gives Joomla 5 the 5.1 line.
+		$config      = (string) @file_get_contents(JPATH_ADMINISTRATOR . '/components/com_phocagallery/config.xml');
+		$hasReencode = str_contains($config, 'name="upload_image_reencode"');
+		$hasHarden   = str_contains($config, 'name="harden_folder"');
+
+		$reencode    = $hasReencode ? (int) $params->get('upload_image_reencode', 2) : null;
+		$harden      = $hasHarden ? (int) $params->get('harden_folder', 1) === 1 : null;
+		$missing     = array_filter([
+			$reencode === null || $reencode === 3 ? 're-encode uploaded images' : '',
+			$harden !== true ? 'add rules that stop scripts running in new folders' : '',
+		]);
+
+		if ($config === '') {
+			$warnings[] = 'Phoca Gallery\'s config.xml could not be read, so upload_limits.reencode and images_folder.harden_new are unknown (null).';
+		} elseif ($missing) {
+			$warnings[] = 'Phoca Gallery does not ' . implode(' or ', $missing) . ' on this site: '
+				. ($hasReencode && $hasHarden
+					? 'switched off in its Options.'
+					: 'version ' . ($this->pgVersion() ?? 'unknown') . ' does not have the setting (null below); Phoca Gallery 6.1.4 and later do.')
+				. ' Uploads through these tools are still refused with PHP or script code in them.';
+		}
+
+		if (trim((string) $params->get('youtube_api_key', '')) !== '' && ($youtube = $this->pgYoutubeWarning()) !== null) {
+			$warnings[] = $youtube;
+		}
+
 		// Images: original present? thumbnails present?
 		$rows = $db->setQuery(
 			'SELECT id, catid, title, filename, extid FROM ' . $db->quoteName('#__phocagallery') . ' ORDER BY id', 0, 2000
@@ -177,7 +203,12 @@ final class CheckHealthTool extends AbstractTool
 			'problems'         => $problems,
 			'warnings'         => $warnings,
 			'php_functions'    => $functions,
-			'images_folder'    => ['path' => 'images/phocagallery', 'exists' => is_dir($root), 'writable' => $writable],
+			'images_folder'    => [
+				'path'       => 'images/phocagallery',
+				'exists'     => is_dir($root),
+				'writable'   => $writable,
+				'harden_new' => $harden,
+			],
 			'thumbnails'       => [
 				'creation_enabled' => $thumbsOn,
 				'small'            => $params->get('small_image_width', 128) . 'x' . $params->get('small_image_height', 96),
@@ -188,8 +219,9 @@ final class CheckHealthTool extends AbstractTool
 			],
 			'upload_limits'    => [
 				'max_bytes'      => (int) $params->get('upload_maxsize', 3145728),
-				'max_resolution' => $params->get('upload_maxres_width', 3072) . 'x' . $params->get('upload_maxres_height', 2304),
-				'reencode'       => (int) $params->get('upload_image_reencode', 2),
+				'max_resolution' => $params->get('upload_maxres_width', 3072) . 'x' . $params->get('upload_maxres_height', 2304)
+					. ' (the setting; Phoca Gallery\'s upload check does not enforce it)',
+				'reencode'       => $reencode,
 			],
 			'counts'           => $counts,
 			'images_scanned'   => \count($rows),

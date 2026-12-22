@@ -20,7 +20,11 @@ use Joomla\Registry\Registry;
  * Shared orientation and safety rails for every Phoca Gallery tool.
  *
  * Built against Phoca Gallery 6.1.8 (Jan Pavelka, 7 December 2026) on Joomla
- * 6.2.2. Phoca Gallery 5.1.x on Joomla 5 has the same tables and library.
+ * 6.2.2; tested with 6.1.9 and with Phoca Gallery 5.1.3 on Joomla 5 (what
+ * Phoca's feed gives each). 5.1.x has the same tables and nearly the same
+ * library: it has no hardenFolder(), doesn't re-encode uploads (both settings
+ * are there from 6.1.4) and fetches from YouTube without checking the
+ * certificate (fixed in 6.1.7).
  *
  * ---------------------------------------------------------------------------
  * HOW THESE TOOLS RUN PHOCA GALLERY
@@ -53,9 +57,11 @@ use Joomla\Registry\Registry;
  *
  *   3. UPLOAD AND ADD-FROM-FOLDER ARE FORM HANDLERS. They read the posted
  *      request, echo, redirect and jexit. The tools call what they call:
- *      PhocaGalleryFileUpload::canUpload() (type, size, resolution, re-encode
- *      to strip payloads, XSS scan) for uploads, and the multiple-add model's
- *      own folder walk for add-from-folder.
+ *      PhocaGalleryFileUpload::canUpload() (name, type, size and, from 6.1.4,
+ *      the re-encode) for uploads, and the multiple-add model's own folder
+ *      walk for add-from-folder. canUpload()'s maximum resolution measures a
+ *      placeholder and its HTML scan reads one byte, so pgCheckImageHeader()
+ *      and pgCheckImageContent() look at the file itself.
  *
  *   4. A REFUSED CATEGORY DELETE REDIRECTS. The category model redirects when
  *      a category still has subcategories or images. The tool checks both
@@ -114,7 +120,7 @@ trait PhocaGalleryBootTrait
 		return ToolResult::json([
 			'ok'    => false,
 			'error' => 'Phoca Gallery (com_phocagallery) is not installed on this site, or its tables are missing.',
-			'note'  => 'Phoca Gallery is free: www.phoca.cz/phocagallery. This add-on was built against Phoca Gallery 6.1.8.',
+			'note'  => 'Phoca Gallery is free: www.phoca.cz/phocagallery. This add-on is tested with Phoca Gallery 6.1.9 (Joomla 6) and 5.1.3 (Joomla 5).',
 		], true);
 	}
 
@@ -127,6 +133,19 @@ trait PhocaGalleryBootTrait
 		$decoded = json_decode($raw, true);
 
 		return \is_array($decoded) && !empty($decoded['version']) ? (string) $decoded['version'] : null;
+	}
+
+	/** Null, or what to know about YouTube imports: before 6.1.7 importYtb() sets $ssl = 0, whatever youtube_api_ssl says. */
+	protected function pgYoutubeWarning(): ?string
+	{
+		$code = (string) @file_get_contents(JPATH_ADMINISTRATOR . '/components/com_phocagallery/libraries/phocagallery/youtube/youtube.php');
+
+		if (!preg_match('/\$ssl\s*=\s*0\s*;/', $code)) {
+			return null;
+		}
+
+		return 'This Phoca Gallery version fetches YouTube data without checking the server\'s certificate (its "YouTube API SSL" setting has no effect; fixed in Phoca Gallery 6.1.7). '
+			. 'Someone able to intercept the site\'s connection could read the YouTube API key, so limit that key to the YouTube Data API and to this server\'s IP address.';
 	}
 
 	/** $name without the prefix, e.g. 'phocagallery_categories'. */
@@ -499,6 +518,11 @@ trait PhocaGalleryBootTrait
 		$probe = $this->pgImagesRoot() . '/' . $rel;
 
 		while (!file_exists($probe) && $probe !== $this->pgImagesRoot()) {
+			// A link to something that isn't there (yet) could lead anywhere.
+			if (is_link($probe)) {
+				throw new \InvalidArgumentException('"' . $rel . '" goes through a broken link.');
+			}
+
 			$probe = \dirname($probe);
 		}
 
@@ -518,7 +542,7 @@ trait PhocaGalleryBootTrait
 	 */
 	protected function pgCheckFolderName(string $part): void
 	{
-		if (!preg_match('/^[\p{L}\p{N} _.\-]{1,100}$/u', $part) || $part === 'thumbs' || $part[0] === '.'
+		if (!preg_match('/^[\p{L}\p{N} _.\-]{1,100}$/u', $part) || strtolower($part) === 'thumbs' || $part[0] === '.'
 			|| preg_match('/[. ]$/', $part) || strtolower($part) === 'web.config') {
 			throw new \InvalidArgumentException('"' . $part . '" is not a usable folder name (letters, digits, space, _ . -; not "thumbs"; not starting or ending with a dot).');
 		}
@@ -529,7 +553,10 @@ trait PhocaGalleryBootTrait
 	 * Phoca Gallery's "Create folder" does: its folder permission setting,
 	 * then PhocaGalleryFile::hardenFolder() (index.html, and .htaccess /
 	 * web.config against running scripts when "Harden folder" is on).
-	 * Inside pgRun(). Returns false when it already existed.
+	 * Older versions (5.1, what its feed gives Joomla 5) have no
+	 * hardenFolder(); their own "Create folder" writes only index.html.
+	 * Inside pgRun(). Returns false when it already existed (a missing
+	 * index.html is added: 1.0.0 left folders without one on 5.1).
 	 */
 	protected function pgMakeFolder(string $rel): bool
 	{
@@ -542,6 +569,10 @@ trait PhocaGalleryBootTrait
 		$abs = $this->pgImagesRoot() . '/' . $rel;
 
 		if (is_dir($abs)) {
+			for ($level = $rel; $level !== '.'; $level = \dirname($level)) {
+				$this->pgWriteIndex($this->pgImagesRoot() . '/' . $level);
+			}
+
 			return false;
 		}
 
@@ -571,11 +602,101 @@ trait PhocaGalleryBootTrait
 					throw new \RuntimeException('Could not create images/phocagallery/' . $built . '.');
 				}
 
-				\PhocaGalleryFile::hardenFolder($path);
+				if (method_exists('PhocaGalleryFile', 'hardenFolder')) {
+					\PhocaGalleryFile::hardenFolder($path);
+				}
+
+				if (!$this->pgWriteIndex($path)) {
+					throw new \RuntimeException('Created images/phocagallery/' . $built . ', but files can\'t be written in it. Check Phoca Gallery\'s "Folder permissions" setting and the server\'s file permissions.');
+				}
 			}
 		}
 
 		return true;
+	}
+
+	/** The index.html Phoca Gallery puts in every folder it makes, if it isn't there. False when it can't be written. */
+	private function pgWriteIndex(string $path): bool
+	{
+		return is_file($path . '/index.html')
+			|| @file_put_contents($path . '/index.html', "<html>\n<body bgcolor=\"#FFFFFF\">\n</body>\n</html>") !== false;
+	}
+
+	/**
+	 * Before Phoca Gallery decodes an uploaded image: it must be the image
+	 * type its name says, and small enough to decode in the memory PHP has
+	 * left (a tiny file can declare a huge picture and end the request).
+	 */
+	protected function pgCheckImageHeader(string $file, string $ext): void
+	{
+		$types = [
+			'jpg' => IMAGETYPE_JPEG, 'jpeg' => IMAGETYPE_JPEG, 'png' => IMAGETYPE_PNG,
+			'gif' => IMAGETYPE_GIF, 'webp' => IMAGETYPE_WEBP, 'avif' => IMAGETYPE_AVIF,
+		];
+		$size  = @getimagesize($file);
+
+		if (!\is_array($size) || !\in_array($size[2], $types, true)) {
+			throw new \InvalidArgumentException('The file is not a jpg, png, gif, webp or avif image.');
+		}
+
+		if ($size[2] !== ($types[strtolower($ext)] ?? null)) {
+			throw new \InvalidArgumentException('The file is a ' . array_search($size[2], $types, true) . ' image, but its name ends in .' . $ext . '. Send it with the right ending.');
+		}
+
+		$limit = ini_parse_quantity((string) \ini_get('memory_limit'));
+		$max   = 100000000;
+
+		// What GD needs per pixel to decode and encode, measured: jpg 4.2 bytes, png 7.5, webp 8.3.
+		if ($limit > 0) {
+			$max = min($max, max(0, intdiv($limit - memory_get_usage(true), $size[2] === IMAGETYPE_JPEG ? 5 : 9)));
+		}
+
+		if ((int) $size[0] * (int) $size[1] > $max) {
+			throw new \InvalidArgumentException('The image is ' . $size[0] . ' x ' . $size[1] . ' pixels, more than PHP can decode in the memory this site allows. Send a smaller version.');
+		}
+	}
+
+	/**
+	 * What will be kept: Joomla's own upload check (<?php), plus PHP's short
+	 * tags and scripts, which it doesn't look for in images. A photo's XMP
+	 * packet (<?xpacket ...) is fine. Phoca Gallery's re-encode drops most of
+	 * this, but it can be switched off, puts EXIF back, and isn't in 5.1.
+	 * PHP's own parser has the last word: a file can only run if all of it
+	 * parses, however the code in it is written.
+	 */
+	protected function pgCheckImageContent(string $file, string $name): void
+	{
+		clearstatcache(true, $file);
+
+		$check = ['name' => $name, 'tmp_name' => $file, 'size' => (int) filesize($file), 'type' => '', 'error' => 0];
+		$bytes = file_get_contents($file);
+
+		// The run of plain text after a short tag keeps random image data from matching.
+		if ($bytes === false || !\Joomla\CMS\Filter\InputFilter::isSafeFile($check)
+			|| preg_match('/<\?[=\s](?:[\t\r\n\x20-\x7E]{10}|[\t\r\n\x20-\x7E]{1,9}\?>)|<script[\s>\/]/i', $bytes) !== 0
+			|| $this->pgParsesAsPhp($bytes)) {
+			throw new \InvalidArgumentException('The file contains PHP or script code, so it was refused.');
+		}
+	}
+
+	/** Whether PHP would run code in these bytes if it were ever pointed at them. Parses only, runs nothing. */
+	private function pgParsesAsPhp(string $bytes): bool
+	{
+		if (!str_contains($bytes, '<?') || !\function_exists('token_get_all')) {
+			return false;
+		}
+
+		try {
+			foreach (token_get_all($bytes, TOKEN_PARSE) as $token) {
+				if (\is_array($token) && \in_array($token[0], [T_OPEN_TAG, T_OPEN_TAG_WITH_ECHO], true)) {
+					return true;
+				}
+			}
+		} catch (\Throwable) {
+			// Not valid PHP, so PHP can't run it.
+		}
+
+		return false;
 	}
 
 	/**

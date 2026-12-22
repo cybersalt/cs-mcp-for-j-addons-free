@@ -77,7 +77,7 @@ final class ListFolderTool extends AbstractTool
 			$name = $entry->getFilename();
 
 			if ($entry->isDir()) {
-				if ($name !== 'thumbs' && $name[0] !== '.') {
+				if (strtolower($name) !== 'thumbs' && $name[0] !== '.') {
 					$folders[] = $name;
 				}
 			} elseif ($entry->isFile() && \in_array(strtolower($entry->getExtension()), self::EXT, true) && !\in_array(strtolower($name), ['watermark-large.png', 'watermark-medium.png'], true)) {

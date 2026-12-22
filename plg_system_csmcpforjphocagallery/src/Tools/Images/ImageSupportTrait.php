@@ -143,7 +143,7 @@ trait ImageSupportTrait
 				throw new \InvalidArgumentException('Phoca Gallery takes jpg, jpeg, png, gif, webp and avif images only.');
 			}
 
-			if (str_contains('/' . $file . '/', '/thumbs/')) {
+			if (str_contains('/' . strtolower($file) . '/', '/thumbs/')) {
 				throw new \InvalidArgumentException('That is one of Phoca Gallery\'s thumbnails, not an original.');
 			}
 

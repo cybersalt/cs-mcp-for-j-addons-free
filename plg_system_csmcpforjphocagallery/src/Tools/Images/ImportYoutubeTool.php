@@ -21,7 +21,9 @@ use Joomla\CMS\User\User;
  * PhocaGalleryYoutube::importYtb()): the video's title, description and
  * thumbnail come from the YouTube Data API with the key in Phoca Gallery's
  * Options; the thumbnail is saved as <category folder>/<video id>.jpg; then
- * the image is saved with the video, as the form does after an import.
+ * the image is saved with the video, as the form does after an import. Before
+ * 6.1.7 importYtb() doesn't check YouTube's certificate or strip tags, so what
+ * it returns is cleaned and checked here.
  */
 final class ImportYoutubeTool extends AbstractTool
 {
@@ -89,7 +91,9 @@ final class ImportYoutubeTool extends AbstractTool
 		// Phoca Gallery saves the thumbnail as <folder>/<video id>.jpg and would write over a file of that name.
 		$target = ($folder !== '' ? $folder . '/' : '') . strtolower($code) . '.jpg';
 
-		if (file_exists($this->pgImagesRoot() . '/' . $target) || file_exists($this->pgImagesRoot() . '/' . ($folder !== '' ? $folder . '/' : '') . $code . '.jpg')) {
+		$written = $this->pgImagesRoot() . '/' . ($folder !== '' ? $folder . '/' : '') . $code . '.jpg';
+
+		if (file_exists($this->pgImagesRoot() . '/' . $target) || file_exists($written) || is_link($written)) {
 			throw new \InvalidArgumentException('images/phocagallery/' . $target . ' already exists; this video seems to be imported already. Nothing was changed.');
 		}
 
@@ -113,7 +117,18 @@ final class ImportYoutubeTool extends AbstractTool
 		$file = (string) ($ytb['filename'] ?? '');
 		$abs  = $this->pgImagesRoot() . '/' . $file;
 
-		if ($file === '' || !is_file($abs) || !\is_array(@getimagesize($abs))) {
+		$usable = $file !== '' && is_file($abs);
+
+		if ($usable) {
+			try {
+				$this->pgCheckImageHeader($abs, 'jpg');
+				$this->pgCheckImageContent($abs, basename($abs));
+			} catch (\InvalidArgumentException) {
+				$usable = false;
+			}
+		}
+
+		if (!$usable) {
 			// Don't leave what YouTube sent behind when it isn't an image.
 			$root = realpath($this->pgImagesRoot());
 
@@ -127,8 +142,8 @@ final class ImportYoutubeTool extends AbstractTool
 		$args = [
 			'category_id' => $catid,
 			'filename'    => $file,
-			'title'       => \array_key_exists('title', $arguments) ? (string) $arguments['title'] : (string) $ytb['title'],
-			'description' => \array_key_exists('description', $arguments) ? (string) $arguments['description'] : (string) $ytb['desc'],
+			'title'       => \array_key_exists('title', $arguments) ? (string) $arguments['title'] : strip_tags((string) $ytb['title']),
+			'description' => \array_key_exists('description', $arguments) ? (string) $arguments['description'] : strip_tags((string) $ytb['desc']),
 			'video_url'   => 'https://www.youtube.com/watch?v=' . $code,
 		];
 
@@ -145,6 +160,7 @@ final class ImportYoutubeTool extends AbstractTool
 			'ok'         => (bool) $row,
 			'image'      => $row ? $this->pgFormatImage($row, true) : null,
 			'thumbnails' => $saved['thumbnails']['status'] ?? null,
+			'warning'    => $this->pgYoutubeWarning(),
 		], !$row);
 	}
 }

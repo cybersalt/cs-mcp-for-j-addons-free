@@ -187,13 +187,8 @@ trait CategorySupportTrait
 		}
 
 		if (\array_key_exists('userfolder', $args)) {
-			$folder = $this->pgSafeRelPath((string) $args['userfolder']);
-
-			if ($folder !== '' && $this->pgRun($actor, fn (): bool => $this->pgMakeFolder($folder))) {
-				$warnings[] = 'Created images/phocagallery/' . $folder . '.';
-			}
-
-			$data['userfolder'] = $folder;
+			$newFolder          = $this->pgSafeRelPath((string) $args['userfolder']);
+			$data['userfolder'] = $newFolder;
 			$changed[]          = 'userfolder';
 		}
 
@@ -217,13 +212,20 @@ trait CategorySupportTrait
 			throw new \InvalidArgumentException('Nothing to change: send at least one field.');
 		}
 
-		$id = (int) $this->pgRun($actor, function () use ($data, $existing): int {
+		$newFolder ??= '';
+
+		$id = (int) $this->pgRun($actor, function () use ($data, $existing, $newFolder, &$warnings): int {
 			$model = $this->pgModel('PhocaGalleryC');
 			$data  = $this->pgFilterText($data, ['description']);
 
 			// Checked out by someone else in the admin? The form would refuse.
 			if ($existing && (int) $existing['checked_out'] > 0 && (int) $existing['checked_out'] !== (int) \Joomla\CMS\Factory::getUser()->id) {
 				throw new \RuntimeException('Category ' . (int) $existing['id'] . ' is checked out by user ' . (int) $existing['checked_out'] . '. Check it in first (core\'s checkin_items).');
+			}
+
+			// Not before this point, so a change refused above leaves no folder behind.
+			if ($newFolder !== '' && $this->pgMakeFolder($newFolder)) {
+				$warnings[] = 'Created images/phocagallery/' . $newFolder . '.';
 			}
 
 			if (!$model->save($data)) {

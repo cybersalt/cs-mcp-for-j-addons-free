@@ -21,10 +21,10 @@ use Joomla\CMS\User\User;
 /**
  * Phoca Gallery's upload (PhocaGalleryFileUpload::realSingleUpload) without
  * its form handling: the file goes through Phoca Gallery's own canUpload()
- * (file name, type, max size, max resolution, GD re-encode, XSS scan of the
- * first bytes) and Joomla's InputFilter::isSafeFile(), then into
- * images/phocagallery with one extension, never over an existing file,
- * lower-cased as Phoca Gallery names them.
+ * (file name, type, max size, and from 6.1.4 the GD re-encode) between this
+ * add-on's own checks on its bytes (pgCheckImageHeader(),
+ * pgCheckImageContent()), then into images/phocagallery with one extension,
+ * never over an existing file, lower-cased as Phoca Gallery names them.
  */
 final class UploadImageTool extends AbstractTool
 {
@@ -38,8 +38,9 @@ final class UploadImageTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Upload an image file (base64) into images/phocagallery, checked and cleaned by Phoca Gallery\'s own upload code '
-			. '(jpg, png, gif, webp, avif; its max size and resolution; re-encoded as Phoca Gallery\'s settings say; files with code in them refused). With category_id it '
+		return 'Upload an image file (base64) into images/phocagallery, checked by Phoca Gallery\'s own upload code '
+			. '(jpg, png, gif, webp, avif, up to its maximum size; re-encoded as its settings say on Phoca Gallery 6.1.4 or later). '
+			. 'A file with PHP or script code in it is refused. With category_id it '
 			. 'is also added to that category as a gallery image, with its thumbnails (into the category\'s upload folder unless '
 			. 'folder is given). An existing file is never overwritten; a name with several dots keeps only its last extension.';
 	}
@@ -90,7 +91,7 @@ final class UploadImageTool extends AbstractTool
 			? $this->pgSafeRelPath((string) $arguments['folder'])
 			: ($category ? $this->pgSafeRelPath((string) $category['userfolder']) : '');
 
-		if (str_contains('/' . $folder . '/', '/thumbs/')) {
+		if (str_contains('/' . strtolower($folder) . '/', '/thumbs/')) {
 			throw new \InvalidArgumentException('Files cannot go into a thumbs folder.');
 		}
 
@@ -146,6 +147,8 @@ final class UploadImageTool extends AbstractTool
 
 			unset($bytes);
 
+			$this->pgCheckImageHeader($tmp, $ext);
+
 			$this->pgRun($actor, function () use ($tmp, $name, $folder, $dest): void {
 				$file = ['name' => $name, 'tmp_name' => $tmp, 'size' => (int) filesize($tmp), 'type' => '', 'error' => 0];
 				$err  = '';
@@ -155,20 +158,13 @@ final class UploadImageTool extends AbstractTool
 					throw new \InvalidArgumentException('Phoca Gallery refused the file: ' . strip_tags(\Joomla\CMS\Language\Text::_((string) $err)) . '.');
 				}
 
-				// Phoca Gallery's re-encode can put the original metadata back (and is off in one mode):
-				// Joomla's own check on what will be written, e.g. PHP tags in the content.
-				clearstatcache(true, $tmp);
-				$file['size'] = (int) filesize($tmp);
-
-				if (!\Joomla\CMS\Filter\InputFilter::isSafeFile($file)) {
-					throw new \InvalidArgumentException('The file contains code or other content Joomla refuses in uploads.');
-				}
+				$this->pgCheckImageContent($tmp, $name);
 
 				if ($folder !== '') {
 					$this->pgMakeFolder($folder);
 				}
 
-				if (file_exists($dest)) {
+				if (file_exists($dest) || is_link($dest)) {
 					throw new \InvalidArgumentException('images/phocagallery/' . ltrim(substr($dest, \strlen($this->pgImagesRoot())), '/') . ' already exists.');
 				}
 

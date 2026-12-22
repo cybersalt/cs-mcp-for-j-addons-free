@@ -91,13 +91,13 @@ final class AddImagesFromFolderTool extends AbstractTool
 		}
 
 		foreach ($folders as $f) {
-			if (!is_dir($this->pgImagesRoot() . '/' . $f) || basename($f) === 'thumbs') {
+			if (!is_dir($this->pgImagesRoot() . '/' . $f) || strtolower(basename($f)) === 'thumbs') {
 				throw new \InvalidArgumentException('images/phocagallery/' . $f . ' is not a folder that can be added.');
 			}
 		}
 
 		foreach ($files as $f) {
-			if (!is_file($this->pgImagesRoot() . '/' . $f) || !\in_array(strtolower(pathinfo($f, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'], true) || str_contains('/' . $f, '/thumbs/')) {
+			if (!is_file($this->pgImagesRoot() . '/' . $f) || !\in_array(strtolower(pathinfo($f, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'], true) || str_contains('/' . strtolower($f), '/thumbs/')) {
 				throw new \InvalidArgumentException('images/phocagallery/' . $f . ' is not an image file that can be added.');
 			}
 		}

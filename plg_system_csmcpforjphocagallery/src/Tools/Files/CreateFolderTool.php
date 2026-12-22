@@ -16,7 +16,7 @@ use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjphocagallery\Tools\PhocaGalleryBootTrait;
 use Joomla\CMS\User\User;
 
-/** Phoca Gallery's "Create folder" (phocagalleryu.createfolder): its folder permissions and hardenFolder(). */
+/** Phoca Gallery's "Create folder" (phocagalleryu.createfolder): its folder permissions and hardenFolder() (older versions: index.html only). */
 final class CreateFolderTool extends AbstractTool
 {
 	use PhocaGalleryBootTrait;
@@ -26,7 +26,7 @@ final class CreateFolderTool extends AbstractTool
 	public function getDescription(): string
 	{
 		return 'Create a folder inside images/phocagallery, as Phoca Gallery\'s Create folder button does: its folder '
-			. 'permission setting, an index.html and (with "Harden folder" on) rules that stop scripts running there. '
+			. 'permission setting, an index.html and (Phoca Gallery 6.1.4+, with "Harden folder" on) rules that stop scripts running there. '
 			. 'Missing parent folders are created too.';
 	}
 
@@ -69,7 +69,7 @@ final class CreateFolderTool extends AbstractTool
 			'ok'      => is_dir($this->pgImagesRoot() . '/' . $folder),
 			'folder'  => 'images/phocagallery/' . $folder,
 			'created' => $created,
-			'note'    => $created ? null : 'It already existed; nothing was changed.',
+			'note'    => $created ? null : 'It already existed.',
 		]);
 	}
 }

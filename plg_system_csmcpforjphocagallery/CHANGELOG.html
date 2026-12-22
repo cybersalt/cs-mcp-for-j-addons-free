@@ -1,5 +1,27 @@
 <div class="changelog-container">
 <h1>📋 MCP for Phoca Gallery — Changelog</h1>
+<h2>🔒 Version 1.0.1 (December 22, 2026)</h2>
+<p>Security and bug-fix release. Updating is recommended, above all on Joomla 5. Tested with <strong>Phoca Gallery 5.1.3</strong> on Joomla 5.4 and <strong>6.1.9</strong> on Joomla 6.2, the versions Phoca's update feed gives each.</p>
+<h3>🐛 Fixed</h3>
+<ul>
+<li><strong>New folders on Joomla 5.</strong> With Phoca Gallery 5.1.3, making a folder stopped with "Call to undefined method PhocaGalleryFile::hardenFolder()": in the folder tool, a category with a new upload folder, and an upload into a new folder. Phoca Gallery 5.1 has no folder hardening; the folder now gets an <code>index.html</code>, as Phoca Gallery's own Create folder does there. On Phoca Gallery 6.1.3 and later nothing changes. A folder that 1.0.0 left without its <code>index.html</code> gets one the next time it is used.</li>
+<li><strong>A folder nothing can be written in</strong> (a "Folder permissions" setting without the right to open it) is now reported instead of being called created.</li>
+<li><strong>A category change that this add-on refuses</strong>, for example one without a title, no longer leaves its new upload folder behind.</li>
+</ul>
+<h3>🔒 Security (independent review)</h3>
+<ul>
+<li><strong>Avatars get the same checks as gallery images.</strong> They only went through Phoca Gallery's own upload check, which on 5.1, or with re-encoding switched off, keeps code hidden in a picture.</li>
+<li><strong>Hidden code:</strong> as well as <code>&lt;?php</code>, a picture with PHP's short tags or a <code>&lt;script&gt;</code> in it is refused, and PHP's own parser checks that nothing in the file could run.</li>
+<li><strong>Huge pictures:</strong> a small file that declares a huge picture is refused before it is decoded, instead of using up the server's memory.</li>
+<li><strong>A picture must be what its name says:</strong> a png sent as <code>.jpg</code> is refused, with the right ending in the message.</li>
+<li><strong>YouTube imports:</strong> tags are stripped from the title and description, and the thumbnail is checked like an upload. Phoca Gallery before 6.1.7 fetches from YouTube without checking the server's certificate; the import and the health check now say so.</li>
+<li>A path through a broken link is refused, and so is a folder named "Thumbs" in any mix of capitals; browsing and Multiple Add skip those too.</li>
+</ul>
+<h3>📝 Changed</h3>
+<ul>
+<li><code>check_phocagallery_health</code> says when this Phoca Gallery does not re-encode uploads or harden new folders, because the version has no such setting (before 6.1.4) or because it is switched off.</li>
+<li>The descriptions no longer say that Phoca Gallery cleans every upload (5.1 doesn't) or that its maximum resolution applies: Phoca Gallery has the setting, but its upload check doesn't enforce it. That check's scan for HTML reads a single byte, so 1.0.0's notes were wrong to count on it too.</li>
+</ul>
 <h2>🚀 Version 1.0.0 (December 15, 2026)</h2>
 <p>First release. 46 tools for <strong>Phoca Gallery</strong> (<code>com_phocagallery</code>), built and tested against <strong>Phoca Gallery 6.1.8</strong> (the latest release) on Joomla 6.2.2. Free, because Phoca Gallery is free.</p>
 <h3>✨ New</h3>
