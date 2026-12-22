@@ -1,5 +1,17 @@
 <div class="changelog-container">
 <h1>📋 MCP for CS Learning Loop — Changelog</h1>
+<h2>📝 Version 2.1.0 (Unreleased)</h2>
+<p>Needs CS Learning Loop 4.1 or later.</p>
+<h3>✨ New</h3>
+<ul>
+<li><strong>Settings per quiz</strong> — <code>set_cslearningloop_article_quiz_settings</code> and <code>set_cslearningloop_topic_quiz</code> take <code>settings</code>: practice mode, start screen, shuffled answers, result messages and pictures, button texts, and for an article how many questions to ask and in what order. <code>get_cslearningloop_article_quiz</code>, <code>get_cslearningloop_topic_quiz</code> and <code>preview_cslearningloop_quiz</code> show what is set and what counts</li>
+<li><strong>Blanks inside a question</strong> — Fill in the Blank questions can have their answers in the question text (<code>The [[sun]] rises in the [[east]]</code>), and <code>|</code> separates several right answers. The quiz builder writes them this way. Anyone who may not see an article's answers gets the text with <code>____</code> instead</li>
+<li><strong>Results as they were</strong> — <code>get_cslearningloop_attempt</code> shows each question as it was when the learner was asked it, says when it was changed or removed since, and how long the quiz took when that is known</li>
+</ul>
+<h3>🔧 Changed</h3>
+<ul>
+<li><strong>CS Learning Loop 4.1</strong> — this version needs it. Every new option is also in <code>get_cslearningloop_options</code> and <code>set_cslearningloop_options</code></li>
+</ul>
 <h2>📝 Version 2.0.0 (December 10, 2026)</h2>
 <h3>🔧 Changed</h3>
 <ul>

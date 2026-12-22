@@ -12,6 +12,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\Quiz;
 \defined('_JEXEC') or die;
 
 use Cybersalt\Component\CSLearningLoop\Administrator\Helper\AttemptHelper;
+use Cybersalt\Component\CSLearningLoop\Administrator\Helper\BlankText;
 use Cybersalt\Component\CSLearningLoop\Administrator\Helper\QuizGrader;
 use Cybersalt\Component\CSLearningLoop\Administrator\Helper\QuizHelper;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
@@ -37,7 +38,8 @@ final class CheckAnswersTool extends AbstractTool
 		return 'Mark answers to quiz questions with CS Learning Loop\'s own marking, without saving an attempt: e.g. to '
 			. 'test that a Multiple Choice key is right, or what a fill-in-the-blank accepts. answers: [{article_id, '
 			. 'question_id, answer}], answer being a letter (a-d), "true"/"false", text, or for Multiple Choice the ticked '
-			. 'letters as "a,c" (exactly the right ones count). CS Learning Loop Pro types: numeric a number; '
+			. 'letters as "a,c" (exactly the right ones count). For blanks inside the question text: a JSON list with one text '
+			. 'per blank, \'["sun","east"]\' (every blank must be right). CS Learning Loop Pro types: numeric a number; '
 			. 'image_answers letters like Multiple Choice; ordering and matching the positions shown by preview_cslearningloop_quiz '
 			. '(ordering: the items\' positions in the right order, e.g. "2,0,1"; matching: for each left item the position of its '
 			. 'right item); hotspot "x,y" in percent; essay is marked by a person, so it comes back as pending. With passing_score '
@@ -57,7 +59,7 @@ final class CheckAnswersTool extends AbstractTool
 						'properties' => [
 							'article_id'  => ['type' => 'integer'],
 							'question_id' => ['type' => 'string'],
-							'answer'      => ['type' => 'string', 'description' => 'A letter a-d, "true"/"false", text, or for Multiple Choice the ticked letters as "a,c".'],
+							'answer'      => ['type' => 'string', 'description' => 'A letter a-d, "true"/"false", text, for Multiple Choice the ticked letters as "a,c", for blanks in the question text \'["sun","east"]\'.'],
 						],
 						'required'             => ['article_id', 'question_id'],
 						'additionalProperties' => false,
@@ -131,6 +133,7 @@ final class CheckAnswersTool extends AbstractTool
 			}
 
 			$given = $a['answer'] ?? '';
+			$given = \is_array($given) && BlankText::has($question) ? (string) json_encode(array_values($given), JSON_UNESCAPED_UNICODE) : $given;
 			$given = \is_array($given) ? implode(',', array_map('strval', $given)) : (\is_bool($given) ? ($given ? 'true' : 'false') : (string) $given);
 			$given = mb_substr(trim($given), 0, method_exists(QuizGrader::class, 'maxAnswerLength') ? QuizGrader::maxAnswerLength($question) : 500);
 
@@ -150,6 +153,10 @@ final class CheckAnswersTool extends AbstractTool
 
 			if (($label = $this->cslAnswerLabel($question, $given)) !== '' && $label !== $given) {
 				$result['given_as_text'] = $label;
+			}
+
+			if (BlankText::has($question)) {
+				$result['blanks_right'] = QuizGrader::markBlanks($question, $given);
 			}
 
 			$result['correct_answer'] = QuizGrader::correctLabel($question);

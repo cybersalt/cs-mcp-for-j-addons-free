@@ -30,7 +30,7 @@ trait QuestionInputTrait
 				'option_d'            => ['type' => 'string'],
 				'correct_answers'     => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['a', 'b', 'c', 'd']], 'description' => 'multiple_choice: every right letter.'],
 				'correct_answer'      => ['type' => 'string', 'description' => 'best_answer: one letter a-d. true_false: "true" or "false".'],
-				'correct_answer_text' => ['type' => 'string', 'description' => 'fill_blank: the expected answer.'],
+				'correct_answer_text' => ['type' => 'string', 'description' => 'fill_blank: the expected answer ("|" between several right ones). Leave it out when question_text has the blanks in it: "The [[sun]] rises in the [[east|orient]]".'],
 				'explanation'         => ['type' => 'string', 'description' => 'Shown after answering (when Options → Show Correct Answers is on).'],
 				// CS Learning Loop Pro types.
 				'pro_items'           => ['type' => ['string', 'array'], 'items' => ['type' => 'string'], 'description' => 'ordering (Pro): the items in the RIGHT order, one per line or a list. Learners see them mixed up.'],

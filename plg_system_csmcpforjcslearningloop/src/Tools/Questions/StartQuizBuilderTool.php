@@ -288,7 +288,7 @@ final class StartQuizBuilderTool extends AbstractTool
 			'multiple_choice' => 'option_a to option_d (at least 2, usually 4) and correct_answers = every right letter, e.g. ["a","c"]. One or more can be right; say so in the question when more than one is ("Choose all that apply"). Wrong options must be believable. No "all of the above" / "none of the above".',
 			'best_answer'    => 'option_a to option_d with exactly one right answer in correct_answer (a letter). Use when several options are partly true and one is best.',
 			'true_false'     => 'A clear statement that is plainly true or false according to the article; correct_answer "true" or "false". Mix true and false ones.',
-			'fill_blank'     => 'Use ___ for the blank. correct_answer_text must be one word or a short phrase, the only sensible answer (marking ignores capitals and extra spaces, nothing else).',
+			'fill_blank'     => 'Put each blank in the question with its answer in double square brackets: "The [[sun]] rises in the [[east]]"; learners get a text box there. "|" separates answers that are equally right: [[colour|color]]. Every answer must be one word or a short phrase and the only sensible one (marking ignores capitals and extra spaces, nothing else). A question is right when every blank is; use one or two.',
 			'difficulty'     => 'Difficulty: ' . $s['qb_difficulty'] . ' (unless the user chose otherwise).',
 			'explanations'   => $s['qb_explanations']
 				? 'Give every question a one- or two-sentence explanation of why the answer is right, from the article.'

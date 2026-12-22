@@ -11,6 +11,8 @@ namespace Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\Attempts;
 
 \defined('_JEXEC') or die;
 
+use Cybersalt\Component\CSLearningLoop\Administrator\Helper\BlankText;
+use Cybersalt\Component\CSLearningLoop\Administrator\Helper\QuestionVersions;
 use Cybersalt\Component\CSLearningLoop\Administrator\Helper\QuizGrader;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
@@ -31,7 +33,8 @@ final class GetAttemptTool extends AbstractTool
 	public function getDescription(): string
 	{
 		return 'One saved quiz attempt: learner, quiz, score, pass mark, date, and every question asked with what the learner '
-			. 'answered and whether it was right, with the question text as it is now (a question deleted since is marked). The '
+			. 'answered and whether it was right, with the question as it was when it was asked (for results saved before 4.1: as '
+			. 'it is now; a question deleted since is marked), and how long it took when that is known. The '
 			. 'learner\'s answers and the correct answer are included where you may see that article\'s answer key.';
 	}
 
@@ -75,6 +78,7 @@ final class GetAttemptTool extends AbstractTool
 		$answers   = json_decode((string) $row['answers'], true) ?: [];
 		$articles  = array_map(static fn ($e): int => (int) ($e['a'] ?? 0), $answers);
 		$questions = $this->cslQuestionsByKey($articles);
+		$versions  = QuestionVersions::load($db, array_map(static fn ($e): string => (string) ($e['v'] ?? ''), $answers));
 		$rows      = $this->cslArticles($articles);
 		$writer    = $this->cslCanWrite($actor);
 		$titles    = $this->cslQuizTitles([$row]);
@@ -83,7 +87,8 @@ final class GetAttemptTool extends AbstractTool
 		foreach ($answers as $n => $entry) {
 			$aid  = (int) ($entry['a'] ?? 0);
 			$key  = (string) ($entry['k'] ?? '');
-			$q    = $questions[$aid][$key] ?? null;
+			$then = $versions[(string) ($entry['v'] ?? '')] ?? null;
+			$q    = $then ?? $questions[$aid][$key] ?? null;
 			// What a learner got right is the answer key, so it is shown only where the key may be seen.
 			$mayKey = $writer || (isset($rows[$aid]) && $this->cslCanEditArticle($actor, $aid, $rows[$aid]['created_by']));
 			$item   = [
@@ -108,10 +113,14 @@ final class GetAttemptTool extends AbstractTool
 				$item['question'] = '(hidden: an article at an access level you don\'t have)';
 			} else {
 				$item['question_type'] = $q['question_type'];
-				$item['question']      = $q['question_text'];
+				$item['question']      = $mayKey ? $q['question_text'] : BlankText::text($q);
 
 				if ($mayKey) {
-					$item['correct_answer_now'] = QuizGrader::correctLabel($q);
+					$item[$then === null ? 'correct_answer_now' : 'correct_answer'] = QuizGrader::correctLabel($q);
+				}
+
+				if ($then !== null && $then != ($questions[$aid][$key] ?? null)) {
+					$item['changed_since'] = isset($questions[$aid][$key]) ? 'the question was edited after this attempt' : 'the question is no longer in the article';
 				}
 			}
 
@@ -130,6 +139,7 @@ final class GetAttemptTool extends AbstractTool
 			'passing_score' => (int) $row['passing_score'],
 			'passed'        => (int) $row['passed'] === 1,
 			'created'       => (string) $row['created'],
+			'seconds_taken' => !empty($row['started']) ? max(0, strtotime((string) $row['created']) - strtotime((string) $row['started'])) : 'not known (only quizzes with a start screen, and retakes)',
 			'answers'       => $out,
 			'note'          => self::CSL_LEARNER_TEXT_NOTICE,
 		]);

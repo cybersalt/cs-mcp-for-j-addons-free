@@ -15,6 +15,7 @@ use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\CsLearningLoopBootTrait;
 use Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\QuestionSupportTrait;
+use Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\QuizSettingsTrait;
 use Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\Topics\TopicSupportTrait;
 use Joomla\CMS\User\User;
 
@@ -28,6 +29,7 @@ final class SetTopicQuizTool extends AbstractTool
 {
 	use CsLearningLoopBootTrait;
 	use QuestionSupportTrait;
+	use QuizSettingsTrait;
 	use TopicSupportTrait;
 	use TopicPoolTrait;
 
@@ -36,7 +38,8 @@ final class SetTopicQuizTool extends AbstractTool
 	public function getDescription(): string
 	{
 		return 'Change a topic\'s quiz (its Quiz tab): show_quiz, passing_score (0-100, -1 = Options default), '
-			. 'num_questions (0 = all), order (random / sequential / round_robin), questions_to_use (all / picked), and the '
+			. 'num_questions (0 = all), order (random / sequential / round_robin), its own settings (practice mode, start screen, '
+			. 'result messages …) instead of the Options defaults, questions_to_use (all / picked), and the '
 			. 'picked questions: picked replaces the list, add_picks and remove_picks change it. A pick is '
 			. '"article_id:question_id" (get_cslearningloop_topic_quiz lists them) and must be a question of an article in the '
 			. 'topic. With questions_to_use picked and nothing picked, every question is used. Picking needs CS Learning '
@@ -59,6 +62,7 @@ final class SetTopicQuizTool extends AbstractTool
 				'picked'           => $ref + ['description' => 'Replace the picked list.'],
 				'add_picks'        => $ref,
 				'remove_picks'     => $ref,
+				'settings'         => $this->cslQuizSettingsSchema(true),
 			],
 			'required'             => ['topic_id'],
 			'additionalProperties' => false,
@@ -95,6 +99,12 @@ final class SetTopicQuizTool extends AbstractTool
 			}
 
 			$data['quiz_pick'] = $arguments['questions_to_use'] === 'picked' ? 1 : 0;
+		}
+
+		// In the topic's params, beside its other options (patched, never replaced).
+		if (\array_key_exists('settings', $arguments)) {
+			$params         = (array) json_decode((string) ($current['params'] ?? ''), true);
+			$data['params'] = $this->cslPatchQuizSettings($params, $arguments['settings'], true) + $params;
 		}
 
 		$picksChanged = isset($arguments['picked']) || isset($arguments['add_picks']) || isset($arguments['remove_picks']);
@@ -157,6 +167,7 @@ final class SetTopicQuizTool extends AbstractTool
 			'ok'      => true,
 			'topic'   => ['id' => $topicId, 'title' => (string) $row['title']],
 			'quiz'    => $view['quiz'],
+			'settings' => isset($arguments['settings']) ? $this->cslQuizSettingsView((array) json_decode((string) $row['params'], true), true) : null,
 			'picks'   => $picksChanged ? ['added' => array_values(array_diff($after, $before)), 'removed' => array_values(array_diff($before, $after)), 'now' => $after] : null,
 			'note'    => (int) $row['quiz_pick'] === 1 && $after === [] ? 'Questions to use is "picked" but nothing is picked, so every question is used.' : null,
 			'warning' => $row['_warning'] ?? null,

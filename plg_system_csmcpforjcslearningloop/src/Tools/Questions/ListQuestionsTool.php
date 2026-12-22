@@ -11,6 +11,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\Questions;
 
 \defined('_JEXEC') or die;
 
+use Cybersalt\Component\CSLearningLoop\Administrator\Helper\BlankText;
 use Cybersalt\Component\CSLearningLoop\Administrator\Helper\QuizHelper;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
@@ -136,7 +137,7 @@ final class ListQuestionsTool extends AbstractTool
 					continue;
 				}
 
-				if ($search !== '' && !str_contains($this->cslNormalText($q['question_text']), $search)) {
+				if ($search !== '' && !str_contains($this->cslNormalText($show ? $q['question_text'] : BlankText::text($q)), $search)) {
 					continue;
 				}
 
@@ -144,7 +145,7 @@ final class ListQuestionsTool extends AbstractTool
 				$stored = $i === null ? null : $this->cslQuestionView($rows[$i], $i + 1, $show);
 
 				$all[] = ['article' => ['id' => (int) $article->id, 'title' => (string) $article->title, 'state' => (int) $article->state]]
-					+ ($stored ?? ['question_id' => $q['key'], 'question_type' => $q['question_type'], 'question_text' => $q['question_text']]);
+					+ ($stored ?? ['question_id' => $q['key'], 'question_type' => $q['question_type'], 'question_text' => $show ? $q['question_text'] : BlankText::text($q)]);
 			}
 		}
 

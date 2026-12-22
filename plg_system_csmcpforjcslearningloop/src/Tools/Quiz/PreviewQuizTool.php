@@ -11,13 +11,13 @@ namespace Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\Quiz;
 
 \defined('_JEXEC') or die;
 
-use Cybersalt\Component\CSLearningLoop\Administrator\Helper\QuestionTypes;
 use Cybersalt\Component\CSLearningLoop\Administrator\Helper\QuizHelper;
 use Cybersalt\Component\CSLearningLoop\Site\Helper\VisibilityHelper;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\CsLearningLoopBootTrait;
 use Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\QuestionSupportTrait;
+use Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\QuizSettingsTrait;
 use Joomla\CMS\User\User;
 use Joomla\Database\ParameterType;
 
@@ -34,10 +34,8 @@ final class PreviewQuizTool extends AbstractTool
 {
 	use CsLearningLoopBootTrait;
 	use QuestionSupportTrait;
+	use QuizSettingsTrait;
 	use TopicPoolTrait;
-
-	/** QuizHelper::CLIENT_KEYS: what a question carries to the browser. */
-	private const CLIENT_KEYS = ['question_type', 'question_text', 'question_image', 'option_a', 'option_b', 'option_c', 'option_d'];
 
 	public function getName(): string { return 'preview_cslearningloop_quiz'; }
 
@@ -45,8 +43,9 @@ final class PreviewQuizTool extends AbstractTool
 	{
 		return 'Show what a visitor gets for an article quiz or a topic quiz, using CS Learning Loop\'s own code as that '
 			. 'visitor (a guest by default, or as_user_id): whether the quiz shows at all and why not, the pass mark, and the '
-			. 'questions as sent to the page, without answers. A topic quiz is drawn the way the topic page draws it (picks, '
-			. 'number of questions, order), so a random draw differs each call. Nothing is saved.';
+			. 'settings that count (mode, start screen, shuffled answers) and the questions as sent to the page, without answers. '
+			. 'The questions are drawn the way the page draws them (number of questions, order, a topic\'s picks), so a random '
+			. 'draw differs each call. Nothing is saved.';
 	}
 
 	public function getInputSchema(): array
@@ -149,8 +148,10 @@ final class PreviewQuizTool extends AbstractTool
 			'shows'         => true,
 			'article'       => ['id' => $articleId, 'title' => $article['title']],
 			'passing_score' => $quiz['passingScore'],
+			'settings'      => $this->cslQuizSettingsView($this->cslArticleQuizSettings($articleId), false)['in_force'],
 			'count'         => \count($quiz['questions']),
-			'questions'     => $this->clientView($quiz['questions']),
+			'drawn'         => \count($drawn = QuizHelper::draw($quiz['questions'], $quiz['settings'])),
+			'questions'     => $this->clientView($drawn),
 		];
 	}
 
@@ -185,6 +186,7 @@ final class PreviewQuizTool extends AbstractTool
 			'shows'          => true,
 			'topic'          => ['id' => $topicId, 'title' => (string) $topic->title],
 			'passing_score'  => QuizHelper::passingScore($score === '' ? null : (int) $score),
+			'settings'       => $this->cslQuizSettingsView((array) json_decode((string) $topic->params, true), true)['in_force'],
 			'order'          => (string) $topic->quiz_order,
 			'drawn'          => \count($questions),
 			'visible_pool'   => $pool,
@@ -202,22 +204,18 @@ final class PreviewQuizTool extends AbstractTool
 	{
 		$out = [];
 
+		// Exactly what the page gets: no answers, and blanks in a question's text without theirs.
+		[$page] = QuizHelper::clientQuestions($questions);
+
 		foreach (array_values($questions) as $i => $q) {
-			$client = array_intersect_key($q, array_flip(self::CLIENT_KEYS));
+			$client = $page[$i];
 
-			// A CS Learning Loop Pro type adds what its page needs (items in page order, pictures …), never its answer.
-			if (class_exists(QuestionTypes::class) && ($type = QuestionTypes::get((string) $q['question_type']))) {
-				$data = $type->getClientData($q);
-
-				// Picture URLs made under the API application carry /api; show the site's own.
-				array_walk_recursive($data, static function (&$value): void {
-					if (\is_string($value) && preg_match('#^(?:https?://|/)\S*/api/#', $value)) {
-						$value = (string) preg_replace('#/api/#', '/', $value, 1);
-					}
-				});
-
-				$client += $data;
-			}
+			// Picture URLs made under the API application carry /api; show the site's own.
+			array_walk_recursive($client, static function (&$value, $key): void {
+				if (\is_string($value) && !str_starts_with((string) $key, 'question_') && preg_match('#^(?:https?://|/)\S*/api/#', $value)) {
+					$value = (string) preg_replace('#/api/#', '/', $value, 1);
+				}
+			});
 
 			// QuizHelper makes the image a URL; under the API application that URL would carry /api, so show the stored path.
 			if (($client['question_image'] ?? '') !== '') {

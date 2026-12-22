@@ -3,6 +3,20 @@
 `plg_system_csmcpforjcslearningloop`. Versions are independent of every other
 add-on in this repo and of cs-mcp-for-j core — see the repo README.
 
+## 📝 Version 2.1.0 (Unreleased)
+
+Needs CS Learning Loop 4.1 or later.
+
+### ✨ New
+
+- **Settings per quiz** — `set_cslearningloop_article_quiz_settings` and `set_cslearningloop_topic_quiz` take `settings`: practice mode, start screen, shuffled answers, result messages and pictures, button texts, and for an article how many questions to ask and in what order. `get_cslearningloop_article_quiz`, `get_cslearningloop_topic_quiz` and `preview_cslearningloop_quiz` show what is set and what counts
+- **Blanks inside a question** — Fill in the Blank questions can have their answers in the question text (`The [[sun]] rises in the [[east]]`), and `|` separates several right answers. The quiz builder writes them this way. Anyone who may not see an article's answers gets the text with `____` instead
+- **Results as they were** — `get_cslearningloop_attempt` shows each question as it was when the learner was asked it, says when it was changed or removed since, and how long the quiz took when that is known
+
+### 🔧 Changed
+
+- **CS Learning Loop 4.1** — this version needs it. Every new option is also in `get_cslearningloop_options` and `set_cslearningloop_options`
+
 ## 📝 Version 2.0.0 (December 10, 2026)
 
 ### 🔧 Changed

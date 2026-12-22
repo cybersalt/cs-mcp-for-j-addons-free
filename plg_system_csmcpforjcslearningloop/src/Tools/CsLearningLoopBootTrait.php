@@ -60,7 +60,7 @@ use Joomla\Registry\Registry;
 trait CsLearningLoopBootTrait
 {
 	/** 3.0.0 added the attempts table, fixed question ids, server marking and the picker. */
-	private const CSL_MIN_VERSION = '4.0.0';
+	private const CSL_MIN_VERSION = '4.1.0';
 
 	private const CSL_COMPONENT = 'com_cslearningloop';
 
@@ -81,6 +81,7 @@ trait CsLearningLoopBootTrait
 		'topics'    => 'cslearningloop-topics',
 		'show'      => 'cslearningloop-show-quiz',
 		'score'     => 'cslearningloop-quiz-passing-score',
+		'settings'  => 'cslearningloop-quiz-settings',
 		'questions' => 'cslearningloop-quiz-questions',
 	];
 
@@ -355,6 +356,13 @@ trait CsLearningLoopBootTrait
 	protected function cslLearnerAnswer(string $type, string $given): string
 	{
 		if ($type === 'fill_blank') {
+			// Blanks in the question text are saved as a JSON list, one text per blank.
+			$list = str_starts_with($given, '["') ? json_decode($given, true) : null;
+
+			if (\is_array($list)) {
+				return (string) json_encode(array_map(static fn ($v): string => \is_scalar($v) ? mb_substr((string) $v, 0, 100) : '', \array_slice(array_values($list), 0, 50)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+			}
+
 			return mb_substr($given, 0, 100);
 		}
 

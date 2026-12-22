@@ -11,6 +11,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools;
 
 \defined('_JEXEC') or die;
 
+use Cybersalt\Component\CSLearningLoop\Administrator\Helper\BlankText;
 use Cybersalt\Component\CSLearningLoop\Administrator\Helper\QuizHelper;
 use Joomla\CMS\Filter\InputFilter;
 use Joomla\CMS\User\User;
@@ -41,7 +42,11 @@ use Joomla\String\StringHelper;
  *                    editor script does for older code.
  *   best_answer      correct_answer: one letter.
  *   true_false       correct_answer: "true" or "false"; options are unused.
- *   fill_blank       correct_answer_text, compared trimmed and case-insensitive.
+ *   fill_blank       correct_answer_text, compared trimmed and case-insensitive;
+ *                    "|" separates several right answers. Or (4.1.0) blanks inside
+ *                    question_text: "The [[sun]] rises in the [[east|orient]]".
+ *                    Such a text HOLDS ITS ANSWERS: without the answer key it goes
+ *                    out through BlankText::text(), which shows ____ instead.
  *
  * A right answer must point at an option that has text, or the learner could
  * never pick it. Text goes through Joomla's default form filter (no HTML), as
@@ -188,7 +193,7 @@ trait QuestionSupportTrait
 			'position'      => $position,
 			'question_id'   => (string) ($row['question_id'] ?? ''),
 			'question_type' => $type,
-			'question_text' => (string) ($row['question_text'] ?? ''),
+			'question_text' => $answers ? (string) ($row['question_text'] ?? '') : BlankText::text(['question_type' => $type] + $row),
 		];
 
 		if ((string) ($row['question_image'] ?? '') !== '') {
@@ -412,8 +417,8 @@ trait QuestionSupportTrait
 			case 'fill_blank':
 				$out['correct_answer_text'] = $clean('correct_answer_text', 500);
 
-				if ($out['correct_answer_text'] === '') {
-					throw new \InvalidArgumentException($label . ': Fill in the Blank needs correct_answer_text (matched without regard to case or extra spaces).');
+				if ($out['correct_answer_text'] === '' && !BlankText::has(['question_type' => 'fill_blank'] + $out)) {
+					throw new \InvalidArgumentException($label . ': Fill in the Blank needs correct_answer_text (matched without regard to case or extra spaces; "|" between several right answers), or blanks with their answers in question_text: "The [[sun]] rises in the [[east]]".');
 				}
 
 				foreach (self::CSL_LETTERS as $l) {

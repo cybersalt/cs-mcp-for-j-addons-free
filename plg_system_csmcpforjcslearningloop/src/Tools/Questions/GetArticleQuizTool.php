@@ -16,6 +16,7 @@ use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\CsLearningLoopBootTrait;
 use Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\QuestionSupportTrait;
+use Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\QuizSettingsTrait;
 use Joomla\CMS\User\User;
 
 /** The Learning tab of an article: Show Quiz, Passing Score and the Quiz Questions subform. */
@@ -23,13 +24,14 @@ final class GetArticleQuizTool extends AbstractTool
 {
 	use CsLearningLoopBootTrait;
 	use QuestionSupportTrait;
+	use QuizSettingsTrait;
 
 	public function getName(): string { return 'get_cslearningloop_article_quiz'; }
 
 	public function getDescription(): string
 	{
 		return 'An article\'s CS Learning Loop quiz, as on its Learning tab: Show Quiz, Passing Score (or the Options '
-			. 'default), its topics, and every question in order with its question_id, type, text, image and options. Correct '
+			. 'default), its own settings and the ones that count, its topics, and every question in order with its question_id, type, text, image and options. Correct '
 			. 'answers and explanations are included only for someone who may edit the article or has CS Learning write '
 			. 'permission. Also flags questions the quiz skips (repeated text) and which topics have picked each question.';
 	}
@@ -126,6 +128,7 @@ final class GetArticleQuizTool extends AbstractTool
 			'article'         => ['id' => $articleId, 'title' => $article['title'], 'state' => $article['state'], 'access' => $article['access']],
 			'show_quiz'       => $show === '1',
 			'passing_score'   => ($score === null || $score === '') ? 'options default (' . QuizHelper::passingScore() . ')' : (int) $score,
+			'settings'        => $this->cslQuizSettingsView($this->cslArticleQuizSettings($articleId), false),
 			'topics'          => array_values($this->cslTopicsById($this->cslArticleTopicIds([$articleId])[$articleId] ?? [])),
 			'questions_asked' => $asked,
 			'questions'       => $questions,

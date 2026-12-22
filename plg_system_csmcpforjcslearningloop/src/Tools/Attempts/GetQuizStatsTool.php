@@ -11,6 +11,7 @@ namespace Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\Attempts;
 
 \defined('_JEXEC') or die;
 
+use Cybersalt\Component\CSLearningLoop\Administrator\Helper\BlankText;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\AbstractTool;
 use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
 use Cybersalt\Plugin\System\Csmcpforjcslearningloop\Tools\CsLearningLoopBootTrait;
@@ -214,7 +215,7 @@ final class GetQuizStatsTool extends AbstractTool
 				'ref'                  => $ref,
 				'question'             => $article === null || !$this->cslMayReadQuestions($actor, (int) $aid, $article['created_by'], $article['access'])
 					? '(hidden: you do not have this article\'s access level)'
-					: ($questions[(int) $aid][$key]['question_text'] ?? '(no longer in the article)'),
+					: (isset($questions[(int) $aid][$key]) ? BlankText::text($questions[(int) $aid][$key]) : '(no longer in the article)'),
 				'asked'                => $c['asked'],
 				'right'                => $c['right'],
 				'right_rate'           => (int) round($c['right'] / max(1, $c['asked']) * 100),
