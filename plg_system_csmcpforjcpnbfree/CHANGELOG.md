@@ -1,5 +1,14 @@
 # MCP for Cookies Policy Notification Bar — Changelog
 
+## 🔒 Version 1.0.5 (December 22, 2026)
+
+Security release. Updating is recommended.
+
+- 🔒 **Security hardening of `check_cpnb_frontend`.** When the site has a Live Site URL it fetches from that address. When it has none, it always fetches from this server itself, on the standard port of the http or https connection the AI app's request really came in on, so the web server answers with the same site the AI app is connected to. Pages must be inside the site's own folder, server status pages are never fetched, redirects are followed only within the site (at most 3, and between http and https only with a Live Site URL), a redirect away from the site is reported without a private address, and one page check runs at a time with a 20-second limit (default 15). Found in our own security review.
+  - ⚠️ Without a Live Site URL the page is fetched from this server directly, not through a CDN, load balancer or proxy. So the check now asks for the Live Site URL on a site behind a proxy on the same server (such as nginx in front of Apache), behind a load balancer or a CDN such as Cloudflare, on a non-standard port, or reached by IP address, and when the fetch fails with a certificate or connection error (common with a Cloudflare Origin CA certificate or Flexible SSL). Then the page is fetched through that address, as before. It also needs libcurl 7.49 or later and a writable temp folder.
+- 📝 **Where to set the Live Site URL.** The messages said "Global Configuration", but Joomla 4 and later have no field for it there: it is `$live_site` in the site's `configuration.php`, e.g. `public $live_site = 'https://www.example.com';`.
+- 🔧 **A path with spaces, backslashes or control characters is refused** with a clear message (percent-encode them), and a redirect to an address that is not valid UTF-8 no longer breaks the answer.
+
 ## 🚀 Version 1.0.4 (December 18, 2026)
 
 Security release, from an independent review of every tool. Updating is recommended.
