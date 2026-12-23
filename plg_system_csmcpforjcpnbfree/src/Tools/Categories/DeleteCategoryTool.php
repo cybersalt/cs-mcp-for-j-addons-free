@@ -27,8 +27,9 @@ final class DeleteCategoryTool extends AbstractTool
 	{
 		return 'Remove one cookie category from Cookies Policy Notification Bar, by id. Refused when PRO '
 			. 'cookie-blocking rules still point at it (they would become scripts nobody can opt in to) unless '
-			. 'force: true; refused for the last remaining category, because an empty list makes CPNB fall back '
-			. 'to four hard-coded sample categories on the front end rather than showing none. Visitors\' '
+			. 'force: true. The last remaining category also needs force: true, because the Cookies Manager then '
+			. 'shows no categories; before CPNB 5.1.7 it is refused, because those versions show four hard-coded '
+			. 'sample categories when the list is empty. Visitors\' '
 			. 'existing consent cookies keep the old id until they next save their choices. Every other category '
 			. 'is preserved.';
 	}
@@ -40,7 +41,7 @@ final class DeleteCategoryTool extends AbstractTool
 			'required'             => ['id'],
 			'properties'           => [
 				'id'    => ['type' => 'string'],
-				'force' => ['type' => 'boolean', 'description' => 'Delete even though blocking rules reference it.'],
+				'force' => ['type' => 'boolean', 'description' => 'Delete even though blocking rules reference it or it is the last category (CPNB 5.1.7 or later).'],
 			],
 			'additionalProperties' => false,
 		];
@@ -69,13 +70,19 @@ final class DeleteCategoryTool extends AbstractTool
 			throw new \InvalidArgumentException('No cookie category with id "' . $id . '".');
 		}
 
-		if (\count($rows) === 1) {
-			throw new \InvalidArgumentException('Refusing to delete the last category: with an empty list CPNB shows four built-in sample categories instead of none. Disable it with update_cpnb_category (enabled: false) instead.');
+		$force = isset($arguments['force']) && $this->cpnbBool('force', $arguments['force']);
+
+		if (\count($rows) === 1 && $this->cpnbEmptyCategoriesShowNone() && !$force) {
+			throw new \InvalidArgumentException('"' . $id . '" is the last category: without it the Cookies Manager shows no categories at all. Disable it with update_cpnb_category (enabled: false) instead, or pass force: true to delete it.');
+		}
+
+		if (\count($rows) === 1 && !$this->cpnbEmptyCategoriesShowNone()) {
+			throw new \InvalidArgumentException('Refusing to delete the last category: with an empty list this version of CPNB shows four built-in sample categories instead of none. Disable it with update_cpnb_category (enabled: false) instead.');
 		}
 
 		$usage = $this->catUsage($settings);
 
-		if (($usage[$id] ?? 0) > 0 && !(isset($arguments['force']) && $this->cpnbBool('force', $arguments['force']))) {
+		if (($usage[$id] ?? 0) > 0 && !$force) {
 			return ToolResult::json([
 				'ok'    => false,
 				'error' => $usage[$id] . ' cookie-blocking rule(s) belong to "' . $id . '". Deleting the category leaves those scripts blocked with no way for a visitor to allow them. Move or delete the rules first, or pass force: true.',

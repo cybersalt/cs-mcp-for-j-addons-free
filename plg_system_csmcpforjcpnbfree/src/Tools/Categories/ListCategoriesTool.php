@@ -64,7 +64,9 @@ final class ListCategoriesTool extends AbstractTool
 			'count'      => \count($out),
 			'categories' => $out,
 			'note'       => $out === []
-				? 'The list is empty, so the front end falls back to CPNB\'s four hard-coded sample categories.'
+				? ($this->cpnbEmptyCategoriesShowNone()
+					? 'The list was saved empty, so the Cookies Manager shows no categories.'
+					: 'The list is empty, so the front end falls back to CPNB\'s four hard-coded sample categories.')
 				: 'Category ids are immutable here: they are the keys in every visitor\'s stored consent.',
 		]);
 	}

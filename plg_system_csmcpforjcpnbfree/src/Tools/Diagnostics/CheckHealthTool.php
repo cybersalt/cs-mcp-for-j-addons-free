@@ -33,7 +33,7 @@ final class CheckHealthTool extends AbstractTool
 			. 'present; the stored settings are valid JSON and seeded; the site\'s DEFAULT language has its own '
 			. 'texts (texts are stored per language tag, so a site defaulting to en-US shows language-file '
 			. 'fallbacks if only en_GB was saved); cookie categories are non-empty, unique and include '
-			. 'required-cookies (an empty list makes the front end fall back to four hard-coded sample '
+			. 'required-cookies (before CPNB 5.1.7 an empty list makes the front end fall back to four hard-coded sample '
 			. 'categories); blocking rules point at categories that exist; menu include/exclude lists reference '
 			. 'real menu items; GeoIP lists are not set while GeoIP is off, and only one list is set (CPNB only '
 			. 'evaluates the first non-empty one); orphaned settings keys left over from CPNB 4.x; and that '
@@ -127,6 +127,8 @@ final class CheckHealthTool extends AbstractTool
 
 		if (!\array_key_exists('cookie_categories_group', $stored)) {
 			$add('info', 'categories', 'No cookie categories are stored; the front end uses CPNB\'s four built-in sample categories.');
+		} elseif ($categories === [] && $this->cpnbEmptyCategoriesShowNone()) {
+			$add('info', 'categories', 'The stored cookie-category list is empty, so the Cookies Manager shows no categories.');
 		} elseif ($categories === []) {
 			$add('warning', 'categories', 'The stored cookie-category list is EMPTY. CPNB does not show "no categories" — it silently falls back to four hard-coded sample categories on the front end.');
 		}

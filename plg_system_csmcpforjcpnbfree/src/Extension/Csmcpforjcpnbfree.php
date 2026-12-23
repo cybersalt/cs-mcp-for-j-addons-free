@@ -48,10 +48,11 @@ use Joomla\Event\SubscriberInterface;
  *      which returns nothing for a DISABLED plugin, so a partial save with the
  *      bar switched off wipes every other setting. We inject params ourselves.
  *
- *   3. Deleting every cookie category does not remove them from the site: the
- *      system plugin falls back to four hard-coded sample categories when the
- *      stored list is empty (getCookieCategoriesGroup()). The delete tool
- *      refuses to remove the last one.
+ *   3. Before CPNB 5.1.7, deleting every cookie category does not remove them
+ *      from the site: the system plugin falls back to four hard-coded sample
+ *      categories when the stored list is empty (getCookieCategoriesGroup()),
+ *      so the delete tool refuses to remove the last one. From 5.1.7 on an
+ *      empty list shows no categories, and the tool asks for force: true.
  *
  *   4. Uninstalling CPNB DROPS the consent-log table (script.install.php
  *      uninstall()). check_cpnb_health says so when logs exist.
