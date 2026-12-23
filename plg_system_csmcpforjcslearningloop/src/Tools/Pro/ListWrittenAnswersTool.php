@@ -40,7 +40,7 @@ final class ListWrittenAnswersTool extends AbstractTool
 		return 'CS Learning Loop Pro\'s Written Answers screen: learners\' essay answers waiting to be marked, oldest first, '
 			. 'each with its attempt id and answer number (for mark_cslearningloop_written_answers), learner, quiz, the question, the '
 			. 'learner\'s answer and the model answer. Optional article_id narrows it to one article\'s questions. Needs CS '
-			. 'Learning Loop Pro\'s Access Administration Interface permission, as its screen does.';
+			. 'Learning Loop Pro\'s Mark Written Answers permission.';
 	}
 
 	public function getInputSchema(): array
@@ -66,7 +66,7 @@ final class ListWrittenAnswersTool extends AbstractTool
 
 		$this->cslRefuseUnknownArguments($arguments);
 		$this->cslRequireProComponent('The Written Answers list');
-		$this->cslRequireProAccess($actor);
+		$this->cslRequireProAccess($actor, 'cslearninglooppro.review');
 
 		$articleFilter = $this->cslInt($arguments, 'article_id', 0, 0, 2147483647);
 		$db            = $this->db;
