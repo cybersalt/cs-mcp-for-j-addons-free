@@ -3,7 +3,7 @@
 `plg_system_csmcpforjcslearningloop`. Versions are independent of every other
 add-on in this repo and of cs-mcp-for-j core — see the repo README.
 
-## 📝 Version 2.1.0 (Unreleased)
+## 📝 Version 2.1.0 (December 22, 2026)
 
 Needs CS Learning Loop 4.1 or later.
 
