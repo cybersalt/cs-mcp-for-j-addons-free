@@ -1396,11 +1396,12 @@ trait CpnbBootTrait
 	 * What the front end does with a category list that was saved EMPTY: from
 	 * CPNB 5.1.7 on it shows no categories, before that it fell back to four
 	 * hard-coded sample categories (getCookieCategoriesGroup()). A list that was
-	 * never saved shows the samples in every version.
+	 * never saved, or was stored as "" or null, shows the samples in every version,
+	 * so pass the stored value itself and not the rows read from it.
 	 */
-	protected function cpnbEmptyCategoriesShowNone(): bool
+	protected function cpnbEmptyCategoriesShowNone(mixed $list): bool
 	{
-		return version_compare((string) ($this->cpnbVersion() ?? '0'), '5.1.7', '>=');
+		return $list === [] && version_compare((string) ($this->cpnbVersion() ?? '0'), '5.1.7', '>=');
 	}
 
 	/** Was this subform actually stored, or is the dashboard showing the bundled defaults? */

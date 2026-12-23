@@ -51,7 +51,8 @@ final class ListCategoriesTool extends AbstractTool
 		$this->cpnbRefuseUnknownArguments($arguments);
 
 		$settings = $this->cpnbEffective();
-		$usage    = $this->catUsage($settings);
+		$stored   = $this->cpnbStoredParams();
+		$usage    = $this->catUsage($stored);
 		$out      = [];
 
 		foreach ($this->cpnbRows($settings, 'cookie_categories_group') as $i => $row) {
@@ -64,7 +65,7 @@ final class ListCategoriesTool extends AbstractTool
 			'count'      => \count($out),
 			'categories' => $out,
 			'note'       => $out === []
-				? ($this->cpnbEmptyCategoriesShowNone()
+				? ($this->cpnbEmptyCategoriesShowNone($stored['cookie_categories_group'] ?? null)
 					? 'The list was saved empty, so the Cookies Manager shows no categories.'
 					: 'The list is empty, so the front end falls back to CPNB\'s four hard-coded sample categories.')
 				: 'Category ids are immutable here: they are the keys in every visitor\'s stored consent.',

@@ -124,10 +124,11 @@ final class CheckHealthTool extends AbstractTool
 		// --- Categories ------------------------------------------------------
 		$categories = $this->cpnbRows($stored, 'cookie_categories_group');
 		$ids        = [];
+		$showsNone  = $this->cpnbEmptyCategoriesShowNone($stored['cookie_categories_group'] ?? null);
 
 		if (!\array_key_exists('cookie_categories_group', $stored)) {
 			$add('info', 'categories', 'No cookie categories are stored; the front end uses CPNB\'s four built-in sample categories.');
-		} elseif ($categories === [] && $this->cpnbEmptyCategoriesShowNone()) {
+		} elseif ($showsNone) {
 			$add('info', 'categories', 'The stored cookie-category list is empty, so the Cookies Manager shows no categories.');
 		} elseif ($categories === []) {
 			$add('warning', 'categories', 'The stored cookie-category list is EMPTY. CPNB does not show "no categories" — it silently falls back to four hard-coded sample categories on the front end.');
@@ -157,8 +158,23 @@ final class CheckHealthTool extends AbstractTool
 			foreach ($this->cpnbRows($stored, $key) as $i => $rule) {
 				$cat = (string) ($rule['blockcookiecategory'] ?? '');
 
-				if ($cat !== '' && $ids !== [] && !isset($ids[$cat])) {
-					$add('warning', 'blocking_rules', 'Blocked ' . $label . ' #' . $i . ' ("' . ($rule['block_cookie_name'] ?? $rule['block_url_name'] ?? $rule['block_element_name'] ?? '') . '") belongs to category "' . $cat . '", which does not exist; nobody can opt in to it.');
+				if ($cat !== '' && ($ids !== [] || $showsNone) && !isset($ids[$cat])) {
+					// Missing, required-cookies still counts as on in PHP, but its placeholders are never restored.
+					$required = $cat === 'required-cookies';
+
+					if ($required && $label === 'script' && ($rule['block_cookie_load_script_time'] ?? 'after') === 'alltime') {
+						continue;
+					}
+
+					$effect = match (true) {
+						$required || $label === 'element' => 'nobody can opt in to it.',
+						$label === 'URL'                  => 'so the rule blocks nothing and the scripts it matches load without consent.',
+						default                           => 'so CPNB does not output its code.',
+					};
+
+					$add('warning', 'blocking_rules', 'Blocked ' . $label . ' #' . $i . ' ("' . ($rule['block_cookie_name'] ?? $rule['block_url_name'] ?? $rule['block_element_name'] ?? '') . '") belongs to category "' . $cat . '", which does not exist; ' . $effect);
+				} elseif ($label === 'URL' && ($ids[$cat] ?? '1') !== '1' && (string) ($rule['block_url_status'] ?? '0') === '1') {
+					$add('warning', 'blocking_rules', 'Blocked URL #' . $i . ' ("' . ($rule['block_url_name'] ?? '') . '") belongs to category "' . $cat . '", which is switched off, so the rule blocks nothing and the scripts it matches load without consent.');
 				}
 			}
 		}

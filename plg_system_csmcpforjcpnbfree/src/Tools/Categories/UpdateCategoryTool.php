@@ -92,10 +92,22 @@ final class UpdateCategoryTool extends AbstractTool
 			$warnings[] = 'You disabled required-cookies. Strictly necessary cookies need no consent; hiding the category does not stop Joomla setting its session cookie.';
 		}
 
+		$stored = $this->cpnbStoredParams();
+		$after  = $this->catFromRow($check[$found], $this->catUsage($stored));
+		$urls   = $this->catUrlRules($stored, $id);
+
+		if (!$after['enabled'] && $urls > 0) {
+			$warnings[] = $urls . ' active URL blocking rule(s) belong to this category. While it is switched off they block nothing, so the scripts they match load WITHOUT consent.';
+		}
+
+		if (!$after['enabled'] && \array_key_exists('enabled', $fields)) {
+			$warnings[] = 'While this category is switched off, content in <cpnb data-cpnb-cookie-category-id="' . $id . '"> tags is not held back.';
+		}
+
 		return ToolResult::json([
 			'ok'       => true,
 			'before'   => $before,
-			'after'    => ['position' => $found + 1] + $this->catFromRow($check[$found], $this->catUsage($this->cpnbEffective())),
+			'after'    => ['position' => $found + 1] + $after,
 			'warnings' => $warnings,
 			'save'     => $save,
 		]);

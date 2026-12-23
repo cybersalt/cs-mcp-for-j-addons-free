@@ -1,8 +1,10 @@
 # MCP for Cookies Policy Notification Bar — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🚀 Version 1.0.6 (December 22, 2026)
 
 - 🔧 **Works with Cookies Policy Notification Bar 5.1.7, where an empty category list shows no categories.** Older versions show four sample categories instead, so `delete_cpnb_category` refused to delete the last one. On 5.1.7 and later it now does with `force: true`, and `list_cpnb_categories`, `check_cpnb_health` and `check_cpnb_frontend` say what your version shows.
+- 🔧 **Clearer about cookie-blocking rules.** `delete_cpnb_category`, `update_cpnb_category` and `check_cpnb_health` now say what happens to a category's blocking rules when the category is deleted or switched off.
+- 🔧 A category's rule count no longer includes the sample blocking rules that come with Cookies Policy Notification Bar, which do nothing until you save them.
 
 ## 🔒 Version 1.0.5 (December 22, 2026)
 

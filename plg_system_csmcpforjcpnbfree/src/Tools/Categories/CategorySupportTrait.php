@@ -108,6 +108,31 @@ trait CategorySupportTrait
 		return $usage;
 	}
 
+	/**
+	 * What CPNB does with the rules of a category that is gone (blockCookies(),
+	 * blockscriptsbyurl.php): URL rules are skipped, so the scripts they match load
+	 * without consent. Script rules are skipped too, so their code is not output.
+	 * Element rules keep the element out of the page. A MISSING required-cookies
+	 * still counts as on in PHP, so its placeholders are written, but the script
+	 * that restores them only knows the categories in the list. Switched off, it is
+	 * off like any other: see catUrlRules().
+	 */
+	protected function catRulesWithout(string $id): string
+	{
+		return $id === 'required-cookies'
+			? 'Without it, what its URL and element rules hold back stays blocked, with no way for a visitor to allow it, and only script rules set to load all the time still run.'
+			: 'Without it, URL rules stop blocking, so the scripts they match load WITHOUT consent; the code of script rules is no longer output; and element rules keep the element blocked, with no way for a visitor to allow it.';
+	}
+
+	/** Active URL rules of a category: while it is switched off, they block nothing. */
+	protected function catUrlRules(array $settings, string $id): int
+	{
+		return \count(array_filter(
+			$this->cpnbRows($settings, 'block_scripts_by_url_group'),
+			static fn (array $r): bool => ($r['blockcookiecategory'] ?? null) === $id && (string) ($r['block_url_status'] ?? '0') === '1'
+		));
+	}
+
 	/** @return array{0: array<int,array>, 1: int|null} rows and the index of $id */
 	protected function catFind(array $settings, string $id): array
 	{

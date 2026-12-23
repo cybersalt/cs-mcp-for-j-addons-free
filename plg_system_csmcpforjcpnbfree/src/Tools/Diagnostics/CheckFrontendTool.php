@@ -300,7 +300,7 @@ final class CheckFrontendTool extends AbstractTool
 		$storedCats = array_map(static fn (array $c): string => \is_scalar($c['cookie_category_id'] ?? null) ? (string) $c['cookie_category_id'] : '', $this->cpnbRows($stored, 'cookie_categories_group'));
 
 		if (\array_key_exists('cookie_categories_group', $stored)) {
-			$samples  = $storedCats === [] && !$this->cpnbEmptyCategoriesShowNone();
+			$samples  = $storedCats === [] && !$this->cpnbEmptyCategoriesShowNone($stored['cookie_categories_group']);
 			$checks[] = [
 				'check'    => 'cookie categories',
 				'expected' => $storedCats,

@@ -26,10 +26,11 @@ final class DeleteCategoryTool extends AbstractTool
 	public function getDescription(): string
 	{
 		return 'Remove one cookie category from Cookies Policy Notification Bar, by id. Refused when PRO '
-			. 'cookie-blocking rules still point at it (they would become scripts nobody can opt in to) unless '
-			. 'force: true. The last remaining category also needs force: true, because the Cookies Manager then '
+			. 'cookie-blocking rules still point at it (URL rules would then stop blocking, and nobody could allow '
+			. 'blocked elements) unless force: true. The last remaining category also needs force: true, because the Cookies Manager then '
 			. 'shows no categories; before CPNB 5.1.7 it is refused, because those versions show four hard-coded '
-			. 'sample categories when the list is empty. Visitors\' '
+			. 'sample categories when the list is empty. Content in <cpnb> tags for this category is no longer held '
+			. 'back afterwards. Visitors\' '
 			. 'existing consent cookies keep the old id until they next save their choices. Every other category '
 			. 'is preserved.';
 	}
@@ -72,20 +73,28 @@ final class DeleteCategoryTool extends AbstractTool
 
 		$force = isset($arguments['force']) && $this->cpnbBool('force', $arguments['force']);
 
-		if (\count($rows) === 1 && $this->cpnbEmptyCategoriesShowNone() && !$force) {
-			throw new \InvalidArgumentException('"' . $id . '" is the last category: without it the Cookies Manager shows no categories at all. Disable it with update_cpnb_category (enabled: false) instead, or pass force: true to delete it.');
+		// Stored rules only: CPNB does not use its bundled sample rules until a list is saved.
+		$stored   = $this->cpnbStoredParams();
+		$usage    = $this->catUsage($stored);
+		$count    = $usage[$id] ?? 0;
+		$ruleNote = $count > 0 ? $count . ' cookie-blocking rule(s) belong to "' . $id . '". ' . $this->catRulesWithout($id) . ' ' : '';
+		$isLast   = \count($rows) === 1;
+		$disable  = 'update_cpnb_category (enabled: false) takes it off the front end but keeps it'
+			. ($this->catUrlRules($stored, $id) > 0 ? '; its URL rules then block nothing, so the scripts they match load WITHOUT consent' : '') . '.';
+		$tagNote  = 'Content in <cpnb data-cpnb-cookie-category-id="' . $id . '"> tags is no longer held back without the category.';
+
+		if ($isLast && !$this->cpnbEmptyCategoriesShowNone([])) {
+			throw new \InvalidArgumentException('Refusing to delete the last category: with an empty list this version of CPNB shows four built-in sample categories instead of none. ' . $ruleNote . $disable);
 		}
 
-		if (\count($rows) === 1 && !$this->cpnbEmptyCategoriesShowNone()) {
-			throw new \InvalidArgumentException('Refusing to delete the last category: with an empty list this version of CPNB shows four built-in sample categories instead of none. Disable it with update_cpnb_category (enabled: false) instead.');
+		if ($isLast && !$force) {
+			throw new \InvalidArgumentException('"' . $id . '" is the last category: without it the Cookies Manager shows no categories at all. ' . $ruleNote . $tagNote . ' ' . $disable . ' To delete it, ' . ($count > 0 ? 'move or delete the rules first, then ' : '') . 'pass force: true.');
 		}
 
-		$usage = $this->catUsage($settings);
-
-		if (($usage[$id] ?? 0) > 0 && !$force) {
+		if ($count > 0 && !$force) {
 			return ToolResult::json([
 				'ok'    => false,
-				'error' => $usage[$id] . ' cookie-blocking rule(s) belong to "' . $id . '". Deleting the category leaves those scripts blocked with no way for a visitor to allow them. Move or delete the rules first, or pass force: true.',
+				'error' => $ruleNote . $tagNote . ' Move or delete the rules first, or pass force: true.',
 			], true);
 		}
 
@@ -104,6 +113,7 @@ final class DeleteCategoryTool extends AbstractTool
 			'ok'        => true,
 			'deleted'   => $deleted,
 			'remaining' => array_map(static fn (array $r): string => (string) ($r['cookie_category_id'] ?? ''), $check),
+			'note'      => $tagNote,
 			'save'      => $save,
 		]);
 	}
