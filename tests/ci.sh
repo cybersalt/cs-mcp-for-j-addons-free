@@ -42,6 +42,7 @@ echo
 # This one list covers both add-on repos, so the file stays identical in each.
 token_for() {
     case "$1" in
+        plg_system_csmcpforjacffree|plg_system_csmcpforjacfpro) echo "acf" ;;
         plg_system_csmcpforjacymailingfree|plg_system_csmcpforjacymailingpro) echo "acym_" ;;
         plg_system_csmcpforjcommunitybuilder)   echo "cb_" ;;
         plg_system_csmcpforjeventbooking)       echo "eb_" ;;
