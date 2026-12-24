@@ -49,6 +49,7 @@ token_for() {
         plg_system_csmcpforjfix404free|plg_system_csmcpforjfix404pro) echo "fix404" ;;
         plg_system_csmcpforjgsdfree|plg_system_csmcpforjgsdpro) echo "gsd" ;;
         plg_system_csmcpforjhikashoppro)        echo "hikashop" ;;
+        plg_system_csmcpforjjlogsfree|plg_system_csmcpforjjlogspro) echo "jlogs" ;;
         plg_system_csmcpforjmembershippro)      echo "mp_" ;;
         plg_system_csmcpforjoverridechecker)    echo "override_checker" ;;
         plg_system_csmcpforjpageprotector)      echo "page_protector" ;;
