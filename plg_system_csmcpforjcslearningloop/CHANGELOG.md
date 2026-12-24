@@ -7,7 +7,7 @@ add-on in this repo and of cs-mcp-for-j core — see the repo README.
 
 ### 🔒 Security
 
-- **Written answers** — `list_cslearningloop_written_answers` now needs CS Learning Loop Pro's **Mark Written Answers** permission, as marking them does
+- **Written answers** — security hardening of the tools for CS Learning Loop Pro's written answers
 
 ## 📝 Version 2.1.0 (December 22, 2026)
 
