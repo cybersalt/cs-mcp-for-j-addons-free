@@ -50,6 +50,7 @@ token_for() {
         plg_system_csmcpforjgsdfree|plg_system_csmcpforjgsdpro) echo "gsd" ;;
         plg_system_csmcpforjhikashoppro)        echo "hikashop" ;;
         plg_system_csmcpforjjlogsfree|plg_system_csmcpforjjlogspro) echo "jlogs" ;;
+        plg_system_csmcpforjjmaillogpro) echo "jmaillog" ;;
         plg_system_csmcpforjmembershippro)      echo "mp_" ;;
         plg_system_csmcpforjoverridechecker)    echo "override_checker" ;;
         plg_system_csmcpforjpageprotector)      echo "page_protector" ;;
