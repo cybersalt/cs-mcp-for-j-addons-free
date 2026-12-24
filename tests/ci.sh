@@ -57,6 +57,7 @@ token_for() {
         plg_system_csmcpforjpageprotector)      echo "page_protector" ;;
         plg_system_csmcpforjpagebuilderckfree|plg_system_csmcpforjpagebuilderckpro) echo "pagebuilderck" ;;
         plg_system_csmcpforjplaywhenready)      echo "play_when_ready" ;;
+        plg_system_csmcpforjsmilepackfree|plg_system_csmcpforjsmilepackpro) echo "smilepack" ;;
         plg_system_csmcpforjvmtettemplates)     echo "vmtet" ;;
         *) echo "" ;;
     esac

@@ -1,0 +1,34 @@
+<div class="changelog-container">
+<h1>📋 MCP for Smile Pack Changelog</h1>
+<p><code>plg_system_csmcpforjsmilepackfree</code>. Versions are independent of every other
+add-on in this repo and of cs-mcp-for-j core, see the repo README.</p>
+<h2>🚀 Version 1.0.0 (December 24, 2026)</h2>
+<p>19 tools for Smile Pack, the gallery, accordion, map, PayPal button and video modules by Tassos Marinos. Tested on Smile Pack 2.1.7, free and Pro, on Joomla 5.4 and 6.2.</p>
+<blockquote>
+<p><strong>Smile Pack</strong> comes from Tassos Marinos (tassos.gr), in a free and a Pro edition. This add-on does nothing without it: every tool says so, and the installer does too.</p>
+<p>MCP for Smile Pack is not an official Tassos product, and it is not affiliated with or endorsed by Tassos. For help with this add-on, please contact Cybersalt.</p>
+</blockquote>
+<h3>✨ New</h3>
+<ul>
+<li><strong>Module types</strong>: the five types with every setting both editions have, what each takes and its default.</li>
+<li><strong>Modules</strong>: list and search, read with all settings, create, change and copy, with other sizes for tablets and phones where Smile Pack has them. Pages, dates, access and deleting stay with MCP4J's own module tools.</li>
+<li><strong>Galleries</strong>: add pictures that are on the site already, and change their description, also per language. On Smile Pack Pro their caption too.</li>
+<li><strong>Accordions</strong>: add panels anywhere in the list and change them one at a time.</li>
+<li><strong>Maps</strong>: put the marker on the map and move it. On Smile Pack Pro also the texts for its info window.</li>
+<li><strong>PayPal buttons</strong>: a new button starts in test mode, so nobody pays with it until you say so.</li>
+<li><strong>All of them</strong>: remove and reorder pictures, panels and markers.</li>
+<li><strong>Options</strong>: which keys for maps and PayPal are set, and setting them.</li>
+<li><strong>Smart tags</strong>: the tags the free edition fills in, with what each gives.</li>
+<li><strong>Health and orientation</strong>: <code>get_smilepack_component_info</code> says what is installed, <code>check_smilepack_health</code> looks for what keeps modules from working: missing keys, pictures that are gone, module types that are off, empty modules.</li>
+<li><strong>Free and Pro</strong>: on the free edition, whatever only Smile Pack Pro shows or acts on (its settings, picture captions, texts for the info window of a map) is refused with an explanation instead of being stored.</li>
+</ul>
+<h3>🔒 Security</h3>
+<ul>
+<li>Module tools need what Joomla's module manager needs, on the module itself too: Access Administration Interface, plus Create, Edit or Edit State for changes. The Options need Configure ACL &amp; Options on Smile Pack, or Configure Options Only when that is given in the Global Configuration. On top of that come MCP4J's own Use and Write permissions.</li>
+<li>Panels, thank-you messages and marker descriptions follow the account's Joomla text filters. The smart tags for date, time, site and user id are open to every account; with text filters they can stand in the text itself, not inside links or other HTML tags. The texts of a PayPal button can also use the amount and the currency. All other tags in curly braces can be written by Super Users only.</li>
+<li>Picture and video files can only come from the images, media and files folders of the site, and a picture must really be one.</li>
+<li>Keys are never shown, only whether they are set. Replacing or removing one needs a confirmation, and so does every change of the live PayPal client ID.</li>
+<li>Removing pictures, panels or markers, and a PayPal button without test mode, need a confirmation that says what happens.</li>
+<li>No tool makes an outside request.</li>
+</ul>
+</div>
