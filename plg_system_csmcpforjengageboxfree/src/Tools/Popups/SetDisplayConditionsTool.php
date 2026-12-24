@@ -1,0 +1,55 @@
+<?php
+/**
+ * @package     MCP for EngageBox
+ * @copyright   Copyright (C) 2026 Cybersalt Consulting Ltd.
+ * @license     GNU General Public License version 2 or later; see LICENSE.txt
+ */
+
+declare(strict_types=1);
+
+namespace Cybersalt\Plugin\System\Csmcpforjengageboxfree\Tools\Popups;
+
+\defined('_JEXEC') or die;
+
+use Cybersalt\Component\Csmcpforj\Administrator\MCP\ToolResult;
+use Cybersalt\Plugin\System\Csmcpforjengageboxfree\Tools\EngageboxToolBase;
+use Joomla\CMS\User\User;
+
+final class SetDisplayConditionsTool extends EngageboxToolBase
+{
+	public function getName(): string { return 'set_engagebox_display_conditions'; }
+
+	public function getDescription(): string
+	{
+		return 'Says on which pages an EngageBox popup shows: on all pages, or by menu item and page address, the two display conditions of the free edition. Replaces the popup\'s conditions as a whole, also the ones only EngageBox Pro has (user group, device, country and so on), which this tool cannot set back; the answer names what was removed. '
+			. 'Example: {"id": 3, "show": "conditions", "groups": [{"match": "all", "rules": [{"type": "Joomla/Menu", "operator": "includes", "value": [101]}, {"type": "URL", "operator": "not_includes", "value": ["/checkout"]}]}]}.';
+	}
+
+	public function getRequiredPermission(): string { return 'write'; }
+
+	public function getMcpAnnotations(): array
+	{
+		return ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false];
+	}
+
+	public function getInputSchema(): array
+	{
+		return $this->ebSchema([
+			'id'     => ['type' => 'integer', 'description' => 'Popup id.'],
+			'show'   => ['type' => 'string', 'enum' => ['all_pages', 'conditions']],
+			'groups' => $this->ebGroupsSchema('Types: Joomla/Menu (operator includes or not_includes; value: menu item ids, or "type.<menutype>" for a whole menu; params: inc_children 0 = only these items, 1 = these and the items below them, 2 = only the items below them; noitem 1 = also pages without a menu item) and URL (operator includes or not_includes; value: parts of the address; params: regex 1 = regular expressions).'),
+			'confirm' => $this->ebAskSchema(),
+		], ['id', 'show']);
+	}
+
+	protected function handle(array $arguments, User $actor): ToolResult
+	{
+		$this->ebRequire($actor, 'core.edit');
+		$row    = $this->ebRow($this->ebInt($arguments['id'], 'id', 1));
+		$before = $this->ebReadConditions($row);
+
+		return $this->ebSetConditions($row, $arguments, self::$ebFreeConditions, $before);
+	}
+
+	public function getSettingsArguments(): array { return ['show', 'groups']; }
+}
