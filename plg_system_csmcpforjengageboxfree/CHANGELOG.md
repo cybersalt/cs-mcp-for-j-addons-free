@@ -3,6 +3,10 @@
 `plg_system_csmcpforjengageboxfree`. Versions are independent of every other
 add-on in this repo and of cs-mcp-for-j core, see the repo README.
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 🚀 Version 1.0.0 (December 24, 2026)
 
 21 tools for EngageBox, the popup extension by Tassos Marinos. Tested on EngageBox 7.1.5, free and Pro, on Joomla 5.4 and 6.2.

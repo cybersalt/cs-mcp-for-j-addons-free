@@ -1,5 +1,9 @@
 # MCP for VMT + ET Templates — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 🚀 Version 1.1.0 (December 15, 2026)
 
 - ✨ **New: `export_vmtet_template_settings`.** Your AI app can now save a template style's design as the same settings file the template's **Export settings** button makes: colours, layout choices, sizes and on/off switches. Keep it as a backup, or use it to copy a design to another style or another site with the same template. Text, links, IDs, pictures and code (custom CSS, head and footer code) are never in the file.

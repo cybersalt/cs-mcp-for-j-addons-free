@@ -1,5 +1,9 @@
 # MCP for Proclaim — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 🔒 Version 1.0.2 (December 18, 2026)
 
 ### 🔒 Security

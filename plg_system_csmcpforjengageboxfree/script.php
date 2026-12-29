@@ -162,8 +162,9 @@ class PlgSystemCsmcpforjengageboxfreeInstallerScript implements InstallerScriptI
 
 	/**
 	 * Drop the caches that can hide a freshly installed add-on: Joomla's PSR-4
-	 * autoload map (the cause of the HTTP 500 Dragan Subotic reported on
-	 * 2026-10-07), opcache, and Joomla's cache groups. All best-effort.
+	 * autoload map and opcache. Best-effort only. Joomla's cache groups are
+	 * left alone: other extensions keep state there (Login as User's pending
+	 * one-time links, for one), and a new plugin needs neither of them cleared.
 	 */
 	private function clearCaches(): void
 	{
@@ -177,22 +178,6 @@ class PlgSystemCsmcpforjengageboxfreeInstallerScript implements InstallerScriptI
 
 		if (function_exists('opcache_reset')) {
 			@opcache_reset();
-		}
-
-		foreach ([JPATH_SITE . '/cache', JPATH_ADMINISTRATOR . '/cache'] as $cachePath) {
-			if (!is_dir($cachePath)) {
-				continue;
-			}
-
-			foreach ((array) glob($cachePath . '/*', GLOB_ONLYDIR) as $dir) {
-				try {
-					$cache = Factory::getCache(basename($dir), '');
-					$cache->setCaching(true);
-					$cache->clean();
-				} catch (\Throwable $e) {
-					// Best effort - keep going through the other groups.
-				}
-			}
 		}
 	}
 }

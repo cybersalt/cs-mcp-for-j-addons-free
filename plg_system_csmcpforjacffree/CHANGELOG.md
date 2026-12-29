@@ -3,6 +3,10 @@
 `plg_system_csmcpforjacffree`. Versions are independent of every other
 add-on in this repo and of cs-mcp-for-j core, see the repo README.
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 🚀 Version 1.0.0 (December 24, 2026)
 
 15 tools for Advanced Custom Fields, the extra field types for Joomla's custom fields by Tassos Marinos. Tested on Advanced Custom Fields 3.1.9, free and Pro, on Joomla 5.4 and 6.2.

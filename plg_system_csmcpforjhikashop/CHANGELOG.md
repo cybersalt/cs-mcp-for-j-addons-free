@@ -3,6 +3,10 @@
 `plg_system_csmcpforjhikashop`. Versions are independent of every other add-on
 in this repo and of cs-mcp-for-j core — see the repo README for why.
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 🚀 Version 1.1.0 (December 16, 2026)
 
 - 🚀 **Every HikaShop Starter feature, checked against HikaShop 6.8.5** (Starter and Business compared screen by screen). 29 new tools, 129 in all:

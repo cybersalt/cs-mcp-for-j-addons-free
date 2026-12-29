@@ -155,7 +155,13 @@ class PlgSystemCsmcpforjcslearningloopInstallerScript implements InstallerScript
 		}
 	}
 
-	/** Best effort: the PSR-4 autoload map, this add-on's files in opcache and Joomla's cache groups. Never fails an install. */
+	/**
+	 * Drop the caches that can hide a freshly installed add-on: Joomla's PSR-4
+	 * autoload map and this add-on's own files in opcache. Best-effort only.
+	 * Joomla's cache groups are left alone: other extensions keep state there
+	 * (Login as User's pending one-time links, for one), and a new plugin needs
+	 * neither of them cleared.
+	 */
 	private function clearCaches(): void
 	{
 		foreach ([JPATH_SITE . '/cache', JPATH_ADMINISTRATOR . '/cache'] as $cachePath) {
@@ -178,22 +184,6 @@ class PlgSystemCsmcpforjcslearningloopInstallerScript implements InstallerScript
 				}
 			} catch (\Throwable $e) {
 				// Best effort.
-			}
-		}
-
-		foreach ([JPATH_SITE . '/cache', JPATH_ADMINISTRATOR . '/cache'] as $cachePath) {
-			if (!is_dir($cachePath)) {
-				continue;
-			}
-
-			foreach ((array) glob($cachePath . '/*', GLOB_ONLYDIR) as $dir) {
-				try {
-					$cache = Factory::getCache(basename($dir), '');
-					$cache->setCaching(true);
-					$cache->clean();
-				} catch (\Throwable $e) {
-					// Best effort.
-				}
 			}
 		}
 	}

@@ -1,5 +1,9 @@
 # MCP for JCE — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 🚀 Version 1.1.0 (December 2, 2026)
 
 - ✨ **Change any JCE setting, not just read it.** New `set_jce_config` changes JCE's Options (help links, news feed, guest access, the profile group whitelist, and on Pro "replace media manager") and JCE's Global Configuration (HTML cleanup, doctype, entity encoding, editor CSS, compression, custom editor settings, and on Pro the fallback editor). Every value is checked against JCE's own form first. A dry run shows the change report without saving, and the caches are cleared after a save.

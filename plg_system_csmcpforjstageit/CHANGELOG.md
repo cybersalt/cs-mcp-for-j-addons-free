@@ -8,6 +8,7 @@
 - 🔧 **Only finished backups can be restored.** A backup that stopped part-way would leave the site incomplete, so `restore_stageit_backup` now refuses it, as StageIt's own Backups screen does.
 - 🐛 **A push without a backup no longer names an older one.** If you push with StageIt's backups off, the report at the end gave the newest older backup as if this push had made it. `backup` is now empty then.
 - 🐛 **The tools work when the Backup Folder set in StageIt can't be used.** If that folder was gone or StageIt couldn't write to it, `get_stageit_status` and every build, push, restore and remove stopped with an internal error. They now go on with StageIt's usual backup folder, as StageIt's own screens do.
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
 
 ## 🐛 Version 1.1.4 (December 15, 2026)
 
