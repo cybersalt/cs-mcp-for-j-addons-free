@@ -131,10 +131,9 @@ class PlgSystemCsmcpforjj2commerceInstallerScript implements InstallerScriptInte
 
 	/**
 	 * Drop the caches that can hide a freshly installed add-on: Joomla's PSR-4
-	 * autoload map (a plugin installed after it was written is not in it, and the
-	 * first request that dispatches to the new classes fatals), opcache, and
-	 * Joomla's cache groups. All best-effort — a cache that cannot be cleared
-	 * must never fail an install that otherwise succeeded.
+	 * autoload map and opcache. Best-effort only. Joomla's cache groups are
+	 * left alone: other extensions keep state there (Login as User's pending
+	 * one-time links, for one), and a new plugin needs neither of them cleared.
 	 */
 	private function clearCaches(): void
 	{
@@ -148,22 +147,6 @@ class PlgSystemCsmcpforjj2commerceInstallerScript implements InstallerScriptInte
 
 		if (function_exists('opcache_reset')) {
 			@opcache_reset();
-		}
-
-		foreach ([JPATH_SITE . '/cache', JPATH_ADMINISTRATOR . '/cache'] as $cachePath) {
-			if (!is_dir($cachePath)) {
-				continue;
-			}
-
-			foreach ((array) glob($cachePath . '/*', GLOB_ONLYDIR) as $dir) {
-				try {
-					$cache = Factory::getCache(basename($dir), '');
-					$cache->setCaching(true);
-					$cache->clean();
-				} catch (\Throwable $e) {
-					// Best effort - keep going through the other groups.
-				}
-			}
 		}
 	}
 

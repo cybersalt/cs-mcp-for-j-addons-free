@@ -1,5 +1,9 @@
 # MCP for J2Commerce — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 📝 Version 1.0.5 (December 15, 2026)
 
 - 📝 **The plugin description now points to J2Commerce's own MCP extension for its paid apps.** Want AI for J2Commerce's paid apps (subscriptions and more)? J2Commerce sells [its own MCP extension](https://www.j2commerce.com/extensions/apps/mcp-server). This add-on stays free and covers the J2Commerce core. In all 17 languages.

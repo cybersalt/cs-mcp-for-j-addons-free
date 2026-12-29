@@ -1,5 +1,9 @@
 # MCP for Kunena — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 🚀 Version 1.0.3 (December 19, 2026)
 
 New tools for our free **CS Kunena SEO** plugin, which fixes what Kunena tells search engines (full canonical addresses, Google-ready structured data for every topic, clean descriptions). They work when CS Kunena SEO is installed and say so when it isn't.
