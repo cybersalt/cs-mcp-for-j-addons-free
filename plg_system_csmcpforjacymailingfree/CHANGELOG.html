@@ -2,6 +2,10 @@
 <h1>📋 MCP for AcyMailing — Changelog</h1>
 <p><code>plg_system_csmcpforjacymailingfree</code>. Versions are independent of every other
 add-on in this repo and of cs-mcp-for-j core.</p>
+<h2>📝 Unreleased (ships with this add-on's next release)</h2>
+<ul>
+<li>🐛 <strong>Installing or updating this add-on no longer empties your site's cache.</strong> It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.</li>
+</ul>
 <h2>🚀 Version 1.0.6 (December 12, 2026)</h2>
 <ul>
 <li>🔒 <strong>Mail and API passwords can no longer be read through the table tool.</strong> <code>query_acym_table</code> hid the value of a password, API key or similar setting only when the setting's name was read too. Asking for the value alone returned it. It is now hidden either way. Found by an independent security review.</li>

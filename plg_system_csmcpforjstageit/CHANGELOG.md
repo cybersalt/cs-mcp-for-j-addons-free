@@ -1,5 +1,9 @@
 # MCP for StageIt — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 🐛 Version 1.1.4 (December 15, 2026)
 
 - 🐛 **A staging copy built through MCP now opens its inner pages** ([#22](https://github.com/cybersalt/cs-mcp-for-j-addons-free/issues/22)). When the live site's `.htaccess` sets `RewriteBase /`, the copy needs `RewriteBase /stageit/`, or every page except the home page gives 404. StageIt's Build dialog asks about this with its "Let StageIt adjust RewriteBase" box, but `deploy_stageit` never gave that answer, so the copy kept live's value. Now it does: by default the copy's RewriteBase is adjusted, unless StageIt's Options say never (pass the new `fix_rewritebase: true` to adjust it anyway, or `false` to leave it, unless the Options say always). The finished build reports the live and copy values, and, when URL rewriting is on, opens an inner page of the copy and of live, from this server only, to check it loads.

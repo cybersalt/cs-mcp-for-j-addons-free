@@ -4,6 +4,10 @@
 
 - 📝 **`signup_url` says where it lives now.** `create_release_manager_package` and `update_release_manager_package` have set a package's sign-up URL since 1.12.0, and `get_release_manager_package` returns it. Its description no longer says the field is missing from Release Manager's package screen (it's there since Release Manager 1.15.0), and says that an empty value means Release Manager's Default Sign-Up URL from its Options. No tool behaves differently.
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 🚀 Version 1.15.0 (December 1, 2026)
 
 - ✨ **Covers the rest of Release Manager's admin: 11 new tools (28 in all).**

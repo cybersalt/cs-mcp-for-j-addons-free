@@ -3,6 +3,10 @@
 `plg_system_csmcpforjacymailingfree`. Versions are independent of every other
 add-on in this repo and of cs-mcp-for-j core.
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 🚀 Version 1.0.6 (December 12, 2026)
 
 - 🔒 **Mail and API passwords can no longer be read through the table tool.** `query_acym_table` hid the value of a password, API key or similar setting only when the setting's name was read too. Asking for the value alone returned it. It is now hidden either way. Found by an independent security review.

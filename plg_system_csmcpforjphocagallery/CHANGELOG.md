@@ -1,5 +1,9 @@
 # MCP for Phoca Gallery — Changelog
 
+## 📝 Unreleased (ships with this add-on's next release)
+
+- 🐛 **Installing or updating this add-on no longer empties your site's cache.** It now refreshes only what a new add-on needs, so what other extensions keep in Joomla's cache, such as Login as User's pending one-time links, stays where it is.
+
 ## 🔒 Version 1.0.1 (December 22, 2026)
 
 Security and bug-fix release. Updating is recommended, above all on Joomla 5. Tested with **Phoca Gallery 5.1.3** on Joomla 5.4 and **6.1.9** on Joomla 6.2, the versions Phoca's update feed gives each.
