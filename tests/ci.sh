@@ -44,6 +44,7 @@ token_for() {
     case "$1" in
         plg_system_csmcpforjacffree|plg_system_csmcpforjacfpro) echo "acf" ;;
         plg_system_csmcpforjacymailingfree|plg_system_csmcpforjacymailingpro) echo "acym_" ;;
+        plg_system_csmcpforjcodesnippetsfree|plg_system_csmcpforjcodesnippetspro) echo "code_snippet" ;;
         plg_system_csmcpforjcommunitybuilder)   echo "cb_" ;;
         plg_system_csmcpforjeasycustomcodefree|plg_system_csmcpforjeasycustomcodepro) echo "easycustomcode" ;;
         plg_system_csmcpforjengageboxfree|plg_system_csmcpforjengageboxpro) echo "engagebox" ;;
