@@ -137,8 +137,8 @@ trait OperationRunTrait
 			$state = [
 				'op'      => $op,
 				'created' => time(),
-				// A push can run without a backup: the report compares with this one.
-				'newest_backup' => $op === 'Sync' ? ($this->stageitBackups()[0]['path'] ?? null) : null,
+				// A push can run without a backup: the report only names one that isn't among these.
+				'backups_before' => $op === 'Sync' ? array_column($this->stageitBackups(), 'path') : [],
 				'by'      => $who,
 				'action'  => 'init',
 				'jdata'   => $jdata,
@@ -599,12 +599,12 @@ trait OperationRunTrait
 
 			case 'Sync':
 				$push    = $cli->lastPush();
-				$backups = $this->stageitBackups();
+				$made    = array_values(array_diff(array_column($this->stageitBackups(), 'path'), (array) ($state['backups_before'] ?? [])));
 				$facts   = [
 					'last_push'     => $push !== null ? date('c', (int) $push['time']) : null,
 					'live_dbprefix' => $cli->liveConfigValue('dbprefix'),
 					// Only the backup this push made, never an older one.
-					'backup'        => $backups && $backups[0]['path'] !== ($state['newest_backup'] ?? null) ? $this->stageitShortPath($backups[0]['path']) : null,
+					'backup'        => $made ? $this->stageitShortPath($made[0]) : null,
 				];
 
 				if ($push === null || (int) $push['time'] < (int) $state['created']) {
