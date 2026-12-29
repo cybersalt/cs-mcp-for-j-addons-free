@@ -17,10 +17,11 @@ use Cybersalt\Plugin\System\Csmcpforjstageit\Tools\StageItBootTrait;
 use Joomla\CMS\User\User;
 
 /**
- * List the backup snapshots StageIt has taken. Each backup is a folder
- * under <docroot>/stgbackups/ containing a file+DB dump of the live site
- * captured at deploy or sync time. Used as the restore source for the
- * restore_stageit_backup tool.
+ * List the backup snapshots StageIt has taken before its pushes, from every
+ * folder StageIt itself looks in (StageItBootTrait::stageitBackups()): outside
+ * the website since 6.7.0 when it can, the Backup Folder set in its
+ * Configuration, and <docroot>/stgbackups/. Used as the restore source for
+ * the restore_stageit_backup tool.
  */
 final class ListBackupsTool extends AbstractTool
 {
@@ -30,11 +31,12 @@ final class ListBackupsTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'List StageIt backup snapshots. Each backup is a folder under '
-			. '<docroot>/stgbackups/ containing a file + DB dump of the live site '
-			. 'captured at deploy or sync time. Returns name, path, size_bytes, '
-			. 'modified (ISO 8601 UTC). Use the returned `name` as the backup_name '
-			. 'argument to restore_stageit_backup. No input required.';
+		return 'List StageIt\'s backups, newest first: the same ones its Backups screen shows. Each is a folder with a copy of the live '
+			. 'site\'s files and database, made before a push. StageIt 6.7.0+ keeps them outside the website when it can (or in the '
+			. 'Backup Folder set in its Configuration), and older ones may still be in <docroot>/stgbackups/; StageIt 5 always uses '
+			. '<docroot>/stgbackups/. Both places are listed. Returns name, path, size_bytes, created and modified (ISO 8601 UTC), complete '
+			. '(false: the backup was not finished), has_database, and can_restore. backups_folder is where new backups go. Pass a '
+			. 'returned `name` as backup_name to restore_stageit_backup. No input required.';
 	}
 
 	public function getInputSchema(): array
@@ -59,45 +61,42 @@ final class ListBackupsTool extends AbstractTool
 			return $this->notInstalledError();
 		}
 
-		$backupsFolder = JPATH_ROOT . '/stgbackups/';
-		if (!is_dir($backupsFolder)) {
-			return $this->stageitJson([
-				'ok'      => true,
-				'count'   => 0,
-				'backups' => [],
-				'note'    => 'No stgbackups/ folder yet — no backups have been taken.',
-			]);
-		}
-
 		$backups = [];
-		$entries = @scandir($backupsFolder) ?: [];
-		foreach ($entries as $e) {
-			if ($e === '.' || $e === '..') continue;
-			$path = $backupsFolder . $e;
-			if (!is_dir($path)) continue;
 
-			$size = $this->folderSize($path);
-			$mt   = @filemtime($path);
+		foreach ($this->stageitBackups() as $b) {
+			// StageIt writes a finished backup's size next to it; an unfinished one is counted here.
+			$size      = $b['complete'] ? $b['bytes'] : ($b['safe'] !== null ? $this->folderSize($b['path']) : 0);
+			$modified  = @filemtime($b['path']);
 			$backups[] = [
-				'name'     => $e,
-				'path'     => $path,
-				'size_bytes' => $size,
+				'name'          => $b['name'],
+				'path'          => $b['path'],
+				'size_bytes'    => $size,
 				'size_readable' => $this->humanSize($size),
-				'modified' => $mt ? gmdate('Y-m-d\TH:i:s\Z', $mt) : null,
+				'created'       => gmdate('Y-m-d\TH:i:s\Z', $b['time']),
+				'modified'      => $modified ? gmdate('Y-m-d\TH:i:s\Z', $modified) : null,
+				'complete'      => $b['complete'],
 				// As StageItCli::backups(): a backup without its SQL dump can't restore the database.
-				'has_database' => is_file($path . '/sql.sql.gz') || is_file($path . '/sql.sql'),
+				'has_database'  => is_file($b['path'] . '/sql.sql.gz') || is_file($b['path'] . '/sql.sql'),
+				'can_restore'   => $b['complete'] && $b['safe'] !== null,
 			];
 		}
 
-		usort($backups, static fn($a, $b) => strcmp((string) $b['modified'], (string) $a['modified']));
-
 		$out = [
-			'ok'      => true,
-			'count'   => count($backups),
-			'backups' => $backups,
+			'ok'             => true,
+			'count'          => \count($backups),
+			'backups_folder' => $this->stageitBackupRoot(),
+			'backups'        => $backups,
 		];
 
-		// The last completed push, which StageIt records next to the backups (stgbackups/last-push.php).
+		if ($backups === []) {
+			$out['note'] = 'No backups yet. StageIt makes one before each push.';
+		}
+
+		if (($warning = $this->stageitBackupFolderNote($actor)) !== null) {
+			$out['warning'] = $warning;
+		}
+
+		// The last completed push, which StageIt records next to the backups (last-push.php).
 		if ($this->ensureStageItLoaded() && ($cli = $this->stageitCli()) !== null && ($push = $cli->lastPush()) !== null) {
 			$out['last_push'] = ['time' => gmdate('Y-m-d\TH:i:s\Z', (int) $push['time']), 'source' => $push['source'] ?? null];
 		}
@@ -117,6 +116,7 @@ final class ListBackupsTool extends AbstractTool
 		foreach ($entries as $e) {
 			if ($e === '.' || $e === '..') continue;
 			$p = $dir . '/' . $e;
+			if (is_link($p)) continue;
 			if (is_dir($p)) {
 				$total += $this->folderSize($p);
 			} elseif (is_file($p)) {

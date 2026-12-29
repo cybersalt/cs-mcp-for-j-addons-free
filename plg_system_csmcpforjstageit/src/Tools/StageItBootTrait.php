@@ -92,19 +92,34 @@ trait StageItBootTrait
 			return 'A database error occurred. The full text is in StageIt\'s log; a Super User sees it here too.';
 		}
 
-		return \defined('JPATH_ROOT') ? str_replace(JPATH_ROOT, '[site root]', $message) : $message;
+		return $this->stageitHideRoot($message);
+	}
+
+	/**
+	 * The text with the site's file system root shown as "[site root]", written
+	 * with either slash. A folder next to the site whose name only starts the
+	 * same (public_html-backups) is not the site, so it keeps its own path.
+	 */
+	protected function stageitHideRoot(string $text): string
+	{
+		if (!\defined('JPATH_ROOT') || \strlen(rtrim(JPATH_ROOT, '/\\')) < 2) {
+			return $text;
+		}
+
+		$roots = array_unique([JPATH_ROOT, str_replace('\\', '/', JPATH_ROOT)]);
+		$quoted = implode('|', array_map(static fn(string $root): string => preg_quote($root, '#'), $roots));
+
+		return preg_replace('#(?:' . $quoted . ')(?![A-Za-z0-9_\-\x80-\xff]|\.[A-Za-z0-9])#', '[site root]', $text) ?? $text;
 	}
 
 	/** A JSON result with the site's file system root shown as "[site root]" in every text. */
 	protected function stageitJson(array $data, bool $isError = false): ToolResult
 	{
-		if (\defined('JPATH_ROOT')) {
-			array_walk_recursive($data, static function (&$value): void {
-				if (\is_string($value)) {
-					$value = str_replace(JPATH_ROOT, '[site root]', $value);
-				}
-			});
-		}
+		array_walk_recursive($data, function (&$value): void {
+			if (\is_string($value)) {
+				$value = $this->stageitHideRoot($value);
+			}
+		});
 
 		return ToolResult::json($data, $isError);
 	}
@@ -274,6 +289,138 @@ trait StageItBootTrait
 		$class = 'StageIt\\Plugin\\Console\\StageIt\\StageItCli';
 
 		return new $class();
+	}
+
+	/**
+	 * Does this StageIt decide itself where its backups are (stgBackupDir,
+	 * 6.7.0+ on Joomla 6)? They can then be outside the website, in the Backup
+	 * Folder set in its Configuration, and older ones still in stgbackups/.
+	 * StageIt 5 and older 6 only know <site root>/stgbackups/.
+	 */
+	protected function stageitHasBackupDir(): bool
+	{
+		return $this->ensureStageItLoaded() && class_exists('stgBackupDir')
+			&& method_exists('stgBackupDir', 'root') && method_exists('stgBackupDir', 'backups') && method_exists('stgBackupDir', 'safe');
+	}
+
+	/** The folder StageIt puts new backups in, without a trailing slash. */
+	protected function stageitBackupRoot(): string
+	{
+		return $this->stageitHasBackupDir() ? rtrim((string) \stgBackupDir::root(), '/') : str_replace('\\', '/', JPATH_ROOT) . '/stgbackups';
+	}
+
+	/**
+	 * The backups StageIt's own Backups screen lists, newest first. "safe" is
+	 * the folder a restore may use, links worked out, by StageIt's own rule (it
+	 * must really be a backup folder directly inside a backup folder), or null.
+	 *
+	 * @return array<int, array{name: string, path: string, time: int, complete: bool, bytes: int, safe: ?string}>
+	 */
+	protected function stageitBackups(): array
+	{
+		$list = [];
+
+		if ($this->stageitHasBackupDir()) {
+			foreach (\stgBackupDir::backups() as $b) {
+				$safe   = \stgBackupDir::safe((string) $b['folder']);
+				$list[] = [
+					'name'     => (string) $b['name'],
+					'path'     => (string) $b['folder'],
+					'time'     => (int) $b['time'],
+					'complete' => (bool) $b['complete'],
+					'bytes'    => (int) $b['bytes'],
+					'safe'     => \is_string($safe) && basename($safe) === (string) $b['name'] ? $safe : null,
+				];
+			}
+
+			return $list;
+		}
+
+		$root = $this->stageitBackupRoot();
+		$real = realpath($root);
+
+		foreach (is_dir($root) ? (@scandir($root) ?: []) : [] as $name) {
+			$path = $root . '/' . $name;
+
+			// As StageIt's glob(): no hidden folders.
+			if ($name[0] === '.' || !is_dir($path)) {
+				continue;
+			}
+
+			$complete = is_file($path . '/size.txt');
+			$target   = realpath($path);
+			$list[]   = [
+				'name'     => $name,
+				'path'     => $path,
+				'time'     => (int) @filemtime($path),
+				'complete' => $complete,
+				'bytes'    => $complete ? (int) trim((string) @file_get_contents($path . '/size.txt')) : 0,
+				// StageIt's own rule there (stageIt::_safeBackupFolder()): the folder, links worked out, sits directly inside stgbackups/.
+				'safe'     => $real !== false && $target !== false && \dirname($target) === $real && basename($target) === $name ? $target : null,
+			];
+		}
+
+		usort($list, static fn(array $a, array $b): int => [$b['time'], $b['name']] <=> [$a['time'], $a['name']]);
+
+		return $list;
+	}
+
+	/**
+	 * The one backup a restore may use for this name, or why there is none.
+	 * The name is only ever compared with StageIt's own list, never put into a path.
+	 *
+	 * @return array{0: ?array{name: string, path: string, time: int, complete: bool, bytes: int, safe: ?string}, 1: ?string}
+	 */
+	protected function stageitFindBackup(string $name): array
+	{
+		$found = array_values(array_filter($this->stageitBackups(), static fn(array $b): bool => $b['name'] === $name));
+
+		if ($found === []) {
+			return [null, 'StageIt has no backup with that name. Use list_stageit_backups.'];
+		}
+
+		if (\count($found) > 1) {
+			return [null, 'StageIt has two backups named "' . $name . '", in two folders, so it is not clear which one to restore. Restore it from StageIt\'s own Backups screen in the staging copy.'];
+		}
+
+		if ($found[0]['safe'] === null) {
+			return [null, '"' . $name . '" is not a folder of its own inside StageIt\'s backup folder (it is a link), so it can\'t be restored.'];
+		}
+
+		if (!$found[0]['complete']) {
+			return [null, 'The backup "' . $name . '" was not finished, so restoring it would leave live incomplete. StageIt\'s own Backups screen doesn\'t offer it either.'];
+		}
+
+		return [$found[0], null];
+	}
+
+	/** A folder inside the website as "stgbackups/…", as before; one outside it with its full path, as StageIt's Backups screen shows it. */
+	protected function stageitShortPath(string $path): string
+	{
+		$path = str_replace('\\', '/', $path);
+		$root = rtrim(str_replace('\\', '/', JPATH_ROOT), '/') . '/';
+
+		return str_starts_with($path, $root) ? substr($path, \strlen($root)) : $path;
+	}
+
+	/**
+	 * A Backup Folder is set in StageIt's Configuration but StageIt can't use it
+	 * now (moved, not writable, disk not there), so it works without the backups
+	 * in it. Only for accounts that see that setting in StageIt.
+	 */
+	protected function stageitBackupFolderNote(?User $actor): ?string
+	{
+		if ($actor === null || !$actor->authorise('core.admin', 'com_stageit') || !$this->stageitHasBackupDir()
+			|| !method_exists('stgBackupDir', 'liveParam') || !method_exists('stgBackupDir', 'customDir')
+			|| trim((string) \stgBackupDir::liveParam('backup_dir')) === '') {
+			return null;
+		}
+
+		$custom = (string) \stgBackupDir::customDir();
+
+		return $custom !== '' && rtrim($custom, '/') === $this->stageitBackupRoot() ? null
+			: 'StageIt can\'t use the Backup Folder set in its Configuration right now, so it uses its usual folder and backups in the set folder are not listed. '
+				. 'Check that the folder exists and that StageIt can write to it.';
 	}
 
 	protected function cliHelperMissingError(): ToolResult

@@ -33,7 +33,7 @@ final class RemoveTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Remove the StageIt staging copy: deletes <docroot>/stageit/ and every stg_ database table, with StageIt\'s own remove steps. Backups in stgbackups/ are kept. '
+		return 'Remove the StageIt staging copy: deletes <docroot>/stageit/ and every stg_ database table, with StageIt\'s own remove steps. StageIt\'s backups are kept. '
 			. 'Like `php cli/joomla.php stageit:remove`, it refuses while the staging copy has not been pushed to live since it was built, because that would throw away the work on it; force: true removes it anyway. '
 			. 'Checks afterwards that the folder and the stg_ tables are really gone. While done is false, call continue_stageit_remove with the resume_token. Needs StageIt 6.4.0+ (Joomla 6) or 5.8.0+ (Joomla 5).';
 	}

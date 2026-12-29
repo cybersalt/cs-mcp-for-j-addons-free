@@ -34,8 +34,8 @@ final class RestoreBackupTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Restore a StageIt backup to live. DESTRUCTIVE: replaces live\'s files and database with the named backup from <docroot>/stgbackups/ (list_stageit_backups gives the names). '
-			. 'StageIt runs a restore from inside the staging copy, so one must exist. While done is false, call continue_stageit_restore with the resume_token. Needs StageIt 6.4.0+ (Joomla 6) or 5.8.0+ (Joomla 5).'
+		return 'Restore a StageIt backup to live. DESTRUCTIVE: replaces live\'s files and database with the named backup (list_stageit_backups gives the names), wherever StageIt keeps it: outside the website, in the Backup Folder set in its Configuration, or in <docroot>/stgbackups/. Only a finished backup that StageIt itself lists can be restored. '
+			. 'StageIt runs a restore from inside the staging copy, so one must exist. While done is false, call continue_stageit_restore with the resume_token. Needs StageIt 6.4.0+ (Joomla 6) or 5.8.0+ (Joomla 5). '
 			. 'The final stretch (restoreFiles onwards) runs in ONE call however long it takes, because while StageIt swaps live\'s files and database the site\'s own API (and so this MCP endpoint) is briefly unreachable. If that call times out on the client side, StageIt keeps running on the server: wait, then call get_stageit_status (it may answer 404 for a short while) before doing anything else.';
 	}
 
@@ -45,7 +45,7 @@ final class RestoreBackupTool extends AbstractTool
 			'type' => 'object',
 			'required' => ['backup_name'],
 			'properties' => [
-				'backup_name' => ['type' => 'string', 'description' => 'Folder name under <docroot>/stgbackups/, as list_stageit_backups returns it.'],
+				'backup_name' => ['type' => 'string', 'description' => 'The backup\'s name, as list_stageit_backups returns it (a name, not a path).'],
 				'time_budget' => ['type' => 'integer', 'description' => 'Seconds this call may keep starting new steps before it returns a resume_token. Default: min(25, max_execution_time - 10).'],
 			],
 			'additionalProperties' => false,

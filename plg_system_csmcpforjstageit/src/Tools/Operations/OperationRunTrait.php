@@ -57,11 +57,14 @@ trait OperationRunTrait
 	 * Seen on the sandbox 2026-11-03: the call after syncLiveFiles got a 404.
 	 * A restore replaces live's files and database the same way.
 	 *
+	 * pruneBackups only comes when StageIt's Keep Backups option is set (6.7.0+):
+	 * finaliseSync hands over to it to delete the backups beyond that number.
+	 *
 	 * @var array<string, array{steps: string[], where: string, label: string, no_pause_from: ?string}>
 	 */
 	private static array $STAGEIT_OPS = [
 		'Deploy'        => ['steps' => ['init', 'buildStgMap', 'syncStgFiles', 'buildFileMap', 'copyFiles', 'cloneData', 'finaliseStage'], 'where' => 'live', 'label' => 'build', 'no_pause_from' => null],
-		'Sync'          => ['steps' => ['init', 'buildStgMap', 'backupFiles', 'backupDb', 'checkBackup', 'prepLiveFiles', 'syncLiveFiles', 'syncLiveData', 'finaliseSync'], 'where' => 'stage', 'label' => 'push', 'no_pause_from' => 'syncLiveFiles'],
+		'Sync'          => ['steps' => ['init', 'buildStgMap', 'backupFiles', 'backupDb', 'checkBackup', 'prepLiveFiles', 'syncLiveFiles', 'syncLiveData', 'finaliseSync', 'pruneBackups'], 'where' => 'stage', 'label' => 'push', 'no_pause_from' => 'syncLiveFiles'],
 		'Remove'        => ['steps' => ['init', 'removeFiles', 'removeDirectories', 'rmDb'], 'where' => 'live', 'label' => 'remove', 'no_pause_from' => null],
 		'RestoreBackup' => ['steps' => ['init', 'buildBkMap', 'prepLive', 'restoreFiles', 'restoreDb', 'finaliseRestore'], 'where' => 'stage', 'label' => 'restore', 'no_pause_from' => 'restoreFiles'],
 	];
@@ -288,23 +291,23 @@ trait OperationRunTrait
 					return [['backup_name must be a plain folder name from list_stageit_backups.'], [], []];
 				}
 
-				// StageIt's own rule (stageIt::_safeBackupFolder()): the folder, links
-				// resolved, must sit directly inside stgbackups/. Checked here too so
-				// "." or a link to elsewhere is refused before anything runs.
-				$root = realpath($cli->backupRoot());
-				$real = realpath($cli->backupRoot() . '/' . $name);
+				// Only a finished backup on StageIt's own list, that StageIt's own rule
+				// (stgBackupDir::safe(), or _safeBackupFolder() before 6.7.0) accepts.
+				// StageIt checks the folder again at every step.
+				[$backup, $why] = $this->stageitFindBackup($name);
 
-				if ($root === false || $real === false || !is_dir($real) || \dirname($real) !== $root) {
-					return [['There is no backup "' . $name . '" in ' . $cli->backupRoot() . '/. Use list_stageit_backups.'], [], []];
+				if ($backup === null) {
+					return [[$why], [], []];
 				}
 
 				if (!$cli->stageExists()) {
 					return [['StageIt restores a backup from inside the staging copy, and there is no staging copy. Build one first (deploy_stageit).'], [], []];
 				}
 
-				// stgAjaxRestoreBackup reads the folder from jdata, relative to the
-				// stage's administrator/ folder, as the admin page sends it.
-				return [[], [], ['folder' => '../../' . \StageIt\Plugin\Console\StageIt\StageItCli::BACKUP_FOLDER . '/' . $name]];
+				// stgAjaxRestoreBackup reads the folder from jdata, as the admin page
+				// sends it: a full path since 6.7.0 (it can be outside the website),
+				// before that relative to the stage's administrator/ folder.
+				return [[], [], ['folder' => $this->stageitHasBackupDir() ? $backup['safe'] : '../../stgbackups/' . $backup['name']]];
 		}
 
 		return [['Unknown operation ' . $op], [], []];
@@ -338,10 +341,12 @@ trait OperationRunTrait
 		// whatever the run leaves behind: put it all back afterwards.
 		$savedGlobals = $this->saveRunGlobals();
 
-		// A push copies the stage's StageIt over live's part-way through:
+		// A push copies the stage's StageIt over live's part-way through, and a
+		// restore the backup's, which can be an older one without these files:
 		// load every class the run needs before that happens (StageItCli::preload()).
 		foreach (['vbJson', 'vbAjax', 'vbFiles', 'vbLog', 'vbParams', 'vbDb', 'vbAssist', 'vbCliStep', 'stgAjaxSync', 'stgAjaxDeploy', 'stgAjaxRemove',
-			'stgAjaxRemoveOptimized', 'stgAjaxRestoreBackup', 'stgFilemanFix', 'stgAkeebaBypass', 'stgStats', 'stgRobots'] as $preload) {
+			'stgAjaxRemoveOptimized', 'stgAjaxRestoreBackup', 'stgFilemanFix', 'stgAkeebaBypass', 'stgStats', 'stgRobots',
+			'stgBackupDir', 'stgStageDir', 'stgStageAddress', 'stgCopyRules', 'stgHostBlocks', 'stgAkeebaFolders', 'stgAkeebaStage', 'stgNotCopied'] as $preload) {
 			class_exists($preload);
 		}
 
@@ -592,15 +597,15 @@ trait OperationRunTrait
 
 			case 'Sync':
 				$push    = $cli->lastPush();
-				$backups = $cli->backups();
+				$backups = $this->stageitBackups();
 				$facts   = [
 					'last_push'     => $push !== null ? date('c', (int) $push['time']) : null,
 					'live_dbprefix' => $cli->liveConfigValue('dbprefix'),
-					'backup'        => $backups ? \StageIt\Plugin\Console\StageIt\StageItCli::BACKUP_FOLDER . '/' . $backups[0]['name'] : null,
+					'backup'        => $backups ? $this->stageitShortPath($backups[0]['path']) : null,
 				];
 
 				if ($push === null || (int) $push['time'] < (int) $state['created']) {
-					$problems[] = 'StageIt did not record the push as completed (stgbackups/last-push.php)';
+					$problems[] = 'StageIt did not record the push as completed (' . $this->stageitShortPath($this->stageitBackupRoot()) . '/last-push.php)';
 				}
 
 				if ($facts['live_dbprefix'] !== $cli->livePrefix()) {

@@ -33,7 +33,7 @@ final class GetStatusTool extends AbstractTool
 	public function getDescription(): string
 	{
 		return 'StageIt\'s state, as `php cli/joomla.php stageit:status --json` reports it: whether a staging copy '
-			. 'exists and when it was built, its database prefix and stg_ table count, the last backup and the last '
+			. 'exists and when it was built, its database prefix and stg_ table count, the last backup and where backups are kept, the last '
 			. 'push (and whether it was pushed since it was built), leftovers of an unfinished run, the system checks, '
 			. 'and whether a push or a remove would be allowed right now and if not, why. Also the PHP time limit, '
 			. 'to pick a time_budget for the operation tools. Read-only; no input.';
@@ -68,13 +68,12 @@ final class GetStatusTool extends AbstractTool
 
 		// StageIt 6.4.0+ / 5.8.0+: exactly what `php cli/joomla.php stageit:status --json` reports.
 		if ($this->ensureStageItLoaded() && $this->stageitHasCliMode() && ($cli = $this->stageitCli()) !== null) {
-			return $this->stageitJson($this->cliStatus($cli));
+			return $this->stageitJson($this->cliStatus($cli, $actor));
 		}
 
-		// Docroot is JPATH_ROOT — that's where the "stageit/" and "stgbackups/"
-		// folders live (StageIt uses "../" paths from admin, i.e. one level up).
-		$stgFolder     = JPATH_ROOT . '/stageit/';
-		$backupsFolder = JPATH_ROOT . '/stgbackups/';
+		// Docroot is JPATH_ROOT — that's where the "stageit/" folder lives
+		// (StageIt uses "../" paths from admin, i.e. one level up).
+		$stgFolder = JPATH_ROOT . '/stageit/';
 
 		$stagingExists = is_dir($stgFolder);
 		$stagingLastTouched = null;
@@ -82,16 +81,6 @@ final class GetStatusTool extends AbstractTool
 			$idx = $stgFolder . 'index.php';
 			$mt  = is_file($idx) ? @filemtime($idx) : @filemtime($stgFolder);
 			$stagingLastTouched = $mt ? gmdate('Y-m-d\TH:i:s\Z', $mt) : null;
-		}
-
-		$backupCount = 0;
-		$backupsList = [];
-		if (is_dir($backupsFolder)) {
-			$entries = @scandir($backupsFolder) ?: [];
-			foreach ($entries as $e) {
-				if ($e === '.' || $e === '..' || !is_dir($backupsFolder . $e)) continue;
-				$backupCount++;
-			}
 		}
 
 		$paramsFile = $base . '/params.php';
@@ -108,8 +97,8 @@ final class GetStatusTool extends AbstractTool
 			'staging_folder'           => $stgFolder,
 			'staging_exists'           => $stagingExists,
 			'staging_last_touched'     => $stagingLastTouched,
-			'backups_folder'           => $backupsFolder,
-			'backup_count'             => $backupCount,
+			'backups_folder'           => $this->stageitBackupRoot() . '/',
+			'backup_count'             => \count($this->stageitBackups()),
 			'params_file_present'      => $hasParams,
 			'php_max_execution_time'   => $iniLimit,
 			'php_memory_limit'         => ini_get('memory_limit'),
@@ -123,11 +112,11 @@ final class GetStatusTool extends AbstractTool
 	}
 
 	/** The fields of StatusCommand::doExecute(), plus what an MCP client needs to plan calls. */
-	private function cliStatus(object $cli): array
+	private function cliStatus(object $cli, User $actor): array
 	{
 		$built   = $cli->stageBuiltAt();
 		$push    = $cli->lastPush();
-		$backups = $cli->backups();
+		$backups = $this->stageitBackups();
 
 		[$pushErrors]   = $this->stageitPushChecks($cli, false, false);
 		[$removeErrors] = $this->stageitRemoveChecks($cli, false);
@@ -145,8 +134,10 @@ final class GetStatusTool extends AbstractTool
 			'stage_dbprefix'     => $cli->stageConfigValue('dbprefix'),
 			'stage_has_cli'      => $cli->stageExists() ? $cli->stageHasCli() : null,
 			'stg_tables'         => \count($cli->stgTables()),
-			'last_backup'        => $backups ? \StageIt\Plugin\Console\StageIt\StageItCli::BACKUP_FOLDER . '/' . $backups[0]['name'] : null,
+			'last_backup'        => $backups ? $this->stageitShortPath($backups[0]['path']) : null,
 			'backup_count'       => \count($backups),
+			'backups_folder'     => $this->stageitBackupRoot(),
+			'backups_warning'    => $this->stageitBackupFolderNote($actor),
 			'last_push'          => $push ? date('c', (int) $push['time']) : null,
 			'last_push_source'   => $push['source'] ?? null,
 			'pushed_since_built' => $cli->pushCompletedSinceBuild(),

@@ -20,9 +20,9 @@ use Joomla\CMS\User\User;
  * Start a sync (staging → live via a backup snapshot).
  *
  * Sync takes changes made in the staging environment (files + DB) and
- * promotes them to live, snapshotting the current live state to
- * <docroot>/stgbackups/<timestamp>/ first so you can roll back with
- * restore_stageit_backup if the promotion goes wrong.
+ * promotes them to live, snapshotting the current live state to StageIt's
+ * backup folder first so you can roll back with restore_stageit_backup if
+ * the promotion goes wrong.
  *
  * Stages: init → buildStgMap → backupFiles → backupDb → checkBackup →
  * prepLiveFiles → syncLiveFiles → (finalise) → 0. Same chunking pattern
@@ -38,9 +38,9 @@ final class SyncTool extends AbstractTool
 
 	public function getDescription(): string
 	{
-		return 'Push the StageIt staging copy to live, with StageIt\'s own push steps exactly as its "Sync to live" button runs them: live is backed up to <docroot>/stgbackups/<date>/ first (unless backups are off in the stage\'s StageIt options), then live\'s files and database are replaced by the stage\'s. '
+		return 'Push the StageIt staging copy to live, with StageIt\'s own push steps exactly as its "Sync to live" button runs them: live is backed up to StageIt\'s backup folder (outside the website since StageIt 6.7.0 when it can, else <docroot>/stgbackups/) first (unless backups are off in the stage\'s StageIt options), then live\'s files and database are replaced by the stage\'s. '
 			. 'Applies the same checks as `php cli/joomla.php stageit:push`: a complete stage with the right database prefix and stg_ tables, a writable site, no unfinished earlier run (force overrides), backups on (no_backup overrides). '
-			. 'While done is false, call continue_stageit_sync with the resume_token. When done, StageIt records the push in stgbackups/last-push.php, which remove_stageit then accepts. Needs StageIt 6.4.0+ (Joomla 6) or 5.8.0+ (Joomla 5).'
+			. 'While done is false, call continue_stageit_sync with the resume_token. When done, StageIt records the push next to its backups (last-push.php), which remove_stageit then accepts. If StageIt\'s Keep Backups option is set, the push ends by deleting the oldest backups beyond that number, as StageIt\'s button does. Needs StageIt 6.4.0+ (Joomla 6) or 5.8.0+ (Joomla 5). '
 			. 'The final stretch (syncLiveFiles onwards) runs in ONE call however long it takes, because while StageIt swaps live\'s files and database the site\'s own API (and so this MCP endpoint) is briefly unreachable. If that call times out on the client side, StageIt keeps running on the server: wait, then call get_stageit_status (it may answer 404 for a short while) before doing anything else.';
 	}
 
