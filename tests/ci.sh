@@ -57,6 +57,7 @@ token_for() {
         plg_system_csmcpforjjmaillogpro) echo "jmaillog" ;;
         plg_system_csmcpforjmailchimpautosubscribepro) echo "mailchimpautosubscribe" ;;
         plg_system_csmcpforjmembershippro)      echo "mp_" ;;
+        plg_system_csmcpforjoutlook365pro) echo "outlook365" ;;
         plg_system_csmcpforjoverridechecker)    echo "override_checker" ;;
         plg_system_csmcpforjpageprotector)      echo "page_protector" ;;
         plg_system_csmcpforjpagebuilderckfree|plg_system_csmcpforjpagebuilderckpro) echo "pagebuilderck" ;;
