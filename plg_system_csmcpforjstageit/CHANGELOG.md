@@ -1,6 +1,6 @@
 # MCP for StageIt — Changelog
 
-## 📝 Unreleased (ships with this add-on's next release)
+## 🐛 Version 1.1.5 (December 29, 2026)
 
 - 🐛 **Backups kept outside the website are listed and can be restored** ([#26](https://github.com/cybersalt/cs-mcp-for-j-addons-free/issues/26)). StageIt 6.7.0 and later keep their backups outside the website when they can, or in the Backup Folder set in StageIt's Configuration. `list_stageit_backups` only looked in the website's `stgbackups` folder, so it left those out, and on such a site `restore_stageit_backup` could restore neither the new backups nor the older ones. Both now use the same list as StageIt's own Backups screen, with the new and the older folder together. `get_stageit_status` and the report at the end of a push now name the folder the backup is really in.
 - 🐛 **A push no longer ends with an error when StageIt's Keep Backups option is set.** With StageIt 6.7.0 and later, `sync_stageit` finished the push but reported it as failed, and the older backups weren't removed. It now runs StageIt's last step too.
