@@ -6,6 +6,7 @@
 - 🐛 **A push no longer ends with an error when StageIt's Keep Backups option is set.** With StageIt 6.7.0 and later, `sync_stageit` finished the push but reported it as failed, and the older backups weren't removed. It now runs StageIt's last step too.
 - ✨ **`list_stageit_backups` says more about each backup:** when it was made, whether it is complete and whether it can be restored, plus the folder new backups go to. If the Backup Folder set in StageIt can't be used, the list and `get_stageit_status` say so to accounts that can change that setting.
 - 🔧 **Only finished backups can be restored.** A backup that stopped part-way would leave the site incomplete, so `restore_stageit_backup` now refuses it, as StageIt's own Backups screen does.
+- 🐛 **A push without a backup no longer names an older one.** If you push with StageIt's backups off, the report at the end gave the newest older backup as if this push had made it. `backup` is now empty then.
 - 🐛 **The tools work when the Backup Folder set in StageIt can't be used.** If that folder was gone or StageIt couldn't write to it, `get_stageit_status` and every build, push, restore and remove stopped with an internal error. They now go on with StageIt's usual backup folder, as StageIt's own screens do.
 
 ## 🐛 Version 1.1.4 (December 15, 2026)
