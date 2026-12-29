@@ -174,7 +174,23 @@ trait StageItBootTrait
 			}
 		}
 
-		return class_exists('vbJson') && class_exists('stageIt');
+		if (!class_exists('vbJson') || !class_exists('stageIt')) {
+			return false;
+		}
+
+		// StageIt's admin page tells it where its settings file is before anything else runs. Without
+		// that, the first warning StageIt logs ends the call with "Failed opening required
+		// 'vbParams.php'", and it logs one when the Backup Folder set in its Configuration can't be
+		// used, as soon as it is asked for its backup folder (StageItCli's constructor asks too).
+		// Once per request: a push reads the stage's settings later on.
+		static $settingsReady = false;
+
+		if (!$settingsReady && method_exists('stageIt', '_initParams')) {
+			$settingsReady = true;
+			\stageIt::_initParams();
+		}
+
+		return true;
 	}
 
 	/**
