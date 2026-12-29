@@ -49,6 +49,7 @@ token_for() {
         plg_system_csmcpforjeventbooking)       echo "eb_" ;;
         plg_system_csmcpforjfailedloginsfree|plg_system_csmcpforjfailedloginspro) echo "failedlogins" ;;
         plg_system_csmcpforjfix404free|plg_system_csmcpforjfix404pro) echo "fix404" ;;
+        plg_system_csmcpforjgmailsmtppro) echo "gmailsmtp" ;;
         plg_system_csmcpforjgsdfree|plg_system_csmcpforjgsdpro) echo "gsd" ;;
         plg_system_csmcpforjhikashoppro)        echo "hikashop" ;;
         plg_system_csmcpforjjlogsfree|plg_system_csmcpforjjlogspro) echo "jlogs" ;;
